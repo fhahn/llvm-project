@@ -1200,7 +1200,7 @@ VPlan *VPlan::duplicate() {
           return VPIRBB && VPIRBB->getIRBasicBlock() == ScalarHeaderIRBB;
         }));
   } else {
-    NewScalarHeader = createVPIRBasicBlock(ScalarHeaderIRBB);
+    NewScalarHeader = getScalarHeader()->clone();
   }
   // Create VPlan, clone live-ins and remap operands in the cloned blocks.
   auto *NewPlan =
