@@ -368,7 +368,8 @@ struct VPCostContext {
   /// Forwards to LoopVectorizationCostModel::isMaskRequired.
   bool isMaskRequired(Instruction *I) const;
 
-  /// Returns the OperandInfo for \p V, if it is a live-in.
+  /// Returns the OperandInfo for \p V, if it is a live-in or a BuildVector of
+  /// live-ins not defined outside of loop regions.
   TargetTransformInfo::OperandValueInfo getOperandInfo(VPValue *V) const;
 
   /// Estimate the overhead of scalarizing a recipe with result type \p ResultTy

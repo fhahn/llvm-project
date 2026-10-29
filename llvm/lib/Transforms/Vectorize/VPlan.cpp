@@ -1810,7 +1810,17 @@ VPCostContext::getOperandInfo(VPValue *V) const {
   if (auto *IRV = dyn_cast<VPIRValue>(V))
     return TTI::getOperandInfo(IRV->getValue());
 
-  return {};
+  // A BuildVector of live-ins has the operand info of its lanes.
+  // TODO: Also use it for BuildVectors defined outside of loop regions, which
+  // keep no operand info for now, as it exposes TTI mis-costs that regress
+  // LV's decisions.
+  if (!match(V, m_BuildVector()) || V->isDefinedOutsideLoopRegions())
+    return {};
+  SmallVector<Value *> Lanes =
+      vputils::getLiveInIRValues(*V->getDefiningRecipe());
+  if (Lanes.empty())
+    return {};
+  return TTI::getOperandInfo(Lanes);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
