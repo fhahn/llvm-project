@@ -325,7 +325,9 @@ InstructionCost VPRecipeBase::cost(ElementCount VF, VPCostContext &Ctx) {
     RecipeCost = 0;
   } else {
     RecipeCost = computeCost(VF, Ctx);
-    if (Ctx.Opts.force_target_instruction_cost && RecipeCost.isValid()) {
+    // -force-target-instruction-cost is a loop-vectorizer testing option.
+    if (Ctx.Opts.force_target_instruction_cost && RecipeCost.isValid() &&
+        Ctx.hasLoopVectorizerState()) {
       // VPDerivedIVRecipe and VPScalarIVStepsRecipe never have underlying
       // instructions.
       if (UI || isa<VPDerivedIVRecipe, VPScalarIVStepsRecipe>(this))
@@ -4240,7 +4242,8 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
   case Instruction::Store: {
     bool IsLoad = UI->getOpcode() == Instruction::Load;
     const VPValue *PtrOp = getOperand(!IsLoad);
-    const SCEV *PtrSCEV = getAddressAccessSCEV(PtrOp, Ctx.PSE, Ctx.L);
+    const SCEV *PtrSCEV =
+        getAddressAccessSCEV(PtrOp, Ctx.getPSE(), Ctx.getLoop());
     if (isa_and_nonnull<SCEVCouldNotCompute>(PtrSCEV))
       break;
 
@@ -4260,8 +4263,8 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
     InstructionCost ScalarCost =
         ScalarMemOpCost +
         Ctx.TTI.getAddressComputationCost(
-            PtrTy, UsedByLoadStoreAddress ? nullptr : Ctx.PSE.getSE(), PtrSCEV,
-            Ctx.CostKind);
+            PtrTy, UsedByLoadStoreAddress ? nullptr : Ctx.getPSE().getSE(),
+            PtrSCEV, Ctx.CostKind);
     if (isSingleScalar())
       return ScalarCost;
 
@@ -4296,8 +4299,7 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
           ParentRegion->getEntryBranchOnMask()->getExecutionFrequency());
       Cost += Ctx.TTI.getCFInstrCost(Instruction::CondBr, Ctx.CostKind);
 
-      auto *VecI1Ty = VectorType::get(
-          IntegerType::getInt1Ty(Ctx.L->getHeader()->getContext()), VF);
+      auto *VecI1Ty = VectorType::get(IntegerType::getInt1Ty(Ctx.LLVMCtx), VF);
       Cost += Ctx.TTI.getScalarizationOverhead(
           VecI1Ty, APInt::getAllOnes(VF.getFixedValue()),
           /*Insert=*/false, /*Extract=*/true, Ctx.CostKind);

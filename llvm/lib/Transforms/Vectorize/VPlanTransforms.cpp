@@ -5900,6 +5900,9 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
     }
   }
 
+  PredicatedScalarEvolution &PSE = CostCtx.getPSE();
+  const Loop *L = CostCtx.getLoop();
+
   // Few helpers to process different kinds of memory operations.
 
   // To be used as argument to `VPlanTransforms::runPass` which explicitly
@@ -5980,11 +5983,9 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
           // replicated per-lane. No mask is needed as the load is not
           // predicated.
           VPValue *Ptr = VPI->getOperand(0);
-          const SCEV *PtrSCEV =
-              vputils::getSCEVExprForVPValue(Ptr, CostCtx.PSE, CostCtx.L);
-          bool IsSingleScalarLoad =
-              !isa<SCEVCouldNotCompute>(PtrSCEV) &&
-              CostCtx.PSE.getSE()->isLoopInvariant(PtrSCEV, CostCtx.L);
+          const SCEV *PtrSCEV = vputils::getSCEVExprForVPValue(Ptr, PSE, L);
+          bool IsSingleScalarLoad = !isa<SCEVCouldNotCompute>(PtrSCEV) &&
+                                    PSE.getSE()->isLoopInvariant(PtrSCEV, L);
 
           ReplaceWith(VPI,
                       VPBuilder(VPI).insert(new VPReplicateRecipe(
@@ -6004,7 +6005,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         Type *ScalarTy =
             IsLoad ? VPI->getScalarType() : VPI->getOperand(0)->getScalarType();
         std::optional<int64_t> Stride =
-            vputils::getConstantStride(Ptr, ScalarTy, CostCtx.PSE, CostCtx.L);
+            vputils::getConstantStride(Ptr, ScalarTy, PSE, L);
         if (Stride != 1 && Stride != -1)
           return false;
         bool Reverse = Stride == -1;
@@ -6013,7 +6014,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         // the target supports a masked load/store for it.
         // TODO: Determine if a load/store needs predication directly in VPlan.
         bool IsPredicated = RecipeBuilder.isPredicatedInst(I);
-        if (IsPredicated && !CostCtx.Config.isLegalMaskedLoadOrStore(
+        if (IsPredicated && !CostCtx.getConfig().isLegalMaskedLoadOrStore(
                                 IsLoad, ScalarTy, getLoadStoreAlignment(I),
                                 getLoadStoreAddressSpace(I)))
           return false;
@@ -6190,8 +6191,8 @@ static CallWideningDecision decideCallWidening(VPInstruction &VPI,
       VPReplicateRecipe::computeCallCost(CalledFn, ResultTy, Ops,
                                          /*IsSingleScalar=*/false, VF, CostCtx);
 
-  Function *VecFunc =
-      findVectorVariant(CI, Ops, VF, MaskRequired, CostCtx.PSE, CostCtx.L);
+  Function *VecFunc = findVectorVariant(CI, Ops, VF, MaskRequired,
+                                        CostCtx.getPSE(), CostCtx.getLoop());
   InstructionCost VecCallCost = InstructionCost::getInvalid();
   if (VecFunc)
     VecCallCost = VPWidenCallRecipe::computeCallCost(VecFunc, CostCtx);

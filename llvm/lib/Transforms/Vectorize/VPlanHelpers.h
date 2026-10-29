@@ -310,12 +310,8 @@ struct VPCostContext {
   const TargetTransformInfo &TTI;
   const TargetLibraryInfo &TLI;
   LLVMContext &LLVMCtx;
-  LoopVectorizationCostModel &CM;
-  const VFSelectionContext &Config;
   SmallPtrSet<Instruction *, 8> SkipCostComputation;
   TargetTransformInfo::TargetCostKind CostKind;
-  PredicatedScalarEvolution &PSE;
-  const Loop *L;
 
   /// Number of predicated stores in the VPlan, computed on demand.
   std::optional<unsigned> NumPredStores;
@@ -323,6 +319,27 @@ struct VPCostContext {
   VPCostContext(const TargetLibraryInfo &TLI, const VPlan &Plan,
                 LoopVectorizationCostModel &CM, VFSelectionContext &Config,
                 bool ReusePrintingSlotTracker = false);
+
+  /// Construct a context for costing \p Plan without loop-vectorizer state.
+  /// Recipes whose cost needs it, like VPReplicateRecipe, are not supported.
+  VPCostContext(const TargetTransformInfo &TTI, const TargetLibraryInfo &TLI,
+                const VPlan &Plan,
+                TargetTransformInfo::TargetCostKind CostKind);
+
+  /// Returns true if the context has loop-vectorizer state, i.e. in LV.
+  bool hasLoopVectorizerState() const { return CM != nullptr; }
+
+  /// Accessors for the loop-vectorizer state, only available in LV.
+  LoopVectorizationCostModel &getCM() const {
+    assert(CM && "no loop-vectorizer cost model");
+    return *CM;
+  }
+  const VFSelectionContext &getConfig() const {
+    assert(Config && "no loop-vectorizer VF selection context");
+    return *Config;
+  }
+  PredicatedScalarEvolution &getPSE() const;
+  const Loop *getLoop() const;
 
   /// Return the cost for \p UI with \p VF using the legacy cost model as
   /// fallback until computing the cost of all recipes migrates to VPlan.
@@ -378,8 +395,14 @@ struct VPCostContext {
   /// first use. Returns nullptr if slot-tracker re-use was not requested at
   /// construction.
   VPSlotTracker *getSlotTracker();
+#endif
 
 private:
+  /// Loop-vectorizer state; null outside of LV.
+  LoopVectorizationCostModel *CM = nullptr;
+  const VFSelectionContext *Config = nullptr;
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   /// VPlan to build the printing VPSlotTracker for, or nullptr if slot-tracker
   /// re-use was not requested.
   const VPlan *PlanForSlotTracker = nullptr;
