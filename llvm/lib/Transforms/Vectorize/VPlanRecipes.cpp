@@ -750,6 +750,17 @@ static Instruction::BinaryOps getSubRecurOpcode(RecurKind Kind) {
   llvm_unreachable("RecurKind should be Sub/FSub.");
 }
 
+/// Return \p Op if it is a constant folded into the initial vector of a
+/// BuildVector. Like SLP's gathers, globals and constant expressions are
+/// inserted: their values depend on link-time addresses, so codegen
+/// materializes them lane by lane instead of loading them from the constant
+/// pool.
+static Constant *getFoldedBuildVectorLane(VPValue *Op) {
+  auto *IRV = dyn_cast<VPIRValue>(Op);
+  auto *C = IRV ? dyn_cast<Constant>(IRV->getValue()) : nullptr;
+  return C && !isa<ConstantExpr, GlobalValue>(C) ? C : nullptr;
+}
+
 Value *VPInstruction::generate(VPTransformState &State,
                                bool GenerateSingleScalar) {
   IRBuilderBase &Builder = State.Builder;
@@ -941,11 +952,18 @@ Value *VPInstruction::generate(VPTransformState &State,
   case VPInstruction::BuildVector: {
     assert(!GenerateSingleScalar &&
            "Cannot generate scalar value for BuildVector");
-    Value *Res = PoisonValue::get(
-        FixedVectorType::get(getScalarType(), getNumOperands()));
+    // Build the folded constant lanes into the initial vector and insert the
+    // others.
+    Constant *Poison = PoisonValue::get(getScalarType());
+    SmallVector<Constant *> Init = map_to_vector(operands(), [&](VPValue *Op) {
+      Constant *C = getFoldedBuildVectorLane(Op);
+      return C ? C : Poison;
+    });
+    Value *Res = ConstantVector::get(Init);
     for (const auto &[Idx, Op] : enumerate(operands()))
-      Res = Builder.CreateInsertElement(Res, State.get(Op, true),
-                                        Builder.getInt64(Idx));
+      if (!getFoldedBuildVectorLane(Op))
+        Res = Builder.CreateInsertElement(Res, State.get(Op, true),
+                                          Builder.getInt64(Idx));
     return Res;
   }
   case VPInstruction::ConcatVectors: {
