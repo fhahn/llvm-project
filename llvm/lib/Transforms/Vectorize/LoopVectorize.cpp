@@ -5193,8 +5193,8 @@ VPCostContext::VPCostContext(const TargetLibraryInfo &TLI, const VPlan &Plan,
                              VFSelectionContext &Config,
                              bool ReusePrintingSlotTracker)
     : Opts(Config.getOpts()), TTI(Config.getTTI()), TLI(TLI),
-      LLVMCtx(Plan.getContext()), CM(CM), Config(Config),
-      CostKind(Config.CostKind), PSE(Config.getPSE()), L(Config.getLoop()) {
+      LLVMCtx(Plan.getContext()), CM(&CM), Config(&Config),
+      CostKind(Config.CostKind), PSE(&Config.getPSE()), L(Config.getLoop()) {
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   if (ReusePrintingSlotTracker)
     PlanForSlotTracker = &Plan;
@@ -5204,32 +5204,32 @@ VPCostContext::VPCostContext(const TargetLibraryInfo &TLI, const VPlan &Plan,
 InstructionCost VPCostContext::getLegacyCost(Instruction *UI,
                                              ElementCount VF) const {
   assert(!Opts.force_vplan_cost_model && "Unexpectedly calling getLegacyCost");
-  InstructionCost Cost = CM.getInstructionCost(UI, VF);
+  InstructionCost Cost = CM->getInstructionCost(UI, VF);
   if (Cost.isValid() && Opts.force_target_instruction_cost)
     return InstructionCost(*Opts.force_target_instruction_cost);
   return Cost;
 }
 
 bool VPCostContext::skipCostComputation(Instruction *UI, bool IsVector) const {
-  return CM.ValuesToIgnore.contains(UI) ||
-         (IsVector && CM.VecValuesToIgnore.contains(UI)) ||
+  return (CM && (CM->ValuesToIgnore.contains(UI) ||
+                 (IsVector && CM->VecValuesToIgnore.contains(UI)))) ||
          SkipCostComputation.contains(UI);
 }
 
 void VPCostContext::invalidateWideningDecision(Instruction *I,
                                                ElementCount VF) {
-  CM.setWideningDecision(I, VF,
-                         LoopVectorizationCostModel::CM_InvalidatedDecision, 0);
+  CM->setWideningDecision(
+      I, VF, LoopVectorizationCostModel::CM_InvalidatedDecision, 0);
 }
 
 bool VPCostContext::willBeScalarized(Instruction *I, ElementCount VF) const {
-  return CM.isScalarWithPredication(I, VF) ||
-         CM.isUniformAfterVectorization(I, VF) || CM.isForcedScalar(I, VF) ||
-         (VF.isVector() && CM.isProfitableToScalarize(I, VF));
+  return CM->isScalarWithPredication(I, VF) ||
+         CM->isUniformAfterVectorization(I, VF) || CM->isForcedScalar(I, VF) ||
+         (VF.isVector() && CM->isProfitableToScalarize(I, VF));
 }
 
 bool VPCostContext::isMaskRequired(Instruction *I) const {
-  return CM.isMaskRequired(I);
+  return CM->isMaskRequired(I);
 }
 
 bool VPCostContext::executesAtMostOnce(const VPlan &Plan, ElementCount VF) {
@@ -5274,7 +5274,7 @@ LoopVectorizationPlanner::precomputeCosts(VPlan &Plan, ElementCount VF,
   // accounted for here using the legacy cost model. However, some opcodes
   // (see UseVPlanCostModel below) and instructions VPlan does not replicate
   // are excluded and instead modeled by the VPlan cost model.
-  for (Instruction *ForcedScalar : CostCtx.CM.ForcedScalars[VF]) {
+  for (Instruction *ForcedScalar : CostCtx.CM->ForcedScalars[VF]) {
     if (!ReplicatedPerLane.contains(ForcedScalar) ||
         CostCtx.skipCostComputation(ForcedScalar, VF.isVector()))
       continue;
@@ -5303,7 +5303,8 @@ LoopVectorizationPlanner::precomputeCosts(VPlan &Plan, ElementCount VF,
       return false;
     }
   };
-  for (const auto &[Scalarized, ScalarCost] : CostCtx.CM.InstsToScalarize[VF]) {
+  for (const auto &[Scalarized, ScalarCost] :
+       CostCtx.CM->InstsToScalarize[VF]) {
     if (!Replicated.contains(Scalarized) || UseVPlanCostModel(Scalarized) ||
         CostCtx.skipCostComputation(Scalarized, VF.isVector()))
       continue;

@@ -1831,6 +1831,12 @@ bool llvm::canConstantBeExtended(const APInt *C, Type *NarrowType,
   return ExtendedVal == *C;
 }
 
+VPCostContext::VPCostContext(const TargetTransformInfo &TTI,
+                             const TargetLibraryInfo &TLI, const VPlan &Plan,
+                             TargetTransformInfo::TargetCostKind CostKind)
+    : Opts(getVectorizeOptions(Plan.getContext())), TTI(TTI), TLI(TLI),
+      LLVMCtx(Plan.getContext()), CostKind(CostKind) {}
+
 TargetTransformInfo::OperandValueInfo
 VPCostContext::getOperandInfo(VPValue *V) const {
   if (auto *IRV = dyn_cast<VPIRValue>(V))

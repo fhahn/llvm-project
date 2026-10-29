@@ -284,12 +284,14 @@ struct VPCostContext {
   const TargetTransformInfo &TTI;
   const TargetLibraryInfo &TLI;
   LLVMContext &LLVMCtx;
-  LoopVectorizationCostModel &CM;
-  const VFSelectionContext &Config;
+  /// Loop-vectorizer state, null outside of LV.
+  LoopVectorizationCostModel *CM = nullptr;
+  const VFSelectionContext *Config = nullptr;
   SmallPtrSet<Instruction *, 8> SkipCostComputation;
   TargetTransformInfo::TargetCostKind CostKind;
-  PredicatedScalarEvolution &PSE;
-  const Loop *L;
+  /// SCEV and the loop of the plan, null outside of LV.
+  PredicatedScalarEvolution *PSE = nullptr;
+  const Loop *L = nullptr;
 
   /// Number of predicated stores in the VPlan, computed on demand.
   std::optional<unsigned> NumPredStores;
@@ -297,6 +299,12 @@ struct VPCostContext {
   VPCostContext(const TargetLibraryInfo &TLI, const VPlan &Plan,
                 LoopVectorizationCostModel &CM, VFSelectionContext &Config,
                 bool ReusePrintingSlotTracker = false);
+
+  /// Construct a context for costing \p Plan without loop-vectorizer state.
+  /// Recipes whose cost needs it, like VPReplicateRecipe, are not supported.
+  VPCostContext(const TargetTransformInfo &TTI, const TargetLibraryInfo &TLI,
+                const VPlan &Plan,
+                TargetTransformInfo::TargetCostKind CostKind);
 
   /// Return the cost for \p UI with \p VF using the legacy cost model as
   /// fallback until computing the cost of all recipes migrates to VPlan.

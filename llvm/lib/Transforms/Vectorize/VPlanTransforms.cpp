@@ -6099,10 +6099,10 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
           // predicated.
           VPValue *Ptr = VPI->getOperand(0);
           const SCEV *PtrSCEV =
-              vputils::getSCEVExprForVPValue(Ptr, CostCtx.PSE, CostCtx.L);
+              vputils::getSCEVExprForVPValue(Ptr, *CostCtx.PSE, CostCtx.L);
           bool IsSingleScalarLoad =
               !isa<SCEVCouldNotCompute>(PtrSCEV) &&
-              CostCtx.PSE.getSE()->isLoopInvariant(PtrSCEV, CostCtx.L);
+              CostCtx.PSE->getSE()->isLoopInvariant(PtrSCEV, CostCtx.L);
 
           ReplaceWith(VPI,
                       VPBuilder(VPI).insert(new VPReplicateRecipe(
@@ -6121,7 +6121,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         VPValue *Ptr = VPI->getOperand(!IsLoad);
         Type *ScalarTy = vputils::getLoadStoreValueType(VPI);
         std::optional<int64_t> Stride =
-            vputils::getConstantStride(Ptr, ScalarTy, CostCtx.PSE, CostCtx.L);
+            vputils::getConstantStride(Ptr, ScalarTy, *CostCtx.PSE, CostCtx.L);
         if (Stride != 1 && Stride != -1)
           return false;
         bool Reverse = Stride == -1;
@@ -6132,7 +6132,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         bool IsPredicated = RecipeBuilder.isPredicatedInst(I);
         Align Alignment = getLoadStoreAlignment(I);
         if (IsPredicated &&
-            !CostCtx.Config.isLegalMaskedLoadOrStore(
+            !CostCtx.Config->isLegalMaskedLoadOrStore(
                 IsLoad, ScalarTy, Alignment, getLoadStoreAddressSpace(I)))
           return false;
 
@@ -6309,7 +6309,7 @@ static CallWideningDecision decideCallWidening(VPInstruction &VPI,
                                          /*IsSingleScalar=*/false, VF, CostCtx);
 
   Function *VecFunc =
-      findVectorVariant(CI, Ops, VF, MaskRequired, CostCtx.PSE, CostCtx.L);
+      findVectorVariant(CI, Ops, VF, MaskRequired, *CostCtx.PSE, CostCtx.L);
   InstructionCost VecCallCost = InstructionCost::getInvalid();
   if (VecFunc)
     VecCallCost = VPWidenCallRecipe::computeCallCost(VecFunc, CostCtx);

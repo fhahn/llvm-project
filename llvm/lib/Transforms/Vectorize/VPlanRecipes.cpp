@@ -368,7 +368,9 @@ InstructionCost VPRecipeBase::cost(ElementCount VF, VPCostContext &Ctx) {
     RecipeCost = 0;
   } else {
     RecipeCost = computeCost(VF, Ctx);
-    if (Ctx.Opts.force_target_instruction_cost && RecipeCost.isValid()) {
+    // -force-target-instruction-cost is a loop-vectorizer testing option.
+    if (Ctx.Opts.force_target_instruction_cost && RecipeCost.isValid() &&
+        Ctx.CM) {
       // VPDerivedIVRecipe, VPScalarIVStepsRecipe and VPBranchOnMaskRecipe never
       // have underlying instructions.
       if (UI ||
@@ -4385,7 +4387,7 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
   case Instruction::Store: {
     bool IsLoad = UI->getOpcode() == Instruction::Load;
     const VPValue *PtrOp = getOperand(!IsLoad);
-    const SCEV *PtrSCEV = getAddressAccessSCEV(PtrOp, Ctx.PSE, Ctx.L);
+    const SCEV *PtrSCEV = getAddressAccessSCEV(PtrOp, *Ctx.PSE, Ctx.L);
     if (isa_and_nonnull<SCEVCouldNotCompute>(PtrSCEV)) {
       // Fall back to the legacy cost model, unless the access is single-scalar
       // (PtrSCEV is unused) or predicated (legacy cost includes the region).
@@ -4412,7 +4414,7 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
     InstructionCost ScalarCost =
         ScalarMemOpCost +
         Ctx.TTI.getAddressComputationCost(
-            PtrTy, UsedByLoadStoreAddress ? nullptr : Ctx.PSE.getSE(), PtrSCEV,
+            PtrTy, UsedByLoadStoreAddress ? nullptr : Ctx.PSE->getSE(), PtrSCEV,
             Ctx.CostKind);
     if (isSingleScalar())
       return ScalarCost;
