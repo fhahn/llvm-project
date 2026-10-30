@@ -22,7 +22,9 @@
 #include "../LoopVectorizationPlanner.h"
 #include "../VPlan.h"
 #include "../VPlanHelpers.h"
+#include "../VPlanPatternMatch.h"
 #include "../VPlanTransforms.h"
+#include "../VPlanUtils.h"
 #include "../VPlanVerifier.h"
 #include "../VectorizeOptions.h"
 #include "SLPCostAnalysis.h"
@@ -45,6 +47,7 @@
 
 using namespace llvm;
 using namespace llvm::slpvectorizer;
+using namespace llvm::VPlanPatternMatch;
 
 namespace {
 
@@ -54,6 +57,8 @@ class StoreBundleVectorizer {
   const VectorizeOptions &Opts;
   const TargetTransformInfo &TTI;
   const TargetLibraryInfo &TLI;
+  ScalarEvolution &SE;
+  const LoopInfo &LI;
   OptimizationRemarkEmitter &ORE;
   const DataLayout &DL;
   TTI::TargetCostKind CostKind;
@@ -81,9 +86,9 @@ public:
   StoreBundleVectorizer(ArrayRef<StoreInst *> Stores, Instruction *InsertPt,
                         const VectorizeOptions &Opts,
                         const TargetTransformInfo &TTI,
-                        const TargetLibraryInfo &TLI,
-                        OptimizationRemarkEmitter &ORE)
-      : Opts(Opts), TTI(TTI), TLI(TLI), ORE(ORE),
+                        const TargetLibraryInfo &TLI, ScalarEvolution &SE,
+                        const LoopInfo &LI, OptimizationRemarkEmitter &ORE)
+      : Opts(Opts), TTI(TTI), TLI(TLI), SE(SE), LI(LI), ORE(ORE),
         DL(Stores.front()->getDataLayout()),
         CostKind(getSLPCostKind(Stores.front()->getFunction())), Stores(Stores),
         InsertPt(InsertPt) {}
@@ -94,17 +99,15 @@ public:
 
 } // namespace
 
-/// Returns true if VPlan supports \p Stores: consecutive stores outside of
-/// loops of a scalar type without padding, in full vectors or a power-of-2
-/// number, whose stored values legacy SLP gathers into a single node, as none
-/// of them is an instruction.
+/// Returns true if VPlan supports \p Stores: consecutive stores of a scalar
+/// type without padding, in full vectors or a power-of-2 number, whose stored
+/// values legacy SLP gathers into a single node, as none of them is an
+/// instruction.
 static bool isSupported(ArrayRef<StoreInst *> Stores,
-                        const TargetTransformInfo &TTI, ScalarEvolution &SE,
-                        const LoopInfo &LI) {
+                        const TargetTransformInfo &TTI, ScalarEvolution &SE) {
   SmallVector<Value *> Vals =
       map_to_vector(Stores, [](StoreInst *S) { return S->getValueOperand(); });
-  if (LI.getLoopFor(Stores.front()->getParent()) ||
-      any_of(Vals, IsaPred<Instruction>))
+  if (any_of(Vals, IsaPred<Instruction>))
     return false;
   // Leave to legacy SLP for now: repeated values other than constants, unless
   // all values are the same, which it may insert once and shuffle
@@ -167,10 +170,9 @@ static Instruction *getInsertPoint(ArrayRef<StoreInst *> Stores) {
 
 Instruction *slpvectorizer::getVPlanInsertPoint(ArrayRef<Value *> Chain,
                                                 const TargetTransformInfo &TTI,
-                                                ScalarEvolution &SE,
-                                                const LoopInfo &LI) {
+                                                ScalarEvolution &SE) {
   SmallVector<StoreInst *> Stores = map_to_vector(Chain, CastTo<StoreInst>);
-  return isSupported(Stores, TTI, SE, LI) ? getInsertPoint(Stores) : nullptr;
+  return isSupported(Stores, TTI, SE) ? getInsertPoint(Stores) : nullptr;
 }
 
 bool StoreBundleVectorizer::isAcceptedByLegacySLP(const VPInstruction &Vec,
@@ -194,10 +196,13 @@ bool StoreBundleVectorizer::isAcceptedByLegacySLP(const VPInstruction &Vec,
   // With VF 2, legacy SLP rejects trees with more vector than scalar
   // instructions: the store, a shuffle and the inserts of values other than
   // constants, none if all are Constants, e.g. globals (the inst count check
-  // of getTreeCost).
+  // of getTreeCost). In a loop, it counts only the instructions left in the
+  // loop, so it never rejects the tree.
   unsigned VF = Vals.size();
   if (VF != 2 || !Opts.slp_inst_count_check || CostKind == TTI::TCK_CodeSize ||
-      !TTI.preferSLPInstCountCheck() || Opts.slp_threshold.value_or(0) != 0)
+      !TTI.preferSLPInstCountCheck() || Opts.slp_threshold.value_or(0) != 0 ||
+      (Opts.slp_cost_loop_trip_count != 0 &&
+       LI.getLoopFor(InsertPt->getParent())))
     return true;
   bool HasShuffle = Vec.getOpcode() == VPInstruction::Broadcast;
   unsigned NumInserts =
@@ -207,21 +212,49 @@ bool StoreBundleVectorizer::isAcceptedByLegacySLP(const VPInstruction &Vec,
 
 InstructionCost StoreBundleVectorizer::getCost(VPlan &Plan) const {
   VPCostContext CostCtx(TTI, TLI, Plan, CostKind);
-  InstructionCost VecCost = Plan.getEntry()->cost(Plan.getSingleVF(), CostCtx);
+  // Like legacy SLP, cost the gathers of live-ins once, as they are hoisted out
+  // of loops (getGatherNodeEffectiveScale), and the other recipes per iteration
+  // of the loop nest of the block (getScaleToLoopIterations).
+  const Loop *L = LI.getLoopFor(InsertPt->getParent());
+  uint64_t Scale = getLoopNestScale(L, SE, Opts.slp_cost_loop_trip_count);
+  ElementCount VF = Plan.getSingleVF();
+  InstructionCost GatherCost = 0, VecCost = 0;
+  bool GathersConstantsOnly = true;
+  for (VPRecipeBase &R : *Plan.getEntry()) {
+    SmallVector<Value *> Gathered = vputils::getLiveInIRValues(R);
+    if (Gathered.empty() ||
+        !match(&R, m_CombineOr(m_BuildVector(), m_Broadcast(m_VPValue())))) {
+      VecCost += R.cost(VF, CostCtx);
+      continue;
+    }
+    GatherCost += R.cost(VF, CostCtx);
+    GathersConstantsOnly &= all_of(Gathered, isConstant);
+  }
   // Like legacy SLP, also cost the address computations the scalar stores need
   // and the vector store keeps.
   Type *ScalarTy = Stores.front()->getValueOperand()->getType();
+  auto *VecTy = FixedVectorType::get(ScalarTy, Stores.size());
   SmallVector<Value *> Ptrs = map_to_vector(
       Stores, [](StoreInst *SI) { return SI->getPointerOperand(); });
-  auto [ScalarCost, PtrsVecCost] =
-      getGEPCosts(TTI, Ptrs, Ptrs.front(), Instruction::Store, CostKind,
-                  ScalarTy, FixedVectorType::get(ScalarTy, Ptrs.size()));
+  auto [ScalarCost, PtrsVecCost] = getGEPCosts(
+      TTI, Ptrs, Ptrs.front(), Instruction::Store, CostKind, ScalarTy, VecTy);
   for (StoreInst *SI : Stores)
     ScalarCost +=
         TTI.getMemoryOpCost(Instruction::Store, ScalarTy, SI->getAlign(),
                             SI->getPointerAddressSpace(), CostKind,
                             TTI::getOperandInfo(SI->getValueOperand()), SI);
-  return VecCost + PtrsVecCost - ScalarCost;
+  VecCost += PtrsVecCost;
+  // Like legacy SLP, the gathered values hoisted out of a loop with calls are
+  // kept live over them, unless constant (getSpillCost).
+  InstructionCost KeepLiveCost = 0;
+  if (L && L->getLoopPreheader() && !GathersConstantsOnly &&
+      hasCallInLoop(*L, [&](const CallBase &CB) {
+        return clobbersVectorRegisters(CB, TTI, CostKind);
+      }))
+    KeepLiveCost = TTI.getCostOfKeepingLiveOverCall(VecTy);
+  // Like legacy SLP, scale the cost difference and the cost of keeping values
+  // live separately, so that they saturate the same way.
+  return GatherCost + (VecCost - ScalarCost) * Scale + KeepLiveCost * Scale;
 }
 
 void StoreBundleVectorizer::execute(
@@ -297,9 +330,11 @@ bool StoreBundleVectorizer::vectorize(unsigned &TreeSize,
 bool slpvectorizer::vectorizeStoreChainWithVPlan(
     ArrayRef<Value *> Chain, Instruction *InsertPt,
     const VectorizeOptions &Opts, const TargetTransformInfo &TTI,
-    const TargetLibraryInfo &TLI, OptimizationRemarkEmitter &ORE,
-    unsigned &TreeSize, SmallVectorImpl<Instruction *> &Gathers) {
+    const TargetLibraryInfo &TLI, ScalarEvolution &SE, const LoopInfo &LI,
+    OptimizationRemarkEmitter &ORE, unsigned &TreeSize,
+    SmallVectorImpl<Instruction *> &Gathers) {
   SmallVector<StoreInst *> Stores = map_to_vector(Chain, CastTo<StoreInst>);
-  StoreBundleVectorizer Vectorizer(Stores, InsertPt, Opts, TTI, TLI, ORE);
+  StoreBundleVectorizer Vectorizer(Stores, InsertPt, Opts, TTI, TLI, SE, LI,
+                                   ORE);
   return Vectorizer.vectorize(TreeSize, Gathers);
 }

@@ -36,7 +36,7 @@ namespace llvm::slpvectorizer {
 /// support \p Chain.
 Instruction *getVPlanInsertPoint(ArrayRef<Value *> Chain,
                                  const TargetTransformInfo &TTI,
-                                 ScalarEvolution &SE, const LoopInfo &LI);
+                                 ScalarEvolution &SE);
 
 /// Vectorizes \p Chain before \p InsertPt with a VPlan, if profitable.
 /// Returns whether it was vectorized, setting \p TreeSize like legacy SLP. The
@@ -45,8 +45,9 @@ Instruction *getVPlanInsertPoint(ArrayRef<Value *> Chain,
 bool vectorizeStoreChainWithVPlan(
     ArrayRef<Value *> Chain, Instruction *InsertPt,
     const VectorizeOptions &Opts, const TargetTransformInfo &TTI,
-    const TargetLibraryInfo &TLI, OptimizationRemarkEmitter &ORE,
-    unsigned &TreeSize, SmallVectorImpl<Instruction *> &Gathers);
+    const TargetLibraryInfo &TLI, ScalarEvolution &SE, const LoopInfo &LI,
+    OptimizationRemarkEmitter &ORE, unsigned &TreeSize,
+    SmallVectorImpl<Instruction *> &Gathers);
 
 } // namespace llvm::slpvectorizer
 

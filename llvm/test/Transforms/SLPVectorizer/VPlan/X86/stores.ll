@@ -535,21 +535,37 @@ define void @store_of_loads(ptr noalias %p, ptr noalias %q) {
 ; iteration.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -4 and with tree size 2
 define void @splat_in_loop(ptr %p, i32 %x, i64 %n) {
-; CHECK-LABEL: define void @splat_in_loop(
-; CHECK-SAME: ptr [[P:%.*]], i32 [[X:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
-; CHECK-NEXT:    br label %[[LOOP:.*]]
-; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P0]], align 4
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
-; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
-; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @splat_in_loop(
+; VPLAN-SAME: ptr [[P:%.*]], i32 [[X:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:  [[ENTRY:.*]]:
+; VPLAN-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
+; VPLAN-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; VPLAN-NEXT:    br label %[[LOOP:.*]]
+; VPLAN:       [[LOOP]]:
+; VPLAN-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; VPLAN-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
+; VPLAN-NEXT:    store <4 x i32> [[BROADCAST_SPLAT]], ptr [[P0]], align 4
+; VPLAN-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
+; VPLAN-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; VPLAN-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; VPLAN:       [[EXIT]]:
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @splat_in_loop(
+; LEGACY-SAME: ptr [[P:%.*]], i32 [[X:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:  [[ENTRY:.*]]:
+; LEGACY-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
+; LEGACY-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; LEGACY-NEXT:    br label %[[LOOP:.*]]
+; LEGACY:       [[LOOP]]:
+; LEGACY-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; LEGACY-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P0]], align 4
+; LEGACY-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
+; LEGACY-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; LEGACY-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; LEGACY:       [[EXIT]]:
+; LEGACY-NEXT:    ret void
 ;
 entry:
   br label %loop
@@ -575,28 +591,51 @@ exit:
 ; The stores are costed per iteration of the loop nest.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -46 and with tree size 2
 define void @splat_in_nested_loop(ptr %p, i32 %x, i64 %n) {
-; CHECK-LABEL: define void @splat_in_nested_loop(
-; CHECK-SAME: ptr [[P:%.*]], i32 [[X:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    br label %[[OUTER:.*]]
-; CHECK:       [[OUTER]]:
-; CHECK-NEXT:    [[OIV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OIV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
-; CHECK-NEXT:    br label %[[LOOP:.*]]
-; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P0]], align 4
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
-; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 8
-; CHECK-NEXT:    br i1 [[EC]], label %[[OUTER_LATCH]], label %[[LOOP]]
-; CHECK:       [[OUTER_LATCH]]:
-; CHECK-NEXT:    [[OIV_NEXT]] = add nuw i64 [[OIV]], 1
-; CHECK-NEXT:    [[OEC:%.*]] = icmp eq i64 [[OIV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[OEC]], label %[[EXIT:.*]], label %[[OUTER]]
-; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @splat_in_nested_loop(
+; VPLAN-SAME: ptr [[P:%.*]], i32 [[X:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:  [[ENTRY:.*]]:
+; VPLAN-NEXT:    br label %[[OUTER:.*]]
+; VPLAN:       [[OUTER]]:
+; VPLAN-NEXT:    [[OIV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OIV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; VPLAN-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
+; VPLAN-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; VPLAN-NEXT:    br label %[[LOOP:.*]]
+; VPLAN:       [[LOOP]]:
+; VPLAN-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; VPLAN-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
+; VPLAN-NEXT:    store <4 x i32> [[BROADCAST_SPLAT]], ptr [[P0]], align 4
+; VPLAN-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
+; VPLAN-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 8
+; VPLAN-NEXT:    br i1 [[EC]], label %[[OUTER_LATCH]], label %[[LOOP]]
+; VPLAN:       [[OUTER_LATCH]]:
+; VPLAN-NEXT:    [[OIV_NEXT]] = add nuw i64 [[OIV]], 1
+; VPLAN-NEXT:    [[OEC:%.*]] = icmp eq i64 [[OIV_NEXT]], [[N]]
+; VPLAN-NEXT:    br i1 [[OEC]], label %[[EXIT:.*]], label %[[OUTER]]
+; VPLAN:       [[EXIT]]:
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @splat_in_nested_loop(
+; LEGACY-SAME: ptr [[P:%.*]], i32 [[X:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:  [[ENTRY:.*]]:
+; LEGACY-NEXT:    br label %[[OUTER:.*]]
+; LEGACY:       [[OUTER]]:
+; LEGACY-NEXT:    [[OIV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OIV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; LEGACY-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
+; LEGACY-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; LEGACY-NEXT:    br label %[[LOOP:.*]]
+; LEGACY:       [[LOOP]]:
+; LEGACY-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; LEGACY-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P0]], align 4
+; LEGACY-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
+; LEGACY-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 8
+; LEGACY-NEXT:    br i1 [[EC]], label %[[OUTER_LATCH]], label %[[LOOP]]
+; LEGACY:       [[OUTER_LATCH]]:
+; LEGACY-NEXT:    [[OIV_NEXT]] = add nuw i64 [[OIV]], 1
+; LEGACY-NEXT:    [[OEC:%.*]] = icmp eq i64 [[OIV_NEXT]], [[N]]
+; LEGACY-NEXT:    br i1 [[OEC]], label %[[EXIT:.*]], label %[[OUTER]]
+; LEGACY:       [[EXIT]]:
+; LEGACY-NEXT:    ret void
 ;
 entry:
   br label %outer
@@ -631,28 +670,51 @@ exit:
 ; The costs, scaled by the trip counts of the loop nest, saturate.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -2305843009213693950 and with tree size 2
 define void @splat_in_huge_loop_nest(ptr %p, i32 %x) {
-; CHECK-LABEL: define void @splat_in_huge_loop_nest(
-; CHECK-SAME: ptr [[P:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    br label %[[OUTER:.*]]
-; CHECK:       [[OUTER]]:
-; CHECK-NEXT:    [[OIV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OIV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
-; CHECK-NEXT:    br label %[[LOOP:.*]]
-; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P0]], align 4
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
-; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 1073741824
-; CHECK-NEXT:    br i1 [[EC]], label %[[OUTER_LATCH]], label %[[LOOP]]
-; CHECK:       [[OUTER_LATCH]]:
-; CHECK-NEXT:    [[OIV_NEXT]] = add nuw i64 [[OIV]], 1
-; CHECK-NEXT:    [[OEC:%.*]] = icmp eq i64 [[OIV_NEXT]], 2147483648
-; CHECK-NEXT:    br i1 [[OEC]], label %[[EXIT:.*]], label %[[OUTER]]
-; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @splat_in_huge_loop_nest(
+; VPLAN-SAME: ptr [[P:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:  [[ENTRY:.*]]:
+; VPLAN-NEXT:    br label %[[OUTER:.*]]
+; VPLAN:       [[OUTER]]:
+; VPLAN-NEXT:    [[OIV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OIV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; VPLAN-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
+; VPLAN-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; VPLAN-NEXT:    br label %[[LOOP:.*]]
+; VPLAN:       [[LOOP]]:
+; VPLAN-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; VPLAN-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
+; VPLAN-NEXT:    store <4 x i32> [[BROADCAST_SPLAT]], ptr [[P0]], align 4
+; VPLAN-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
+; VPLAN-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 1073741824
+; VPLAN-NEXT:    br i1 [[EC]], label %[[OUTER_LATCH]], label %[[LOOP]]
+; VPLAN:       [[OUTER_LATCH]]:
+; VPLAN-NEXT:    [[OIV_NEXT]] = add nuw i64 [[OIV]], 1
+; VPLAN-NEXT:    [[OEC:%.*]] = icmp eq i64 [[OIV_NEXT]], 2147483648
+; VPLAN-NEXT:    br i1 [[OEC]], label %[[EXIT:.*]], label %[[OUTER]]
+; VPLAN:       [[EXIT]]:
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @splat_in_huge_loop_nest(
+; LEGACY-SAME: ptr [[P:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:  [[ENTRY:.*]]:
+; LEGACY-NEXT:    br label %[[OUTER:.*]]
+; LEGACY:       [[OUTER]]:
+; LEGACY-NEXT:    [[OIV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OIV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; LEGACY-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
+; LEGACY-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; LEGACY-NEXT:    br label %[[LOOP:.*]]
+; LEGACY:       [[LOOP]]:
+; LEGACY-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; LEGACY-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i32], ptr [[P]], i64 [[IV]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P0]], align 4
+; LEGACY-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
+; LEGACY-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 1073741824
+; LEGACY-NEXT:    br i1 [[EC]], label %[[OUTER_LATCH]], label %[[LOOP]]
+; LEGACY:       [[OUTER_LATCH]]:
+; LEGACY-NEXT:    [[OIV_NEXT]] = add nuw i64 [[OIV]], 1
+; LEGACY-NEXT:    [[OEC:%.*]] = icmp eq i64 [[OIV_NEXT]], 2147483648
+; LEGACY-NEXT:    br i1 [[OEC]], label %[[EXIT:.*]], label %[[OUTER]]
+; LEGACY:       [[EXIT]]:
+; LEGACY-NEXT:    ret void
 ;
 entry:
   br label %outer
@@ -688,21 +750,37 @@ exit:
 ; loop.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -98 and with tree size 2
 define void @splat_vf2_in_loop(ptr %p, i64 %x) {
-; CHECK-LABEL: define void @splat_vf2_in_loop(
-; CHECK-SAME: ptr [[P:%.*]], i64 [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i64> poison, i64 [[X]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i64> [[TMP0]], <2 x i64> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    br label %[[LOOP:.*]]
-; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [2 x i64], ptr [[P]], i64 [[IV]]
-; CHECK-NEXT:    store <2 x i64> [[TMP1]], ptr [[P0]], align 8
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
-; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
-; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @splat_vf2_in_loop(
+; VPLAN-SAME: ptr [[P:%.*]], i64 [[X:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:  [[ENTRY:.*]]:
+; VPLAN-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[X]], i64 0
+; VPLAN-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
+; VPLAN-NEXT:    br label %[[LOOP:.*]]
+; VPLAN:       [[LOOP]]:
+; VPLAN-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; VPLAN-NEXT:    [[P0:%.*]] = getelementptr inbounds [2 x i64], ptr [[P]], i64 [[IV]]
+; VPLAN-NEXT:    store <2 x i64> [[BROADCAST_SPLAT]], ptr [[P0]], align 8
+; VPLAN-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
+; VPLAN-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
+; VPLAN-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; VPLAN:       [[EXIT]]:
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @splat_vf2_in_loop(
+; LEGACY-SAME: ptr [[P:%.*]], i64 [[X:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:  [[ENTRY:.*]]:
+; LEGACY-NEXT:    [[TMP0:%.*]] = insertelement <2 x i64> poison, i64 [[X]], i64 0
+; LEGACY-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i64> [[TMP0]], <2 x i64> poison, <2 x i32> zeroinitializer
+; LEGACY-NEXT:    br label %[[LOOP:.*]]
+; LEGACY:       [[LOOP]]:
+; LEGACY-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; LEGACY-NEXT:    [[P0:%.*]] = getelementptr inbounds [2 x i64], ptr [[P]], i64 [[IV]]
+; LEGACY-NEXT:    store <2 x i64> [[TMP1]], ptr [[P0]], align 8
+; LEGACY-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
+; LEGACY-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
+; LEGACY-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; LEGACY:       [[EXIT]]:
+; LEGACY-NEXT:    ret void
 ;
 entry:
   br label %loop

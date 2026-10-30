@@ -30145,7 +30145,7 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
   // counter skips them as tiny trees. The stores are erased, the gathers
   // optimized and the vector store counted like the ones of a vectorized tree.
   if (Opts->slp_use_vplan) {
-    Instruction *InsertPt = getVPlanInsertPoint(Chain, *TTI, *SE, *LI);
+    Instruction *InsertPt = getVPlanInsertPoint(Chain, *TTI, *SE);
     if (InsertPt && !R.hasDependentStores(Chain)) {
       bool Scheduled = R.extendSchedulingRegion(Chain);
       bool Skipped = !DebugCounter::shouldExecute(VectorizedGraphs);
@@ -30156,8 +30156,8 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
         return false;
       }
       SmallVector<Instruction *> Gathers;
-      if (!vectorizeStoreChainWithVPlan(Chain, InsertPt, *Opts, *TTI, *TLI,
-                                        *R.getORE(), Size, Gathers))
+      if (!vectorizeStoreChainWithVPlan(Chain, InsertPt, *Opts, *TTI, *TLI, *SE,
+                                        *LI, *R.getORE(), Size, Gathers))
         return false;
       R.removeInstructionsAndOperands(Chain, {});
       R.addGatherSequence(Gathers);
