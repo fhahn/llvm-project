@@ -24,6 +24,7 @@
 #include "SLPVectorizer/SLPShuffleAnalysis.h"
 #include "SLPVectorizer/SLPTypeUtils.h"
 #include "SLPVectorizer/SLPUtils.h"
+#include "SLPVectorizer/SLPVPlan.h"
 #include "VectorizeOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
@@ -592,6 +593,16 @@ public:
   unsigned getNumSplatSubtreeEntries() const {
     return NumCanonicalSplatSubtreeEntries;
   }
+
+  /// Returns true if the scheduler cannot bundle the stores \p VL, which have
+  /// no other memory accesses between them, as some may alias or are
+  /// MaxMemDepDistance or more apart (calculateDependencies).
+  bool hasDependentStores(ArrayRef<Value *> VL);
+
+  /// Deletes the current tree and extends the scheduling region of the block
+  /// of \p VL over \p VL like building a tree of \p VL, using up the
+  /// scheduling budget of the block. Returns false if \p VL exceeds the budget.
+  bool extendSchedulingRegion(ArrayRef<Value *> VL);
 
   /// Perform LICM and CSE on the newly generated gather sequences.
   void optimizeGatherSequence();
@@ -28166,6 +28177,32 @@ bool BoUpSLP::BlockScheduling::extendSchedulingRegion(
   return true;
 }
 
+bool BoUpSLP::hasDependentStores(ArrayRef<Value *> VL) {
+  // Only a guard: store bundles are far narrower.
+  if (VL.size() > MaxMemDepDistance)
+    return true;
+  for (auto [Idx, V] : enumerate(VL)) {
+    auto *SI = cast<StoreInst>(V);
+    MemoryLocation Loc = MemoryLocation::get(SI);
+    if (any_of(drop_begin(VL, Idx + 1), [&](Value *Other) {
+          return isAliased(Loc, SI, cast<Instruction>(Other));
+        }))
+      return true;
+  }
+  return false;
+}
+
+bool BoUpSLP::extendSchedulingRegion(ArrayRef<Value *> VL) {
+  deleteTree();
+  BasicBlock *BB = cast<Instruction>(VL.front())->getParent();
+  std::unique_ptr<BlockScheduling> &BS = BlocksSchedules[BB];
+  if (!BS)
+    BS = std::make_unique<BlockScheduling>(BB, Opts.slp_schedule_budget);
+  return all_of(VL, [&](Value *V) {
+    return BS->extendSchedulingRegion(V, InstructionsState::invalid());
+  });
+}
+
 void BoUpSLP::BlockScheduling::initScheduleData(Instruction *FromI,
                                                 Instruction *ToI,
                                                 ScheduleData *PrevLoadStore,
@@ -30143,6 +30180,30 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
         })) {
       Size = 1;
       return false;
+    }
+  }
+  // Vectorize the bundles VPlan supports via VPlan instead of the SLP tree, if
+  // the scheduler can bundle them. Like the trees of the stores, they use up
+  // the scheduling budget and are gathered if they exceed it, and the debug
+  // counter skips them as tiny trees. The stores are erased and the vector
+  // store counted like the ones of a vectorized tree.
+  if (Opts->slp_use_vplan) {
+    Instruction *InsertPt = getVPlanInsertPoint(Chain, *TTI, *SE, *LI);
+    if (InsertPt && !R.hasDependentStores(Chain)) {
+      bool Scheduled = R.extendSchedulingRegion(Chain);
+      bool Skipped = !DebugCounter::shouldExecute(VectorizedGraphs);
+      if (!Scheduled)
+        return std::nullopt;
+      if (Skipped) {
+        Size = 1;
+        return false;
+      }
+      if (!vectorizeStoreChainWithVPlan(Chain, InsertPt, *Opts, *TTI, *TLI,
+                                        *R.getORE(), Size))
+        return false;
+      R.removeInstructionsAndOperands(Chain, {});
+      ++NumVectorInstructions;
+      return true;
     }
   }
   R.buildTree(Chain);

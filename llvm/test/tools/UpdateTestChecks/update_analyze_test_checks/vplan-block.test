@@ -1,0 +1,9 @@
+# REQUIRES: x86-registered-target, asserts
+
+## Check that update_analyze_test_checks.py labels the checks of the VPlans of a
+## loop and of a block printed by one RUN line.
+# RUN: cp -f %S/Inputs/vplan-block.ll %t.ll && %update_analyze_test_checks %t.ll
+# RUN: diff -u %t.ll %S/Inputs/vplan-block.ll.expected
+## Check that running the script again does not change the result:
+# RUN: %update_analyze_test_checks %t.ll
+# RUN: diff -u %t.ll %S/Inputs/vplan-block.ll.expected
