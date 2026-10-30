@@ -21,3 +21,23 @@ define void @constants(ptr %p) {
   store i32 3, ptr %p3, align 4
   ret void
 }
+
+define void @splat(ptr %p, i32 %x) {
+; OPTIMIZED-LABEL: VPlan for block in 'splat'
+; OPTIMIZED:  VPlan 'SLP store bundle for VF={4},UF={1}' {
+; OPTIMIZED-EMPTY:
+; OPTIMIZED-NEXT:  entry:
+; OPTIMIZED-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = broadcast ir<%x>
+; OPTIMIZED-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>
+; OPTIMIZED-NEXT:  No successors
+; OPTIMIZED-NEXT:  }
+;
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %x, ptr %p, align 4
+  store i32 %x, ptr %p1, align 4
+  store i32 %x, ptr %p2, align 4
+  store i32 %x, ptr %p3, align 4
+  ret void
+}

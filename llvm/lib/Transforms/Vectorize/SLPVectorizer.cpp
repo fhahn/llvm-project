@@ -607,6 +607,15 @@ public:
   /// Perform LICM and CSE on the newly generated gather sequences.
   void optimizeGatherSequence();
 
+  /// Adds \p Gathers, gather instructions generated outside the tree, to the
+  /// gather sequences.
+  void addGatherSequence(ArrayRef<Instruction *> Gathers) {
+    for (Instruction *I : Gathers) {
+      GatherShuffleExtractSeq.insert(I);
+      CSEBlocks.insert(I->getParent());
+    }
+  }
+
   /// Does this non-empty order represent an identity order?  Identity
   /// should be represented as an empty order, so this is used to
   /// decide if we can canonicalize a computed order.  Undef elements
@@ -30185,8 +30194,8 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
   // Vectorize the bundles VPlan supports via VPlan instead of the SLP tree, if
   // the scheduler can bundle them. Like the trees of the stores, they use up
   // the scheduling budget and are gathered if they exceed it, and the debug
-  // counter skips them as tiny trees. The stores are erased and the vector
-  // store counted like the ones of a vectorized tree.
+  // counter skips them as tiny trees. The stores are erased, the gathers
+  // optimized and the vector store counted like the ones of a vectorized tree.
   if (Opts->slp_use_vplan) {
     Instruction *InsertPt = getVPlanInsertPoint(Chain, *TTI, *SE, *LI);
     if (InsertPt && !R.hasDependentStores(Chain)) {
@@ -30198,10 +30207,12 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
         Size = 1;
         return false;
       }
+      SmallVector<Instruction *> Gathers;
       if (!vectorizeStoreChainWithVPlan(Chain, InsertPt, *Opts, *TTI, *TLI,
-                                        *R.getORE(), Size))
+                                        *R.getORE(), Size, Gathers))
         return false;
       R.removeInstructionsAndOperands(Chain, {});
+      R.addGatherSequence(Gathers);
       ++NumVectorInstructions;
       return true;
     }

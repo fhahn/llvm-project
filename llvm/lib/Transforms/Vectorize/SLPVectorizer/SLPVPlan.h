@@ -16,6 +16,7 @@
 #define LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPVPLAN_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/SmallVector.h"
 
 namespace llvm {
 class Instruction;
@@ -39,14 +40,13 @@ Instruction *getVPlanInsertPoint(ArrayRef<Value *> Chain,
 
 /// Vectorizes \p Chain before \p InsertPt with a VPlan, if profitable.
 /// Returns whether it was vectorized, setting \p TreeSize like legacy SLP. The
-/// caller erases the vectorized stores.
-bool vectorizeStoreChainWithVPlan(ArrayRef<Value *> Chain,
-                                  Instruction *InsertPt,
-                                  const VectorizeOptions &Opts,
-                                  const TargetTransformInfo &TTI,
-                                  const TargetLibraryInfo &TLI,
-                                  OptimizationRemarkEmitter &ORE,
-                                  unsigned &TreeSize);
+/// caller erases the vectorized stores and optimizes \p Gathers, the gathers
+/// emitted.
+bool vectorizeStoreChainWithVPlan(
+    ArrayRef<Value *> Chain, Instruction *InsertPt,
+    const VectorizeOptions &Opts, const TargetTransformInfo &TTI,
+    const TargetLibraryInfo &TLI, OptimizationRemarkEmitter &ORE,
+    unsigned &TreeSize, SmallVectorImpl<Instruction *> &Gathers);
 
 } // namespace llvm::slpvectorizer
 

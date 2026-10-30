@@ -11,9 +11,10 @@
 // getVPlanInsertPoint), taking the same decisions as legacy SLP there. The
 // other bundles are left to legacy SLP.
 //
-// The plan of a bundle is a BuildVector of the stored values, stored by a
-// consecutive vector store. It is costed with VPlan's recipe costs against the
-// scalars it replaces and executed at the last store.
+// The plan of a bundle is a BuildVector of the stored values, or a Broadcast of
+// a splat like legacy SLP's gathers, stored by a consecutive vector store. It
+// is costed with VPlan's recipe costs against the scalars it replaces and
+// executed at the last store.
 //
 //===----------------------------------------------------------------------===//
 
@@ -63,11 +64,18 @@ class StoreBundleVectorizer {
   /// The instruction to emit the plan before, which VPlan does not model.
   Instruction *InsertPt;
 
+  /// Returns true if legacy SLP accepts the tree storing \p Vec, applying its
+  /// rules besides the cost, and sets \p TreeSize to the size it reports to the
+  /// driver for the tree. Mirrors legacy SLP purely for the same decisions.
+  bool isAcceptedByLegacySLP(const VPInstruction &Vec,
+                             unsigned &TreeSize) const;
+
   /// Returns the cost of \p Plan minus the cost of the scalars it replaces.
   InstructionCost getCost(VPlan &Plan) const;
 
-  /// Executes \p Plan.
-  void execute(VPlan &Plan) const;
+  /// Executes \p Plan and appends the inserts and shuffles of the gathers to
+  /// \p Gathers.
+  void execute(VPlan &Plan, SmallVectorImpl<Instruction *> &Gathers) const;
 
 public:
   StoreBundleVectorizer(ArrayRef<StoreInst *> Stores, Instruction *InsertPt,
@@ -81,20 +89,32 @@ public:
         InsertPt(InsertPt) {}
 
   /// Vectorizes the bundle, see vectorizeStoreChainWithVPlan.
-  bool vectorize(unsigned &TreeSize);
+  bool vectorize(unsigned &TreeSize, SmallVectorImpl<Instruction *> &Gathers);
 };
 
 } // namespace
 
-/// Returns true if VPlan supports \p Stores: consecutive stores of constants
-/// other than globals and constant expressions, of a scalar type without
-/// padding, in full vectors or a power-of-2 number, outside of loops.
+/// Returns true if VPlan supports \p Stores: consecutive stores outside of
+/// loops of a scalar type without padding, in full vectors or a power-of-2
+/// number, whose stored values legacy SLP gathers into a single node, as none
+/// of them is an instruction.
 static bool isSupported(ArrayRef<StoreInst *> Stores,
                         const TargetTransformInfo &TTI, ScalarEvolution &SE,
                         const LoopInfo &LI) {
+  SmallVector<Value *> Vals =
+      map_to_vector(Stores, [](StoreInst *S) { return S->getValueOperand(); });
   if (LI.getLoopFor(Stores.front()->getParent()) ||
-      !all_of(Stores,
-              [](StoreInst *S) { return isConstant(S->getValueOperand()); }))
+      any_of(Vals, IsaPred<Instruction>))
+    return false;
+  // Leave to legacy SLP for now: repeated values other than constants, unless
+  // all values are the same, which it may insert once and shuffle
+  // (tryToFindDuplicates), and a single value other than a constant outside of
+  // lane 0, which it may insert into lane 0 and permute (getReorderingData).
+  SmallVector<Value *> NonConsts(
+      make_filter_range(Vals, [](Value *V) { return !isConstant(V); }));
+  SmallPtrSet<Value *, 8> UniqueNonConsts(from_range, NonConsts);
+  if (!all_equal(Vals) && (UniqueNonConsts.size() != NonConsts.size() ||
+                           (NonConsts.size() == 1 && isConstant(Vals.front()))))
     return false;
   // Vector elements are bit-packed, so the scalar type must have no padding.
   const DataLayout &DL = Stores.front()->getDataLayout();
@@ -153,6 +173,38 @@ Instruction *slpvectorizer::getVPlanInsertPoint(ArrayRef<Value *> Chain,
   return isSupported(Stores, TTI, SE, LI) ? getInsertPoint(Stores) : nullptr;
 }
 
+bool StoreBundleVectorizer::isAcceptedByLegacySLP(const VPInstruction &Vec,
+                                                  unsigned &TreeSize) const {
+  SmallVector<Value *> Vals = map_to_vector(
+      Stores, [](StoreInst *SI) { return SI->getValueOperand(); });
+  // A tree of stores and a gather of their values is tiny, with a tree size of
+  // 1, unless the values are a splat, constants or inserted into vectors
+  // already (isTreeTinyAndNotFullyVectorizable).
+  auto IsInserted = [](Value *V) {
+    return isa<Constant>(V) || (!V->hasNUsesOrMore(UsesLimit) &&
+                                any_of(V->users(), IsaPred<InsertElementInst>));
+  };
+  if (Opts.slp_min_tree_size > 2 && !isSplat(Vals) &&
+      !all_of(Vals, IsInserted)) {
+    TreeSize = 1;
+    return false;
+  }
+  // The stores and the gather (getCanonicalGraphSize).
+  TreeSize = 2;
+  // With VF 2, legacy SLP rejects trees with more vector than scalar
+  // instructions: the store, a shuffle and the inserts of values other than
+  // constants, none if all are Constants, e.g. globals (the inst count check
+  // of getTreeCost).
+  unsigned VF = Vals.size();
+  if (VF != 2 || !Opts.slp_inst_count_check || CostKind == TTI::TCK_CodeSize ||
+      !TTI.preferSLPInstCountCheck() || Opts.slp_threshold.value_or(0) != 0)
+    return true;
+  bool HasShuffle = Vec.getOpcode() == VPInstruction::Broadcast;
+  unsigned NumInserts =
+      all_of(Vals, IsaPred<Constant>) ? 0 : VF - count_if(Vals, isConstant);
+  return 1 + HasShuffle + NumInserts <= VF;
+}
+
 InstructionCost StoreBundleVectorizer::getCost(VPlan &Plan) const {
   VPCostContext CostCtx(TTI, TLI, Plan, CostKind);
   InstructionCost VecCost = Plan.getEntry()->cost(Plan.getSingleVF(), CostCtx);
@@ -172,9 +224,16 @@ InstructionCost StoreBundleVectorizer::getCost(VPlan &Plan) const {
   return VecCost + PtrsVecCost - ScalarCost;
 }
 
-void StoreBundleVectorizer::execute(VPlan &Plan) const {
-  // Like legacy SLP, only fold constants.
-  IRBuilder<TargetFolder> IRB(InsertPt->getIterator(), TargetFolder(DL));
+void StoreBundleVectorizer::execute(
+    VPlan &Plan, SmallVectorImpl<Instruction *> &Gathers) const {
+  // Like legacy SLP, only fold constants, and collect the inserts and shuffles
+  // of the gathers to CSE and hoist them.
+  IRBuilder<TargetFolder, IRBuilderCallbackInserter> IRB(
+      InsertPt->getIterator(), TargetFolder(DL),
+      IRBuilderCallbackInserter([&](Instruction *I) {
+        if (isa<InsertElementInst, ShuffleVectorInst>(I))
+          Gathers.push_back(I);
+      }));
   VPTransformState State(&TTI, Plan.getSingleVF(), /*LI=*/nullptr,
                          /*DT=*/nullptr, /*AC=*/nullptr, IRB, &Plan,
                          /*CurrentParentLoop=*/nullptr);
@@ -195,9 +254,11 @@ void StoreBundleVectorizer::execute(VPlan &Plan) const {
 /// vectorizer's plans after their VF-independent optimizations.
 static void printOptimizedVPlan(VPlan &) {}
 
-bool StoreBundleVectorizer::vectorize(unsigned &TreeSize) {
-  // Build the plan: a BuildVector of the stored values, stored by a consecutive
-  // vector store.
+bool StoreBundleVectorizer::vectorize(unsigned &TreeSize,
+                                      SmallVectorImpl<Instruction *> &Gathers) {
+  // Build the plan: a BuildVector of the stored values, or a Broadcast of a
+  // splat of a value other than a constant like legacy SLP's gathers, stored by
+  // a consecutive vector store.
   StoreInst *Lane0 = Stores.front();
   VPlan Plan(Lane0->getParent(),
              DL.getIndexType(Lane0->getPointerOperandType()));
@@ -211,34 +272,34 @@ bool StoreBundleVectorizer::vectorize(unsigned &TreeSize) {
         return Plan.getOrAddLiveIn(S->getValueOperand());
       });
   DebugLoc DbgLoc = Lane0->getDebugLoc();
-  VPInstruction *BV =
-      Builder.createNaryOp(VPInstruction::BuildVector, Vals, DbgLoc);
+  VPInstruction *Vec =
+      all_equal(Vals) && !isConstant(Lane0->getValueOperand())
+          ? Builder.createNaryOp(VPInstruction::Broadcast, Vals[0], DbgLoc)
+          : Builder.createNaryOp(VPInstruction::BuildVector, Vals, DbgLoc);
   Builder.createWidenStore(
-      *Lane0, Plan.getOrAddLiveIn(Lane0->getPointerOperand()), BV,
+      *Lane0, Plan.getOrAddLiveIn(Lane0->getPointerOperand()), Vec,
       /*Mask=*/nullptr, /*Consecutive=*/true, VPIRMetadata(), DbgLoc);
   assert(verifyVPlanIsValid(Plan) && "VPlan is invalid");
   RUN_VPLAN_PASS(printOptimizedVPlan, Plan);
 
-  // The stores and the gather of the constants (getCanonicalGraphSize).
-  TreeSize = 2;
+  if (!isAcceptedByLegacySLP(*Vec, TreeSize))
+    return false;
   InstructionCost Cost = getCost(Plan);
   if (Cost >= -Opts.slp_threshold.value_or(0))
     return false;
   ORE.emit(OptimizationRemark("slp-vectorizer", "StoresVectorized", Lane0)
            << "Stores SLP vectorized with cost " << ore::NV("Cost", Cost)
            << " and with tree size " << ore::NV("TreeSize", TreeSize));
-  execute(Plan);
+  execute(Plan, Gathers);
   return true;
 }
 
-bool slpvectorizer::vectorizeStoreChainWithVPlan(ArrayRef<Value *> Chain,
-                                                 Instruction *InsertPt,
-                                                 const VectorizeOptions &Opts,
-                                                 const TargetTransformInfo &TTI,
-                                                 const TargetLibraryInfo &TLI,
-                                                 OptimizationRemarkEmitter &ORE,
-                                                 unsigned &TreeSize) {
+bool slpvectorizer::vectorizeStoreChainWithVPlan(
+    ArrayRef<Value *> Chain, Instruction *InsertPt,
+    const VectorizeOptions &Opts, const TargetTransformInfo &TTI,
+    const TargetLibraryInfo &TLI, OptimizationRemarkEmitter &ORE,
+    unsigned &TreeSize, SmallVectorImpl<Instruction *> &Gathers) {
   SmallVector<StoreInst *> Stores = map_to_vector(Chain, CastTo<StoreInst>);
   StoreBundleVectorizer Vectorizer(Stores, InsertPt, Opts, TTI, TLI, ORE);
-  return Vectorizer.vectorize(TreeSize);
+  return Vectorizer.vectorize(TreeSize, Gathers);
 }
