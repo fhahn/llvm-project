@@ -1676,4 +1676,43 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
   return LoopAwareTripCount;
 }
 
+uint64_t getLoopNestScale(const Loop *L, ScalarEvolution &SE,
+                          unsigned LoopAwareTripCount) {
+  // Saturate instead of wrapping around on deep or large nests.
+  uint64_t Scale = 1;
+  for (; L; L = L->getParentLoop())
+    Scale = SaturatingMultiply<uint64_t>(
+        Scale, getLoopTripCount(L, SE, LoopAwareTripCount));
+  return Scale;
+}
+
+bool clobbersVectorRegisters(const CallBase &CB, const TargetTransformInfo &TTI,
+                             TTI::TargetCostKind CostKind) {
+  if (CB.doesNotReturn())
+    return false;
+  const auto *II = dyn_cast<IntrinsicInst>(&CB);
+  if (!II)
+    return true;
+  if (II->isAssumeLikeIntrinsic())
+    return false;
+  IntrinsicCostAttributes ICA(II->getIntrinsicID(), *II);
+  return TTI.getIntrinsicInstrCost(ICA, CostKind) >=
+         TTI.getCallInstrCost(nullptr, II->getType(), ICA.getArgTypes(),
+                              CostKind);
+}
+
+bool hasNoReturnCall(const BasicBlock &BB) {
+  return any_of(make_isa_range<CallBase>(BB), [](const CallBase &CB) {
+    return CB.doesNotReturn() && !CB.isTerminator();
+  });
+}
+
+bool hasCallInLoop(const Loop &L, function_ref<bool(const CallBase &)> IsCall) {
+  return any_of(L.blocks(), [&](BasicBlock *BB) {
+    return !isa<CatchSwitchInst>(BB->getTerminator()) &&
+           !hasNoReturnCall(*BB) &&
+           any_of(make_isa_range<CallBase>(*BB), IsCall);
+  });
+}
+
 } // namespace llvm::slpvectorizer

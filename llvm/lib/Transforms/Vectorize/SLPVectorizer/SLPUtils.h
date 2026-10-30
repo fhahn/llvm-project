@@ -552,6 +552,25 @@ const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
 unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
                           unsigned LoopAwareTripCount);
 
+/// \returns the product of the estimated trip counts of \p L and its parent
+/// loops (see getLoopTripCount), or 1 if \p L is null.
+uint64_t getLoopNestScale(const Loop *L, ScalarEvolution &SE,
+                          unsigned LoopAwareTripCount);
+
+/// \returns True if \p CB clobbers the vector registers, i.e. it returns and
+/// is not an assume-like intrinsic or an intrinsic cheaper than a call.
+bool clobbersVectorRegisters(const CallBase &CB, const TargetTransformInfo &TTI,
+                             TTI::TargetCostKind CostKind);
+
+/// \returns True if \p BB has a call that does not return, other than its
+/// terminator, so it does not reach its successors.
+bool hasNoReturnCall(const BasicBlock &BB);
+
+/// \returns True if a block of \p L has a call \p IsCall accepts, skipping the
+/// blocks ending in a catchswitch and the blocks with a call that does not
+/// return, which never flow back through the back-edge.
+bool hasCallInLoop(const Loop &L, function_ref<bool(const CallBase &)> IsCall);
+
 } // namespace llvm::slpvectorizer
 
 #endif // LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPUTILS_H

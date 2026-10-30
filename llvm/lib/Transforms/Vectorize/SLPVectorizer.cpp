@@ -16503,31 +16503,11 @@ uint64_t BoUpSLP::getScaleToLoopIterations(const TreeEntry &TE, Value *Scalar,
 uint64_t BoUpSLP::getLoopNestScale(const Loop *L) {
   if (!L || Opts.slp_cost_loop_trip_count == 0)
     return 1;
-  if (auto It = LoopNestScaleCache.find(L); It != LoopNestScaleCache.end())
-    return It->second;
-  // Collect loops from L outward up to (but not including) the first cached
-  // ancestor or the function top, then walk back inward multiplying trip
-  // counts. Use uint64_t to avoid silent overflow on deep/large nests.
-  SmallVector<const Loop *> Chain;
-  for (const Loop *Cur = L; Cur; Cur = Cur->getParentLoop()) {
-    if (LoopNestScaleCache.contains(Cur))
-      break;
-    Chain.push_back(Cur);
-  }
-  assert(!Chain.empty() && "Early-return above should have handled cache hit.");
-  uint64_t Scale = 1;
-  if (const Loop *Parent = Chain.back()->getParentLoop())
-    Scale = LoopNestScaleCache.lookup(Parent);
-  // Walk from the outermost uncached loop inward, accumulating trip counts.
-  // Use SaturatingMultiply to clamp at uint64_t max on deep/large nests
-  // rather than wrapping around.
-  for (const Loop *Cur : reverse(Chain)) {
-    uint64_t TC = std::max<uint64_t>(
-        1, getLoopTripCount(Cur, *SE, Opts.slp_cost_loop_trip_count));
-    Scale = SaturatingMultiply(Scale, TC);
-    LoopNestScaleCache.try_emplace(Cur, std::max<uint64_t>(1, Scale));
-  }
-  return std::max<uint64_t>(1, Scale);
+  auto [It, Inserted] = LoopNestScaleCache.try_emplace(L);
+  if (Inserted)
+    It->second =
+        slpvectorizer::getLoopNestScale(L, *SE, Opts.slp_cost_loop_trip_count);
+  return It->second;
 }
 
 uint64_t BoUpSLP::getGatherNodeEffectiveScale(const TreeEntry &TE,
@@ -18909,23 +18889,13 @@ InstructionCost BoUpSLP::getSpillCost() {
         const auto *CB = dyn_cast<CallBase>(I);
         if (!CB)
           return false;
-        if (CB->doesNotReturn())
-          return true;
         const auto *II = dyn_cast<IntrinsicInst>(CB);
         if (!II)
-          return false;
-        if (II->isAssumeLikeIntrinsic())
-          return true;
+          return !clobbersVectorRegisters(*CB, *TTI, CostKind);
         auto [It, Inserted] = NoCallIntrinsicCache.try_emplace(II);
-        if (!Inserted)
-          return It->second;
-        IntrinsicCostAttributes ICA(II->getIntrinsicID(), *II);
-        InstructionCost IntrCost = TTI->getIntrinsicInstrCost(ICA, CostKind);
-        InstructionCost CallCost = TTI->getCallInstrCost(
-            nullptr, II->getType(), ICA.getArgTypes(), CostKind);
-        bool Res = IntrCost < CallCost;
-        It->second = Res;
-        return Res;
+        if (Inserted)
+          It->second = !clobbersVectorRegisters(*CB, *TTI, CostKind);
+        return It->second;
       };
 
   // Maps last instruction in the entry to the last instruction for the one of
@@ -19027,43 +18997,21 @@ InstructionCost BoUpSLP::getSpillCost() {
   // unwind destination of an invoke).
   SmallDenseMap<const BasicBlock *, bool> BlockHasNoReturnCallCache;
   auto BlockHasNoReturnCall = [&](const BasicBlock *BB) {
-    auto [It, Inserted] = BlockHasNoReturnCallCache.try_emplace(BB, false);
-    if (!Inserted)
-      return It->second;
-    for (const CallBase &CB : make_isa_range<CallBase>(*BB)) {
-      if (CB.doesNotReturn() && !CB.isTerminator()) {
-        It->second = true;
-        return true;
-      }
-    }
-    return false;
+    auto [It, Inserted] = BlockHasNoReturnCallCache.try_emplace(BB);
+    if (Inserted)
+      It->second = hasNoReturnCall(*BB);
+    return It->second;
   };
   // Memoize whether a loop's body (all blocks of the loop, including
   // sub-loops) contains any non-vec call.
   SmallDenseMap<const Loop *, bool> LoopBodyHasNonVecCall;
   auto LoopBodyHasCall = [&](const Loop *L) {
-    if (auto It = LoopBodyHasNonVecCall.find(L);
-        It != LoopBodyHasNonVecCall.end())
-      return It->second;
-    auto IsNotCatchSwitch = [](BasicBlock *BB) {
-      return !isa<CatchSwitchInst>(BB->getTerminator());
-    };
-    for (BasicBlock *BB : make_filter_range(L->blocks(), IsNotCatchSwitch)) {
-      // Blocks containing a no-return call are dead-end paths and never
-      // actually flow back through the loop's back-edge, so their calls do
-      // not keep loop-invariant vector values live across calls.
-      if (BlockHasNoReturnCall(BB))
-        continue;
-      for (const Instruction &I : *BB) {
-        const auto *CB = dyn_cast<CallBase>(&I);
-        if (!CB || NoCallIntrinsicOrDoesNotReturn(CB) || isVectorized(CB))
-          continue;
-        LoopBodyHasNonVecCall.try_emplace(L, true);
-        return true;
-      }
-    }
-    LoopBodyHasNonVecCall.try_emplace(L, false);
-    return false;
+    auto [It, Inserted] = LoopBodyHasNonVecCall.try_emplace(L);
+    if (Inserted)
+      It->second = hasCallInLoop(*L, [&](const CallBase &CB) {
+        return !NoCallIntrinsicOrDoesNotReturn(&CB) && !isVectorized(&CB);
+      });
+    return It->second;
   };
   auto GetLoopInvariantSpillRegion = [&](BasicBlock *UseBB,
                                          BasicBlock *DefBB) -> const Loop * {
@@ -32777,19 +32725,8 @@ public:
       // Calls clobber the vector registers: the vector accumulator has to be
       // kept live across them. Intrinsics cheaper than a call are not calls.
       for (BasicBlock *BB : L->blocks())
-        NumCalls += count_if(*BB, [&](const Instruction &I) {
-          auto *CB = dyn_cast<CallBase>(&I);
-          if (!CB || CB->doesNotReturn())
-            return false;
-          auto *II = dyn_cast<IntrinsicInst>(CB);
-          if (!II)
-            return true;
-          if (II->isAssumeLikeIntrinsic())
-            return false;
-          IntrinsicCostAttributes ICA(II->getIntrinsicID(), *II);
-          return TTI.getIntrinsicInstrCost(ICA, R.getCostKind()) >=
-                 TTI.getCallInstrCost(nullptr, II->getType(), ICA.getArgTypes(),
-                                      R.getCostKind());
+        NumCalls += count_if(make_isa_range<CallBase>(*BB), [&](CallBase &CB) {
+          return clobbersVectorRegisters(CB, TTI, R.getCostKind());
         });
       for (SmallVector<Value *> &Candidates : ReducedVals)
         for (Value *&RdxVal : Candidates)
