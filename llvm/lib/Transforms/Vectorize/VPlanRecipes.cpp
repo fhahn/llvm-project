@@ -1669,6 +1669,18 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
                                             /*ForPoisonSrc=*/!HasFoldedNonUndef,
                                             Lanes);
   }
+  case VPInstruction::Broadcast: {
+    // Like the IR it generates, insert the operand into lane 0 of poison and
+    // splat lane 0.
+    auto *VecTy = cast<VectorType>(toVectorTy(getScalarType(), VF));
+    SmallVector<Value *> Op = vputils::getLiveInIRValues(*this);
+    return Ctx.TTI.getVectorInstrCost(Instruction::InsertElement, VecTy,
+                                      Ctx.CostKind, 0, PoisonValue::get(VecTy),
+                                      Op.empty() ? nullptr : Op[0]) +
+           Ctx.TTI.getShuffleCost(TTI::SK_Broadcast, VecTy, VecTy, Ctx.CostKind,
+                                  SmallVector<int>(VF.getKnownMinValue(), 0),
+                                  /*Index=*/0, /*SubTp=*/nullptr, Op);
+  }
   case VPInstruction::ExtractPenultimateElement:
     if (VF == ElementCount::getScalable(1))
       return InstructionCost::getInvalid();

@@ -8,7 +8,7 @@ target triple = "x86_64-unknown-linux-gnu"
 ; backedge-taken count.
 define void @broadcast_backedge_taken_count(ptr %dst, i64 %n) {
 ; CHECK-LABEL: 'broadcast_backedge_taken_count'
-; CHECK:  Cost of 0 for VF 4: EMIT vp<[[VP3:%[0-9]+]]> = broadcast vp<%trip.count.minus.1>
+; CHECK:  Cost of 2 for VF 4: EMIT vp<[[VP3:%[0-9]+]]> = broadcast vp<%trip.count.minus.1>
 ;
 entry:
   br label %loop
