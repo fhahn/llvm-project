@@ -1639,6 +1639,36 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
     return getCostForRecipeWithOpcode(
         getOpcode(),
         vputils::onlyFirstLaneUsed(this) ? ElementCount::getFixed(1) : VF, Ctx);
+  case VPInstruction::BuildVector: {
+    // Like SLP's gathers, insert the lanes not folded into the initial vector,
+    // which is costed as poison unless a non-undef lane is folded.
+    auto *VecTy = FixedVectorType::get(getScalarType(), getNumOperands());
+    APInt DemandedElts = APInt::getZero(getNumOperands());
+    bool HasFoldedNonUndef = false;
+    for (const auto &[Idx, Op] : enumerate(operands())) {
+      Constant *C = getFoldedBuildVectorLane(Op);
+      if (!C)
+        DemandedElts.setBit(Idx);
+      else if (!isa<UndefValue>(C))
+        HasFoldedNonUndef = true;
+    }
+    if (DemandedElts.isZero())
+      return 0;
+    SmallVector<Value *> Lanes = vputils::getLiveInIRValues(*this);
+    // Like SLP, cost a single insert into poison with the poison vector, which
+    // targets may cost as cheaper than a general insert.
+    if (!HasFoldedNonUndef && DemandedElts.popcount() == 1) {
+      unsigned Idx = DemandedElts.countr_zero();
+      return Ctx.TTI.getVectorInstrCost(
+          Instruction::InsertElement, VecTy, Ctx.CostKind, Idx,
+          PoisonValue::get(VecTy), Lanes.empty() ? nullptr : Lanes[Idx]);
+    }
+    return Ctx.TTI.getScalarizationOverhead(VecTy, DemandedElts,
+                                            /*Insert=*/true,
+                                            /*Extract=*/false, Ctx.CostKind,
+                                            /*ForPoisonSrc=*/!HasFoldedNonUndef,
+                                            Lanes);
+  }
   case VPInstruction::ExtractPenultimateElement:
     if (VF == ElementCount::getScalable(1))
       return InstructionCost::getInvalid();

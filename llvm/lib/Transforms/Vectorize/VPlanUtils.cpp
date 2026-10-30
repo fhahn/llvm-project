@@ -1292,6 +1292,13 @@ SmallVector<VPUser *> vputils::collectUsersRecursively(VPValue *V) {
   return Users.takeVector();
 }
 
+SmallVector<Value *> vputils::getLiveInIRValues(const VPUser &U) {
+  if (!all_of(U.operands(), IsaPred<VPIRValue>))
+    return {};
+  return map_to_vector(U.operands(),
+                       [](VPValue *Op) { return Op->getLiveInIRValue(); });
+}
+
 /// Returns \p Num / \p Denom as a BranchProbability, clamped so a ratio that is
 /// neither zero nor one does not round to zero or one. BlockFrequencyInfo also
 /// keeps a zero-weight edge distinguishable from an unreachable one.

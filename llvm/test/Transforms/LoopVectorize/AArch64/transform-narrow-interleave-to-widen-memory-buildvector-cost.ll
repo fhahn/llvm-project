@@ -6,7 +6,7 @@ target triple = "arm64-apple-macosx"
 
 define void @test_add_different_var_args(ptr %res, ptr noalias %A, i64 %x, i64 %y) {
 ; CHECK-LABEL: 'test_add_different_var_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<%y>
+; CHECK:  Cost of 4 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<%y>
 ;
 entry:
   br label %loop
@@ -33,7 +33,7 @@ exit:
 
 define void @test_add_var_and_const_args(ptr %res, ptr noalias %A, i64 %x) {
 ; CHECK-LABEL: 'test_add_var_and_const_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<7>
+; CHECK:  Cost of 2 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<7>
 ;
 entry:
   br label %loop
