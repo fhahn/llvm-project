@@ -71,7 +71,10 @@ void VPlanTransforms::printIfRequested(VPlan &Plan, Function *Fn,
         return Regex(Entry).match(NumberedPassName);
       }))
     return;
-  dbgs() << "VPlan for loop in '" << Fn->getName() << "' "
+  // Plans of loops are entered from the IR preheader (VPlan(Loop *, Type *)),
+  // plans of a block from a new block (VPlan(BasicBlock *, Type *)).
+  StringRef Kind = isa<VPIRBasicBlock>(Plan.getEntry()) ? "loop" : "block";
+  dbgs() << "VPlan for " << Kind << " in '" << Fn->getName() << "' "
          << (After ? "after" : "before") << " " << NumberedPassName << '\n';
   if (Opts.vplan_print_vector_region_scope && Plan.getVectorLoopRegion())
     Plan.getVectorLoopRegion()->print(dbgs());

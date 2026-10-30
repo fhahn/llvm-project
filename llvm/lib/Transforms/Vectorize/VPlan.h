@@ -4949,7 +4949,9 @@ public:
 
   /// Construct a VPlan with a new VPBasicBlock as entry, a VPIRBasicBlock
   /// wrapping \p ScalarHeaderBB and vector loop index of type \p IdxTy. No
-  /// recipes are created for the instructions in \p ScalarHeaderBB.
+  /// recipes are created for the instructions in \p ScalarHeaderBB. Unlike
+  /// VPlan(Loop *, Type *), the entry does not wrap an IR block, e.g. for plans
+  /// of a single block.
   VPlan(BasicBlock *ScalarHeaderBB, Type *IdxTy)
       : VectorTripCount(IdxTy), VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {
     setEntry(createVPBasicBlock("preheader"));

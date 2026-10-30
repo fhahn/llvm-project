@@ -93,6 +93,7 @@ def update_test(opt_basename: str, ti: common.TestInfo):
         ginfo=ginfo,
     )
 
+    label_prefixes = {}
     for prefixes, opt_args, preprocess_cmd in prefix_list:
         common.debug("Extracted opt cmd:", opt_basename, opt_args, file=sys.stderr)
         common.debug("Extracted FileCheck prefixes:", str(prefixes), file=sys.stderr)
@@ -108,12 +109,18 @@ def update_test(opt_basename: str, ti: common.TestInfo):
         regex_map = {
             r"Printing analysis ": common.ANALYZE_FUNCTION_RE,
             r"(LV|LDist|HashRecognize): Checking a loop in ": common.LOOP_PASS_DEBUG_RE,
-            r"VPlan for loop in ": common.VPLAN_RE,
+            r"VPlan for (?:loop|block) in ": common.VPLAN_RE,
         }
 
         for split_by, regex in regex_map.items():
             if re.search(split_by, raw_tool_outputs) is None:
                 continue
+            if regex == common.VPLAN_RE:
+                # Label the checks of each function with the header of its plan.
+                for m in re.finditer(
+                    r"(VPlan for (?:loop|block) in )'([\w.$-]+)'", raw_tool_outputs
+                ):
+                    label_prefixes[m.group(2)] = m.group(1)
             for raw_tool_output in re.split(split_by, raw_tool_outputs):
                 # For VPlan mode, don't scrub whitespace - preserve exact alignment
                 scrubber = (
@@ -133,8 +140,6 @@ def update_test(opt_basename: str, ti: common.TestInfo):
             continue
 
         builder.processed_prefixes(prefixes)
-
-    check_label_prefix = "VPlan for loop in " if regex == common.VPLAN_RE else ""
 
     func_dict = builder.finish_and_get_func_dict()
     is_in_function = False
@@ -166,7 +171,7 @@ def update_test(opt_basename: str, ti: common.TestInfo):
                     func_name,
                     ginfo,
                     is_filtered=builder.is_filtered(),
-                    check_label_prefix=check_label_prefix,
+                    check_label_prefix=label_prefixes.get(func_name, ""),
                 )
             )
             is_in_function_start = False
