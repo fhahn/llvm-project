@@ -505,29 +505,28 @@ define void @may_alias(ptr %p, i64 %i, i64 %j) {
   ret void
 }
 
-; Stores of instructions are left to legacy SLP.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
-define void @store_of_loads(ptr noalias %p, ptr noalias %q) {
-; CHECK-LABEL: define void @store_of_loads(
-; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; Stores of instructions other than loads are left to legacy SLP.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -4 and with tree size 4
+define void @store_of_adds(ptr %p, i32 %x) {
+; CHECK-LABEL: define void @store_of_adds(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP2]], <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
 ; CHECK-NEXT:    ret void
 ;
-  %q1 = getelementptr inbounds i32, ptr %q, i64 1
-  %q2 = getelementptr inbounds i32, ptr %q, i64 2
-  %q3 = getelementptr inbounds i32, ptr %q, i64 3
-  %l0 = load i32, ptr %q, align 4
-  %l1 = load i32, ptr %q1, align 4
-  %l2 = load i32, ptr %q2, align 4
-  %l3 = load i32, ptr %q3, align 4
+  %a0 = add i32 %x, 0
+  %a1 = add i32 %x, 1
+  %a2 = add i32 %x, 2
+  %a3 = add i32 %x, 3
   %p1 = getelementptr inbounds i32, ptr %p, i64 1
   %p2 = getelementptr inbounds i32, ptr %p, i64 2
   %p3 = getelementptr inbounds i32, ptr %p, i64 3
-  store i32 %l0, ptr %p, align 4
-  store i32 %l1, ptr %p1, align 4
-  store i32 %l2, ptr %p2, align 4
-  store i32 %l3, ptr %p3, align 4
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
   ret void
 }
 
