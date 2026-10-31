@@ -594,15 +594,16 @@ public:
     return NumCanonicalSplatSubtreeEntries;
   }
 
-  /// Returns true if the scheduler cannot bundle the stores \p VL, which have
-  /// no other memory accesses between them, as some may alias or are
+  /// Returns true if the scheduler cannot bundle the stores \p VL and the
+  /// loads of their values, which have no other memory accesses between them,
+  /// as a store may alias another one or a later load, or they are
   /// MaxMemDepDistance or more apart (calculateDependencies).
   bool hasDependentStores(ArrayRef<Value *> VL);
 
   /// Deletes the current tree and extends the scheduling region of the block
-  /// of \p VL over \p VL like building a tree of \p VL, using up the
-  /// scheduling budget of the block. Returns false, giving the budget back, if
-  /// \p VL exceeds it.
+  /// of the stores \p VL over \p VL and the loads of their values like
+  /// building a tree of \p VL, using up the scheduling budget of the block.
+  /// Returns false, giving the budget back, if they exceed it.
   bool extendSchedulingRegion(ArrayRef<Value *> VL);
 
   /// Perform LICM and CSE on the newly generated gather sequences.
@@ -28136,14 +28137,22 @@ bool BoUpSLP::BlockScheduling::extendSchedulingRegion(
 }
 
 bool BoUpSLP::hasDependentStores(ArrayRef<Value *> VL) {
+  auto GetLoad = [](Value *V) {
+    return dyn_cast<LoadInst>(cast<StoreInst>(V)->getValueOperand());
+  };
   // Only a guard: store bundles are far narrower.
-  if (VL.size() > MaxMemDepDistance)
+  if (VL.size() * (GetLoad(VL.front()) ? 2 : 1) > MaxMemDepDistance)
     return true;
   for (auto [Idx, V] : enumerate(VL)) {
     auto *SI = cast<StoreInst>(V);
     MemoryLocation Loc = MemoryLocation::get(SI);
-    if (any_of(drop_begin(VL, Idx + 1), [&](Value *Other) {
-          return isAliased(Loc, SI, cast<Instruction>(Other));
+    if (any_of(drop_begin(VL, Idx + 1),
+               [&](Value *Other) {
+                 return isAliased(Loc, SI, cast<Instruction>(Other));
+               }) ||
+        any_of(VL, [&](Value *Other) {
+          LoadInst *LI = GetLoad(Other);
+          return LI && isAliased(Loc, SI, LI) && SI->comesBefore(LI);
         }))
       return true;
   }
@@ -28157,8 +28166,12 @@ bool BoUpSLP::extendSchedulingRegion(ArrayRef<Value *> VL) {
   bool IsNew = !BS;
   if (IsNew)
     BS = std::make_unique<BlockScheduling>(BB, Opts.slp_schedule_budget);
-  if (all_of(VL, [&](Value *V) {
-        return BS->extendSchedulingRegion(V, InstructionsState::invalid());
+  auto Extend = [&](Value *V) {
+    return BS->extendSchedulingRegion(V, InstructionsState::invalid());
+  };
+  if (all_of(VL, Extend) && all_of(VL, [&](Value *V) {
+        auto *LI = dyn_cast<LoadInst>(cast<StoreInst>(V)->getValueOperand());
+        return !LI || Extend(LI);
       }))
     return true;
   // Leave the budget as it was before, for building the tree.
@@ -30149,13 +30162,16 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
     }
   }
   // Vectorize the bundles VPlan supports via VPlan instead of the SLP tree, if
-  // the scheduler can bundle them. Like the trees of the stores, they use up
-  // the scheduling budget, are left to legacy SLP if they exceed it, and the
-  // debug counter skips them as tiny trees. The stores are erased, the gathers
-  // optimized and the vector store counted like the ones of a vectorized tree.
+  // the scheduler can bundle them and legacy SLP did not find the loads of
+  // their values not vectorizable before. Like the trees of the stores, they
+  // use up the scheduling budget, are left to legacy SLP if they exceed it,
+  // and the debug counter skips them as tiny trees. The scalars are erased, the
+  // gathers optimized and the vector memory accesses counted like the ones of
+  // a vectorized tree.
   if (Opts->slp_use_vplan) {
     Instruction *InsertPt = getVPlanInsertPoint(Chain, *TTI, *SE);
     if (InsertPt && !R.hasDependentStores(Chain) &&
+        !R.areKnownNonVectorizableLoads(ValOps.getArrayRef()) &&
         R.extendSchedulingRegion(Chain)) {
       if (!DebugCounter::shouldExecute(VectorizedGraphs)) {
         Size = 1;
@@ -30165,9 +30181,9 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
       if (!vectorizeStoreChainWithVPlan(Chain, InsertPt, *Opts, *TTI, *TLI, *SE,
                                         *LI, *R.getORE(), Size, Gathers))
         return false;
+      NumVectorInstructions += isa<LoadInst>(ValOps.front()) ? 2 : 1;
       R.removeInstructionsAndOperands(Chain, {});
       R.addGatherSequence(Gathers);
-      ++NumVectorInstructions;
       return true;
     }
   }

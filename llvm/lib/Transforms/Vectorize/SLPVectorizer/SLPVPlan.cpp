@@ -11,10 +11,10 @@
 // getVPlanInsertPoint), taking the same decisions as legacy SLP there. The
 // other bundles are left to legacy SLP.
 //
-// The plan of a bundle is a BuildVector of the stored values, or a Broadcast of
-// a splat like legacy SLP's gathers, stored by a consecutive vector store. It
-// is costed with VPlan's recipe costs against the scalars it replaces and
-// executed at the last store.
+// The plan of a bundle is a consecutive vector load of the stored values, or a
+// BuildVector of them, or a Broadcast of a splat like legacy SLP's gathers,
+// stored by a consecutive vector store. It is costed with VPlan's recipe costs
+// against the scalars it replaces and executed at the last store.
 //
 //===----------------------------------------------------------------------===//
 
@@ -66,14 +66,20 @@ class StoreBundleVectorizer {
   /// The stores of the bundle, sorted by address.
   ArrayRef<StoreInst *> Stores;
 
+  /// The loads of the stored values, if loaded as a vector.
+  SmallVector<LoadInst *> Loads;
+
   /// The instruction to emit the plan before, which VPlan does not model.
   Instruction *InsertPt;
 
   /// Returns true if legacy SLP accepts the tree storing \p Vec, applying its
   /// rules besides the cost, and sets \p TreeSize to the size it reports to the
   /// driver for the tree. Mirrors legacy SLP purely for the same decisions.
-  bool isAcceptedByLegacySLP(const VPInstruction &Vec,
-                             unsigned &TreeSize) const;
+  bool isAcceptedByLegacySLP(const VPRecipeBase &Vec, unsigned &TreeSize) const;
+
+  /// Returns true if legacy SLP keeps the loaded vector live over a call
+  /// between the load and the store of the last lane.
+  bool isLoadedVectorLiveOverCall() const;
 
   /// Returns the cost of \p Plan minus the cost of the scalars it replaces.
   InstructionCost getCost(VPlan &Plan) const;
@@ -91,7 +97,12 @@ public:
       : Opts(Opts), TTI(TTI), TLI(TLI), SE(SE), LI(LI), ORE(ORE),
         DL(Stores.front()->getDataLayout()),
         CostKind(getSLPCostKind(Stores.front()->getFunction())), Stores(Stores),
-        InsertPt(InsertPt) {}
+        InsertPt(InsertPt) {
+    if (isa<LoadInst>(Stores.front()->getValueOperand()))
+      Loads = map_to_vector(Stores, [](StoreInst *SI) {
+        return cast<LoadInst>(SI->getValueOperand());
+      });
+  }
 
   /// Vectorizes the bundle, see vectorizeStoreChainWithVPlan.
   bool vectorize(unsigned &TreeSize, SmallVectorImpl<Instruction *> &Gathers);
@@ -121,15 +132,34 @@ getAccessCosts(ArrayRef<Value *> Accesses, VectorType *VecTy,
   return {ScalarCost, VecCost};
 }
 
+/// Returns true if legacy SLP loads \p Vals, the values stored by a bundle, as
+/// a single consecutive vector: simple loads of consecutive addresses in lane
+/// order, used only by the stores. Leave the other loads to legacy SLP for now,
+/// which may load them in other orders, with strided or masked loads, or keep
+/// them for their other users.
+static bool areConsecutiveLoads(ArrayRef<Value *> Vals, const DataLayout &DL,
+                                ScalarEvolution &SE) {
+  if (!all_of(Vals, [](Value *V) {
+        auto *L = dyn_cast<LoadInst>(V);
+        return L && L->isSimple() && L->hasOneUse();
+      }))
+    return false;
+  for (auto [A, B] : zip(Vals, drop_begin(Vals)))
+    if (!isConsecutiveAccess(A, B, DL, SE))
+      return false;
+  return true;
+}
+
 /// Returns true if VPlan supports \p Stores: consecutive stores of a scalar
 /// type without padding, in full vectors or a power-of-2 number, whose stored
 /// values legacy SLP gathers into a single node, as none of them is an
-/// instruction.
+/// instruction, or loads as a single vector.
 static bool isSupported(ArrayRef<StoreInst *> Stores,
                         const TargetTransformInfo &TTI, ScalarEvolution &SE) {
+  const DataLayout &DL = Stores.front()->getDataLayout();
   SmallVector<Value *> Vals =
       map_to_vector(Stores, [](StoreInst *S) { return S->getValueOperand(); });
-  if (any_of(Vals, IsaPred<Instruction>))
+  if (any_of(Vals, IsaPred<Instruction>) && !areConsecutiveLoads(Vals, DL, SE))
     return false;
   // Leave to legacy SLP for now: repeated values other than constants, unless
   // all values are the same, which it may insert once and shuffle
@@ -142,7 +172,6 @@ static bool isSupported(ArrayRef<StoreInst *> Stores,
                            (NonConsts.size() == 1 && isConstant(Vals.front()))))
     return false;
   // Vector elements are bit-packed, so the scalar type must have no padding.
-  const DataLayout &DL = Stores.front()->getDataLayout();
   Type *ScalarTy = Stores.front()->getValueOperand()->getType();
   if (ScalarTy->isVectorTy() || hasIrregularType(ScalarTy, DL) ||
       !hasFullVectorsOrPowerOf2(TTI, ScalarTy, Stores.size(), /*ReVec=*/false))
@@ -177,16 +206,29 @@ getFirstAndLast(ArrayRef<StoreInst *> Stores) {
 static Instruction *getInsertPoint(ArrayRef<StoreInst *> Stores) {
   // The vector store replaces the stores at the last one, if no other
   // instruction between them accesses memory or may not transfer execution to
-  // its successor, which is also where legacy SLP's scheduler places it. Leave
-  // the bundles that need instructions to move to legacy SLP.
+  // its successor, which is also where legacy SLP's scheduler places it. It
+  // sinks the loads of the stored values to the vector store too, if they are
+  // in its block and no other instruction from the first of them accesses
+  // memory. Leave the bundles that need instructions to move to legacy SLP.
   auto [First, Last] = getFirstAndLast(Stores);
   SmallPtrSet<Instruction *, 8> InBundle(from_range, Stores);
+  SmallPtrSet<Value *, 8> Loads;
+  if (isa<LoadInst>(Stores.front()->getValueOperand()))
+    Loads.insert_range(map_range(
+        Stores, [](StoreInst *S) { return S->getValueOperand(); }));
   for (Instruction &I :
        make_range(std::next(First->getIterator()), Last->getIterator()))
-    if (!InBundle.contains(&I) &&
+    if (!InBundle.contains(&I) && !Loads.erase(&I) &&
         (I.mayReadOrWriteMemory() ||
          !isGuaranteedToTransferExecutionToSuccessor(&I)))
       return nullptr;
+  for (auto It = First->getIterator(); !Loads.empty();) {
+    if (It == First->getParent()->begin())
+      return nullptr;
+    --It;
+    if (!Loads.erase(&*It) && It->mayReadOrWriteMemory())
+      return nullptr;
+  }
   return Last;
 }
 
@@ -197,8 +239,14 @@ Instruction *slpvectorizer::getVPlanInsertPoint(ArrayRef<Value *> Chain,
   return isSupported(Stores, TTI, SE) ? getInsertPoint(Stores) : nullptr;
 }
 
-bool StoreBundleVectorizer::isAcceptedByLegacySLP(const VPInstruction &Vec,
+bool StoreBundleVectorizer::isAcceptedByLegacySLP(const VPRecipeBase &Vec,
                                                   unsigned &TreeSize) const {
+  // A tree of stores and the vector load of their values is not tiny and has
+  // fewer vector than scalar instructions.
+  if (!Loads.empty()) {
+    TreeSize = 2;
+    return true;
+  }
   SmallVector<Value *> Vals = map_to_vector(
       Stores, [](StoreInst *SI) { return SI->getValueOperand(); });
   // A tree of stores and a gather of their values is tiny, with a tree size of
@@ -226,10 +274,26 @@ bool StoreBundleVectorizer::isAcceptedByLegacySLP(const VPInstruction &Vec,
       (Opts.slp_cost_loop_trip_count != 0 &&
        LI.getLoopFor(InsertPt->getParent())))
     return true;
-  bool HasShuffle = Vec.getOpcode() == VPInstruction::Broadcast;
+  bool HasShuffle = match(&Vec, m_Broadcast(m_VPValue()));
   unsigned NumInserts =
       all_of(Vals, IsaPred<Constant>) ? 0 : VF - count_if(Vals, isConstant);
   return 1 + HasShuffle + NumInserts <= VF;
+}
+
+bool StoreBundleVectorizer::isLoadedVectorLiveOverCall() const {
+  // Legacy SLP scans from the store of the last lane up to its load for calls
+  // clobbering the vector registers, and assumes one if they are farther apart
+  // than half the scheduling budget (getSpillCost).
+  unsigned Budget = Opts.slp_schedule_budget / 2;
+  for (auto It = Stores.back()->getIterator();; --It) {
+    auto *CB = dyn_cast<CallBase>(&*It);
+    if (CB && clobbersVectorRegisters(*CB, TTI, CostKind))
+      return true;
+    if (&*It == Loads.back())
+      return false;
+    if (Budget-- == 0)
+      return true;
+  }
 }
 
 InstructionCost StoreBundleVectorizer::getCost(VPlan &Plan) const {
@@ -252,20 +316,29 @@ InstructionCost StoreBundleVectorizer::getCost(VPlan &Plan) const {
     GatherCost += R.cost(VF, CostCtx);
     GathersConstantsOnly &= all_of(Gathered, isConstant);
   }
-  // Like legacy SLP, also cost the scalar stores, with the address computations
-  // they need and the vector store keeps.
+  // Like legacy SLP, also cost the scalar stores and loads, with the address
+  // computations they need and the vector ones keep.
   auto *VecTy = FixedVectorType::get(
       Stores.front()->getValueOperand()->getType(), Stores.size());
   auto [ScalarCost, PtrsVecCost] =
       getAccessCosts(SmallVector<Value *>(Stores), VecTy, TTI, CostKind);
   VecCost += PtrsVecCost;
+  if (!Loads.empty()) {
+    auto [LoadsScalarCost, LoadPtrsVecCost] =
+        getAccessCosts(to_vector_of<Value *>(Loads), VecTy, TTI, CostKind);
+    ScalarCost += LoadsScalarCost;
+    VecCost += LoadPtrsVecCost;
+  }
   // Like legacy SLP, the gathered values hoisted out of a loop with calls are
-  // kept live over them, unless constant (getSpillCost).
+  // kept live over them, unless constant, and the loaded vector over the calls
+  // before the vector store (getSpillCost).
   InstructionCost KeepLiveCost = 0;
-  if (L && L->getLoopPreheader() && !GathersConstantsOnly &&
-      hasCallInLoop(*L, [&](const CallBase &CB) {
-        return clobbersVectorRegisters(CB, TTI, CostKind);
-      }))
+  if ((L && L->getLoopPreheader() && !GathersConstantsOnly &&
+       hasCallInLoop(*L,
+                     [&](const CallBase &CB) {
+                       return clobbersVectorRegisters(CB, TTI, CostKind);
+                     })) ||
+      (!Loads.empty() && isLoadedVectorLiveOverCall()))
     KeepLiveCost = TTI.getCostOfKeepingLiveOverCall(VecTy);
   // Like legacy SLP, scale the cost difference and the cost of keeping values
   // live separately, so that they saturate the same way.
@@ -292,10 +365,14 @@ void StoreBundleVectorizer::execute(
     R.execute(State);
   }
   // Like legacy SLP, the vector store, emitted last, merges the metadata and
-  // the DIAssignIDs of the scalars.
+  // the DIAssignIDs of the scalars, and the vector load it stores the metadata
+  // of the scalar loads.
   auto *VecStore = cast<StoreInst>(InsertPt->getPrevNode());
   propagateMetadata(VecStore, SmallVector<Value *>(Stores));
   VecStore->mergeDIAssignID(SmallVector<const Instruction *>(Stores));
+  if (!Loads.empty())
+    propagateMetadata(cast<LoadInst>(VecStore->getValueOperand()),
+                      to_vector_of<Value *>(Loads));
 }
 
 /// To make RUN_VPLAN_PASS print the plan before it is costed, like the loop
@@ -304,9 +381,9 @@ static void printOptimizedVPlan(VPlan &) {}
 
 bool StoreBundleVectorizer::vectorize(unsigned &TreeSize,
                                       SmallVectorImpl<Instruction *> &Gathers) {
-  // Build the plan: a BuildVector of the stored values, or a Broadcast of a
-  // splat of a value other than a constant like legacy SLP's gathers, stored by
-  // a consecutive vector store.
+  // Build the plan: a consecutive vector load of the stored values, else a
+  // BuildVector of them, or a Broadcast of a splat of a value other than a
+  // constant like legacy SLP's gathers, stored by a consecutive vector store.
   StoreInst *Lane0 = Stores.front();
   VPlan Plan(Lane0->getParent(),
              DL.getIndexType(Lane0->getPointerOperandType()));
@@ -315,15 +392,23 @@ bool StoreBundleVectorizer::vectorize(unsigned &TreeSize,
   Plan.addVF(ElementCount::getFixed(Stores.size()));
   Plan.setUF(1);
   VPBuilder Builder(Plan.getEntry());
-  SmallVector<VPValue *> Vals =
-      map_to_vector(Stores, [&Plan](StoreInst *S) -> VPValue * {
-        return Plan.getOrAddLiveIn(S->getValueOperand());
-      });
   DebugLoc DbgLoc = Lane0->getDebugLoc();
-  VPInstruction *Vec =
-      all_equal(Vals) && !isConstant(Lane0->getValueOperand())
-          ? Builder.createNaryOp(VPInstruction::Broadcast, Vals[0], DbgLoc)
-          : Builder.createNaryOp(VPInstruction::BuildVector, Vals, DbgLoc);
+  VPSingleDefRecipe *Vec;
+  if (!Loads.empty()) {
+    LoadInst *Load0 = Loads.front();
+    Vec = Builder.createWidenLoad(
+        *Load0, Plan.getOrAddLiveIn(Load0->getPointerOperand()),
+        /*Mask=*/nullptr, /*Consecutive=*/true, VPIRMetadata(),
+        Load0->getDebugLoc());
+  } else {
+    SmallVector<VPValue *> Vals =
+        map_to_vector(Stores, [&Plan](StoreInst *S) -> VPValue * {
+          return Plan.getOrAddLiveIn(S->getValueOperand());
+        });
+    Vec = all_equal(Vals) && !isConstant(Lane0->getValueOperand())
+              ? Builder.createNaryOp(VPInstruction::Broadcast, Vals[0], DbgLoc)
+              : Builder.createNaryOp(VPInstruction::BuildVector, Vals, DbgLoc);
+  }
   Builder.createWidenStore(
       *Lane0, Plan.getOrAddLiveIn(Lane0->getPointerOperand()), Vec,
       /*Mask=*/nullptr, /*Consecutive=*/true, VPIRMetadata(), DbgLoc);

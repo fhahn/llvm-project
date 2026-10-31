@@ -41,3 +41,30 @@ define void @splat(ptr %p, i32 %x) {
   store i32 %x, ptr %p3, align 4
   ret void
 }
+
+define void @loads(ptr %p, ptr %q) {
+; OPTIMIZED-LABEL: VPlan for block in 'loads'
+; OPTIMIZED:  VPlan 'SLP store bundle for VF={4},UF={1}' {
+; OPTIMIZED-EMPTY:
+; OPTIMIZED-NEXT:  entry:
+; OPTIMIZED-NEXT:    WIDEN ir<%l0> = load ir<%q>
+; OPTIMIZED-NEXT:    WIDEN store ir<%p>, ir<%l0>
+; OPTIMIZED-NEXT:  No successors
+; OPTIMIZED-NEXT:  }
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
