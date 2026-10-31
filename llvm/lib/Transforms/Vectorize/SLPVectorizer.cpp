@@ -601,7 +601,8 @@ public:
 
   /// Deletes the current tree and extends the scheduling region of the block
   /// of \p VL over \p VL like building a tree of \p VL, using up the
-  /// scheduling budget of the block. Returns false if \p VL exceeds the budget.
+  /// scheduling budget of the block. Returns false, giving the budget back, if
+  /// \p VL exceeds it.
   bool extendSchedulingRegion(ArrayRef<Value *> VL);
 
   /// Perform LICM and CSE on the newly generated gather sequences.
@@ -28153,11 +28154,19 @@ bool BoUpSLP::extendSchedulingRegion(ArrayRef<Value *> VL) {
   deleteTree();
   BasicBlock *BB = cast<Instruction>(VL.front())->getParent();
   std::unique_ptr<BlockScheduling> &BS = BlocksSchedules[BB];
-  if (!BS)
+  bool IsNew = !BS;
+  if (IsNew)
     BS = std::make_unique<BlockScheduling>(BB, Opts.slp_schedule_budget);
-  return all_of(VL, [&](Value *V) {
-    return BS->extendSchedulingRegion(V, InstructionsState::invalid());
-  });
+  if (all_of(VL, [&](Value *V) {
+        return BS->extendSchedulingRegion(V, InstructionsState::invalid());
+      }))
+    return true;
+  // Leave the budget as it was before, for building the tree.
+  if (IsNew)
+    BlocksSchedules.erase(BB);
+  else
+    BS->ScheduleRegionSize = 0;
+  return false;
 }
 
 void BoUpSLP::BlockScheduling::initScheduleData(Instruction *FromI,
@@ -30141,17 +30150,14 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
   }
   // Vectorize the bundles VPlan supports via VPlan instead of the SLP tree, if
   // the scheduler can bundle them. Like the trees of the stores, they use up
-  // the scheduling budget and are gathered if they exceed it, and the debug
-  // counter skips them as tiny trees. The stores are erased, the gathers
+  // the scheduling budget, are left to legacy SLP if they exceed it, and the
+  // debug counter skips them as tiny trees. The stores are erased, the gathers
   // optimized and the vector store counted like the ones of a vectorized tree.
   if (Opts->slp_use_vplan) {
     Instruction *InsertPt = getVPlanInsertPoint(Chain, *TTI, *SE);
-    if (InsertPt && !R.hasDependentStores(Chain)) {
-      bool Scheduled = R.extendSchedulingRegion(Chain);
-      bool Skipped = !DebugCounter::shouldExecute(VectorizedGraphs);
-      if (!Scheduled)
-        return std::nullopt;
-      if (Skipped) {
+    if (InsertPt && !R.hasDependentStores(Chain) &&
+        R.extendSchedulingRegion(Chain)) {
+      if (!DebugCounter::shouldExecute(VectorizedGraphs)) {
         Size = 1;
         return false;
       }
