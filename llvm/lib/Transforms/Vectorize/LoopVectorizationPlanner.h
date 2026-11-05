@@ -1051,7 +1051,7 @@ public:
                                                 bool ScalarEpilogueAllowed);
 
   /// Emit remarks for recipes with invalid costs in the available VPlans.
-  void emitInvalidCostRemarks(OptimizationRemarkEmitter *ORE);
+  void emitInvalidCostRemarks();
 
   /// Create a check to the entry of \p Plan to see if the vector loop in \p
   /// GuardedPlan should be executed based on its trip count.
