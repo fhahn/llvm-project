@@ -601,10 +601,6 @@ public:
   bool shouldTreatInstructionLikeSelect(const Instruction *I,
                                         bool IsLeader) const override;
 
-  bool
-  shouldCopyAttributeWhenOutliningFrom(const Function *Caller,
-                                       const Attribute &Attr) const override;
-
   bool areInlineCompatible(const Function *Caller,
                            const Function *Callee) const override;
 

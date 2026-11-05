@@ -4191,18 +4191,6 @@ bool RISCVTTIImpl::shouldTreatInstructionLikeSelect(const Instruction *I,
   return BaseT::shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
-bool RISCVTTIImpl::shouldCopyAttributeWhenOutliningFrom(
-    const Function *Caller, const Attribute &Attr) const {
-  // "interrupt" controls the prolog/epilog of interrupt handlers (and includes
-  // restrictions on their signatures). We can outline from the bodies of these
-  // handlers, but when we do we need to make sure we don't mark the outlined
-  // function as an interrupt handler too.
-  if (Attr.isStringAttribute() && Attr.getKindAsString() == "interrupt")
-    return false;
-
-  return BaseT::shouldCopyAttributeWhenOutliningFrom(Caller, Attr);
-}
-
 bool RISCVTTIImpl::areInlineCompatible(const Function *Caller,
                                        const Function *Callee) const {
   // riscv_new is the only function that can be called in an non-attributed
