@@ -12,7 +12,7 @@ define i8 @abs_of_possibly_poison_nsw_add(i8 %a) {
 ; CHECK-SAME: i8 [[A:%.*]]) {
 ; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[A]], 100
 ; CHECK-NEXT:    [[AB:%.*]] = call i8 @llvm.abs.i8(i8 [[X]], i1 false)
-; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[A]], 100
+; CHECK-NEXT:    [[R:%.*]] = add i8 [[A]], 100
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %x = add nsw i8 %a, 100
@@ -78,7 +78,7 @@ define i8 @header_induction_possibly_poison_start_nuw(i8 %a) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[K_NEXT]], 3
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[R:%.*]] = add nuw i8 [[A]], 100
+; CHECK-NEXT:    [[R:%.*]] = add i8 [[A]], 100
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
 entry:
@@ -113,7 +113,7 @@ define i8 @header_induction_possibly_poison_start_nsw_increasing(i8 %a) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[K_NEXT]], 3
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[A]], 100
+; CHECK-NEXT:    [[R:%.*]] = add i8 [[A]], 100
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
 entry:
@@ -148,7 +148,7 @@ define i8 @header_induction_possibly_poison_start_nsw_decreasing(i8 %a) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[K_NEXT]], 3
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[A]], -100
+; CHECK-NEXT:    [[R:%.*]] = add i8 [[A]], -100
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
 entry:
@@ -221,7 +221,7 @@ define i8 @header_induction_possibly_poison_start_through_plain_add(i8 %a) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[K_NEXT]], 3
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[R:%.*]] = add nuw i8 [[A]], 90
+; CHECK-NEXT:    [[R:%.*]] = add i8 [[A]], 90
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
 entry:

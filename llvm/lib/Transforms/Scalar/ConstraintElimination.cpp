@@ -774,6 +774,33 @@ static bool mayLookThrough(Value *V) {
   }
 }
 
+/// Returns true if decomposing \p V may look through an operation that can
+/// create poison, e.g. an add with no-wrap flags, so that the decomposition
+/// only describes \p V if \p V is not poison.
+static bool mayDecomposeThroughPoison(Value *V, unsigned Depth = 0) {
+  if (!mayLookThrough(V))
+    return false;
+  auto *Op = cast<Operator>(V);
+  if (Depth == MaxAnalysisRecursionDepth || canCreatePoison(Op))
+    return true;
+  return any_of(Op->operands(), [Depth](Value *OpV) {
+    return mayDecomposeThroughPoison(OpV, Depth + 1);
+  });
+}
+
+/// Returns true if facts relating another value to \p V may be added at
+/// \p CtxI, if they also hold without UB when \p V is poison. If \p V is
+/// poison, its decomposition may not fit its type (e.g. A + 100 for
+/// `add nsw A, 100` with A = 100), and the facts may then bound other variables
+/// beyond their type, while variables are assumed to fit their type (see
+/// hasLimitWitness). This is fine if \p V is not poison at \p CtxI or if its
+/// decomposition describes it even if it is poison.
+static bool canAddFactsRelatingTo(Value *V, const Instruction *CtxI,
+                                  const DominatorTree &DT) {
+  return !mayDecomposeThroughPoison(V) ||
+         isGuaranteedNotToBePoison(V, /*AC=*/nullptr, CtxI, &DT);
+}
+
 static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
                                const DataLayout &DL) {
   if (!mayLookThrough(V))
@@ -1356,6 +1383,10 @@ void State::addBoundsForHeaderInductions(BasicBlock &BB) {
     if (!Start)
       continue;
 
+    // If Start is poison, so is PN in every iteration, without UB.
+    if (!canAddFactsRelatingTo(Start, LoopPred->getTerminator(), DT))
+      continue;
+
     MonotonicInfo Info = getMonotonicityInfo(PN, Step);
     // Every variable in the unsigned system already has a `V >= 0` row, so a
     // zero start value would just duplicate it.
@@ -1804,9 +1835,13 @@ void State::addInfoFor(BasicBlock &BB) {
       // when simplifying uses of the min/max intrinsics.
       if (!isGuaranteedNotToBePoison(&I))
         break;
-      [[fallthrough]];
-    case Intrinsic::abs:
       WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
+      break;
+    case Intrinsic::abs:
+      // A poison result from is_int_min_poison is fine, as 0 satisfies the
+      // facts.
+      if (canAddFactsRelatingTo(I.getOperand(0), &I, DT))
+        WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
       break;
     }
 
