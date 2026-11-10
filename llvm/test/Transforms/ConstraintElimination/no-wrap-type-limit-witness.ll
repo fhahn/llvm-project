@@ -226,9 +226,7 @@ define i1 @sadd_var_witness(i64 %a, i64 %b, i64 %w) {
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i64 [[W]], [[A]]
 ; CHECK-NEXT:    [[PRE:%.*]] = icmp sle i64 [[B]], [[D]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
-; CHECK-NEXT:    [[S:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[A]], i64 [[B]])
-; CHECK-NEXT:    [[O:%.*]] = extractvalue { i64, i1 } [[S]], 1
-; CHECK-NEXT:    ret i1 [[O]]
+; CHECK-NEXT:    ret i1 false
 ;
   %b.nonneg = icmp sge i64 %b, 0
   call void @llvm.assume(i1 %b.nonneg)
@@ -289,9 +287,7 @@ define i1 @uadd_var_witness(i64 %a, i64 %b, i64 %w) {
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[W]], [[A]]
 ; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i64 [[B]], [[D]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
-; CHECK-NEXT:    [[U:%.*]] = call { i64, i1 } @llvm.uadd.with.overflow.i64(i64 [[A]], i64 [[B]])
-; CHECK-NEXT:    [[UO:%.*]] = extractvalue { i64, i1 } [[U]], 1
-; CHECK-NEXT:    ret i1 [[UO]]
+; CHECK-NEXT:    ret i1 false
 ;
   %d = sub nuw i64 %w, %a
   %pre = icmp ule i64 %b, %d
@@ -405,8 +401,7 @@ define void @add_var_witness_decompose(i64 %a, i64 %b, i64 %w) {
 ; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i64 [[B]], [[D]]
 ; CHECK-NEXT:    br i1 [[PRE]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[C:%.*]] = icmp ule i64 [[ADD]], [[W]]
-; CHECK-NEXT:    call void @use.i1(i1 [[C]])
+; CHECK-NEXT:    call void @use.i1(i1 true)
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret void
@@ -493,12 +488,9 @@ define i64 @dropfirst_not_clamped(i64 %s, i64 %raw, i64 %k) {
 ; CHECK-NEXT:    [[CLAMP:%.*]] = icmp samesign ult i64 [[D]], [[K]]
 ; CHECK-NEXT:    br i1 [[CLAMP]], label %[[EXIT:.*]], label %[[NOT_CLAMPED:.*]]
 ; CHECK:       [[NOT_CLAMPED]]:
-; CHECK-NEXT:    [[O:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[S]], i64 [[K]])
-; CHECK-NEXT:    [[TMP1:%.*]] = extractvalue { i64, i1 } [[O]], 0
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[O]], 1
-; CHECK-NEXT:    call void @use.i1(i1 [[OV]])
-; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[E]], [[TMP1]]
-; CHECK-NEXT:    call void @use.i1(i1 [[C]])
+; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i64 [[S]], [[K]]
+; CHECK-NEXT:    call void @use.i1(i1 false)
+; CHECK-NEXT:    call void @use.i1(i1 false)
 ; CHECK-NEXT:    ret i64 [[TMP1]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i64 0

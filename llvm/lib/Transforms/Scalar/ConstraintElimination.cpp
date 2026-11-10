@@ -548,38 +548,59 @@ static bool canUseSExt(ConstantInt *CI) {
   return Val.sgt(MinSignedConstraintValue) && Val.slt(MaxConstraintValue);
 }
 
-/// Returns true if `Op <= MaxVal - Slack` holds in the system for \p Signed, by
-/// scanning it for a row of the form `Op - W <= -Slack`, where W is an integer
-/// variable no wider than \p Op. If \p Upper is false, returns true if
-/// `Op >= MinVal + Slack` holds, using rows of the form `W - Op <= -Slack`.
-static bool hasLimitWitness(const ConstraintInfo &Info, Value *Op,
+/// Returns true if `Op_1 + ... + Op_n <= MaxVal - Slack` holds in the system
+/// for \p Signed, by scanning it for a row of the form
+/// `Op_1 + ... + Op_n - W <= -Slack`, where W is an integer variable no wider
+/// than the operands in \p Ops. If \p Upper is false, returns true if
+/// `Op_1 + ... + Op_n >= MinVal + Slack` holds, using rows of the form
+/// `W - Op_1 - ... - Op_n <= -Slack`.
+///
+/// TODO: Only rows over exactly \p Ops and W are matched. Rows over the
+/// decompositions of the operands, and bounds only implied by combining
+/// several rows (e.g. via another variable bounded by W), are not found.
+static bool hasLimitWitness(const ConstraintInfo &Info, ArrayRef<Value *> Ops,
                             const APInt &Slack, bool Signed, bool Upper) {
+  assert(!Ops.empty() && "expected at least one operand");
+  Type *OpTy = Ops[0]->getType();
   if (!Slack.isIntN(63))
     return false;
   int64_t RequiredOffset = -static_cast<int64_t>(Slack.getZExtValue());
 
   const auto &Value2Index = Info.getValue2Index(Signed);
-  unsigned OpIdx = Value2Index.lookup(Op);
-  if (!OpIdx)
-    return false;
+  SmallVector<unsigned> OpIdxs;
+  for (Value *Op : Ops) {
+    unsigned OpIdx = Value2Index.lookup(Op);
+    if (!OpIdx)
+      return false;
+    OpIdxs.push_back(OpIdx);
+  }
 
   int64_t OpCoefficient = Upper ? 1 : -1;
-  unsigned OpSize = Op->getType()->getScalarSizeInBits();
+  unsigned OpSize = OpTy->getScalarSizeInBits();
 
   for (ArrayRef<Entry> Row : Info.getCS(Signed).getConstraints()) {
-    // Match `OpCoefficient * (Op - W) <= C` with C <= -Slack.
-    if (Row.size() != 3 || Row[0].Id != 0 ||
-        Row[0].Coefficient > RequiredOffset)
+    // Match `OpCoefficient * (Op_1 + ... + Op_n - W) <= C` with C <= -Slack.
+    // A zero constant has no entry.
+    bool HasConstant = Row[0].Id == 0;
+    if (Row.size() != Ops.size() + 1 + HasConstant ||
+        (HasConstant ? Row[0].Coefficient : 0) > RequiredOffset)
       continue;
-    bool OpFirst = Row[1].Id == OpIdx;
-    const Entry &OpE = Row[OpFirst ? 1 : 2];
-    const Entry &WitnessE = Row[OpFirst ? 2 : 1];
-    if (OpE.Id != OpIdx || OpE.Coefficient != OpCoefficient ||
-        WitnessE.Coefficient != -OpCoefficient)
+    // Row ids are unique, so if each entry is either an operand with
+    // OpCoefficient or the single witness, each operand appears exactly once.
+    const Entry *WitnessE = nullptr;
+    bool Matches = all_of(drop_begin(Row, HasConstant), [&](const Entry &E) {
+      if (is_contained(OpIdxs, E.Id))
+        return E.Coefficient == OpCoefficient;
+      if (WitnessE || E.Coefficient != -OpCoefficient)
+        return false;
+      WitnessE = &E;
+      return true;
+    });
+    if (!Matches || !WitnessE)
       continue;
 
     auto Witness = find_if(
-        Value2Index, [&](const auto &KV) { return KV.second == WitnessE.Id; });
+        Value2Index, [&](const auto &KV) { return KV.second == WitnessE->Id; });
     assert(Witness != Value2Index.end() && "row variables must be mapped");
     Type *WitnessTy = Witness->first->getType();
     if (WitnessTy->isIntegerTy() && WitnessTy->getIntegerBitWidth() <= OpSize)
@@ -649,6 +670,16 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
   if (!Signed && (NoWrapFlags & OBO::NoSignedWrap) &&
       (Opcode == Instruction::Shl || Info.isKnownNonNegative(Op1)) &&
       Info.isKnownNonNegative(Op0))
+    return true;
+
+  // Op0 + Op1 does not wrap if a witness bounds it by the type's maximum and,
+  // for signed, if one operand is non-negative, so the sum is at least the
+  // other operand, hence >= SMIN.
+  if (Opcode == Instruction::Add &&
+      hasLimitWitness(Info, {Op0, Op1},
+                      APInt::getZero(Op0->getType()->getScalarSizeInBits()),
+                      Signed, /*Upper=*/true) &&
+      (!Signed || Info.isKnownNonNegative(Op0) || Info.isKnownNonNegative(Op1)))
     return true;
 
   // For a constant Op1, the ranges of Op0 for which the operation does not
