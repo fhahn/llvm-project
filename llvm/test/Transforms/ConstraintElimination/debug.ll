@@ -61,3 +61,40 @@ exit:
   %c.3 = icmp ule i4 %x, %z
   ret i1 %c.3
 }
+
+; Rows assumed temporarily to check an implied disjunct are removed again.
+define void @test_and_implied_disjunct(i4 %x, i4 %y) {
+; CHECK:      Processing implied fact to add to the system: icmp uge i4 %x, 5
+; CHECK-NEXT: Assuming temporarily: icmp uge i4 %x, %y
+; CHECK-NEXT: Adding 'icmp uge i4 %x, %y'
+; CHECK-NEXT:  constraint: -1 * %x + %y <= 0
+; CHECK-NOT:  Adding 'icmp uge i4 %x, 5'
+
+; CHECK:      Processing implied fact to add to the system: icmp uge i4 %x, %y
+; CHECK-NEXT: Assuming temporarily: icmp uge i4 %x, 5
+; CHECK-NEXT: Adding 'icmp uge i4 %x, 5'
+; CHECK-NEXT:  constraint: -1 * %x <= -5
+; CHECK:      Adding 'icmp uge i4 %x, %y'
+; CHECK-NEXT:  constraint: -1 * %x + %y <= 0
+
+; CHECK: Checking   %t.0 = icmp uge i4 %x, %y
+; CHECK: Condition icmp uge i4 %x, %y implied by dominating constraints
+
+entry:
+  %y.ule = icmp ule i4 %y, 5
+  call void @llvm.assume(i1 %y.ule)
+  %c.0 = icmp ult i4 %x, 5
+  %c.1 = icmp ult i4 %x, %y
+  %and = select i1 %c.0, i1 %c.1, i1 false
+  br i1 %and, label %then, label %else
+
+then:
+  ret void
+
+else:
+  %t.0 = icmp uge i4 %x, %y
+  call void @use(i1 %t.0)
+  ret void
+}
+
+declare void @use(i1)

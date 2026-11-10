@@ -21,12 +21,9 @@ define i64 @logical_and_false_edge_drop_first(i64 %s, i64 %raw, i64 %k) {
 ; CHECK-NEXT:    [[CLAMP:%.*]] = select i1 [[NZ]], i1 [[LT]], i1 false
 ; CHECK-NEXT:    br i1 [[CLAMP]], label %[[EXIT:.*]], label %[[NOCLAMP:.*]]
 ; CHECK:       [[NOCLAMP]]:
-; CHECK-NEXT:    [[O:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[S]], i64 [[K]])
-; CHECK-NEXT:    [[TMP1:%.*]] = extractvalue { i64, i1 } [[O]], 0
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[O]], 1
-; CHECK-NEXT:    call void @use(i1 [[OV]])
-; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[E]], [[TMP1]]
-; CHECK-NEXT:    call void @use(i1 [[C]])
+; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i64 [[S]], [[K]]
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    call void @use(i1 false)
 ; CHECK-NEXT:    ret i64 [[TMP1]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i64 0
@@ -71,12 +68,9 @@ define i64 @logical_and_false_edge_drop_first_no_samesign(i64 %s, i64 %raw, i64 
 ; CHECK-NEXT:    [[CLAMP:%.*]] = select i1 [[NZ]], i1 [[LT]], i1 false
 ; CHECK-NEXT:    br i1 [[CLAMP]], label %[[EXIT:.*]], label %[[NOCLAMP:.*]]
 ; CHECK:       [[NOCLAMP]]:
-; CHECK-NEXT:    [[O:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[S]], i64 [[K]])
-; CHECK-NEXT:    [[TMP1:%.*]] = extractvalue { i64, i1 } [[O]], 0
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[O]], 1
-; CHECK-NEXT:    call void @use(i1 [[OV]])
-; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[E]], [[TMP1]]
-; CHECK-NEXT:    call void @use(i1 [[C]])
+; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i64 [[S]], [[K]]
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    call void @use(i1 false)
 ; CHECK-NEXT:    ret i64 [[TMP1]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i64 0
@@ -114,8 +108,7 @@ define void @logical_and_false_edge_trunc_nuw_disjunct(i8 %d, i8 %k) {
 ; CHECK-NEXT:    [[CLAMP:%.*]] = select i1 [[NZ]], i1 [[LT]], i1 false
 ; CHECK-NEXT:    br i1 [[CLAMP]], label %[[EXIT:.*]], label %[[NOCLAMP:.*]]
 ; CHECK:       [[NOCLAMP]]:
-; CHECK-NEXT:    [[T:%.*]] = icmp uge i8 [[D]], [[K]]
-; CHECK-NEXT:    call void @use(i1 [[T]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -147,10 +140,8 @@ define void @logical_and_false_edge(i8 %x, i8 %y) {
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[ELSE]]:
-; CHECK-NEXT:    [[T_0:%.*]] = icmp uge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_0]])
-; CHECK-NEXT:    [[T_1:%.*]] = icmp ule i8 [[Y]], [[X]]
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[C_2:%.*]] = icmp sge i8 [[X]], [[Y]]
 ; CHECK-NEXT:    call void @use(i1 [[C_2]])
 ; CHECK-NEXT:    ret void
@@ -187,8 +178,7 @@ define void @bitwise_and_false_edge(i8 %x, i8 %y) {
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[ELSE]]:
-; CHECK-NEXT:    [[T_0:%.*]] = icmp uge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_0]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ;
   %y.ule = icmp ule i8 %y, 5
@@ -219,8 +209,7 @@ define void @logical_and_false_edge_first_op_implied(i8 %x, i8 %y) {
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[ELSE]]:
-; CHECK-NEXT:    [[T_0:%.*]] = icmp uge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_0]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ;
   %y.ule = icmp ule i8 %y, 5
@@ -250,8 +239,7 @@ define void @logical_or_true_edge(i8 %x, i8 %y) {
 ; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C_0]], i1 true, i1 [[C_1]]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[T_0:%.*]] = icmp uge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_0]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret void
@@ -281,8 +269,7 @@ define void @bitwise_or_true_edge(i8 %x, i8 %y) {
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp uge i8 [[X]], [[Y]]
 ; CHECK-NEXT:    br i1 [[C_1]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[T_0:%.*]] = icmp uge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_0]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret void
@@ -388,8 +375,7 @@ define void @logical_and_false_edge_samesign_signed_not_implied(i8 %x, i8 %y) {
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[ELSE]]:
-; CHECK-NEXT:    [[T_0:%.*]] = icmp uge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_0]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[C_2:%.*]] = icmp sge i8 [[X]], [[Y]]
 ; CHECK-NEXT:    call void @use(i1 [[C_2]])
 ; CHECK-NEXT:    ret void
@@ -426,10 +412,8 @@ define void @logical_and_false_edge_samesign_signed_implied(i8 %x, i8 %y) {
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[ELSE]]:
-; CHECK-NEXT:    [[T_0:%.*]] = icmp uge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_0]])
-; CHECK-NEXT:    [[T_1:%.*]] = icmp sge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ;
   %x.sge = icmp sge i8 %x, 0
@@ -463,8 +447,7 @@ define void @logical_or_true_edge_signed(i8 %x, i8 %y) {
 ; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C_0]], i1 true, i1 [[C_1]]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[T_0:%.*]] = icmp sge i8 [[X]], [[Y]]
-; CHECK-NEXT:    call void @use(i1 [[T_0]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[C_2:%.*]] = icmp uge i8 [[X]], [[Y]]
 ; CHECK-NEXT:    call void @use(i1 [[C_2]])
 ; CHECK-NEXT:    ret void

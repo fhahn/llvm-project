@@ -108,7 +108,9 @@ struct ConditionTy {
 /// Represents either
 ///  * a condition that holds on entry to a block (=condition fact)
 ///  * an assume (=assume fact)
-///  * a use of a compare instruction to simplify.
+///  * a use of a compare instruction to simplify
+///  * a condition that holds on entry to a block if it is implied by the
+///    system together with an assumed condition (=implied condition fact).
 /// It also tracks the Dominator DFS in and out numbers for each entry.
 struct FactOrCheck {
   enum class EntryTy {
@@ -117,7 +119,10 @@ struct FactOrCheck {
                    /// min/mix intrinsic.
     InstCheck,     /// An instruction to simplify (e.g. an overflow math
                    /// intrinsics) or whose flags may be strengthened.
-    UseCheck       /// An use of a compare instruction to simplify.
+    UseCheck,      /// An use of a compare instruction to simplify.
+    /// A condition that holds on entry to a block if it is implied by the
+    /// system together with an assumed condition (stored in DoesHold).
+    ImpliedConditionFact,
   };
 
   union {
@@ -128,7 +133,8 @@ struct FactOrCheck {
 
   union {
     /// A pre-condition that must hold for the current fact to be added to the
-    /// system. Only used by condition facts.
+    /// system. Only used by condition facts. For implied condition facts, the
+    /// condition assumed temporarily to check if the fact is implied.
     ConditionTy DoesHold;
 
     /// Context instruction for the point where conditions are checked for
@@ -158,6 +164,13 @@ struct FactOrCheck {
                                       Value *Op0, Value *Op1,
                                       ConditionTy Precond = {}) {
     return FactOrCheck(DTN, Pred, Op0, Op1, Precond);
+  }
+
+  static FactOrCheck getImpliedConditionFact(DomTreeNode *DTN, ConditionTy Cond,
+                                             ConditionTy Assumed) {
+    FactOrCheck Fact(DTN, Cond.Pred, Cond.Op0, Cond.Op1, Assumed);
+    Fact.Ty = EntryTy::ImpliedConditionFact;
+    return Fact;
   }
 
   static FactOrCheck getInstFact(DomTreeNode *DTN, Instruction *Inst) {
@@ -194,7 +207,9 @@ struct FactOrCheck {
     return dyn_cast<Instruction>(*U);
   }
 
-  bool isConditionFact() const { return Ty == EntryTy::ConditionFact; }
+  bool isConditionFact() const {
+    return Ty == EntryTy::ConditionFact || Ty == EntryTy::ImpliedConditionFact;
+  }
 };
 
 /// The senses in which an induction phi is monotonic, together with the
@@ -1936,6 +1951,25 @@ void State::addInfoFor(BasicBlock &BB) {
     if (IsOr && IsAnd)
       IsAnd = false;
 
+    // On the true edge of `C0 || C1` and on the false edge of `C0 && C1`, only
+    // the disjunction `D0 || D1` holds, with Di = Ci for OR and Di = !Ci for
+    // AND. If the system together with one disjunct implies the other, the
+    // other holds on that edge.
+    // TODO: Support and/or trees with more than two operands.
+    BasicBlock *DisjunctionSucc = Br->getSuccessor(IsOr ? 0 : 1);
+    ConditionTy D0, D1;
+    if (canAddSuccessor(BB, DisjunctionSucc) &&
+        match(Op0, m_ICmpLike(D0.Pred, m_Value(D0.Op0), m_Value(D0.Op1))) &&
+        match(Op1, m_ICmpLike(D1.Pred, m_Value(D1.Op0), m_Value(D1.Op1)))) {
+      if (IsAnd) {
+        D0.Pred = CmpPredicate::getInverse(D0.Pred);
+        D1.Pred = CmpPredicate::getInverse(D1.Pred);
+      }
+      DomTreeNode *DTN = DT.getNode(DisjunctionSucc);
+      WorkList.push_back(FactOrCheck::getImpliedConditionFact(DTN, D1, D0));
+      WorkList.push_back(FactOrCheck::getImpliedConditionFact(DTN, D0, D1));
+    }
+
     BasicBlock *Successor = Br->getSuccessor(IsOr ? 1 : 0);
     if (canAddSuccessor(BB, Successor)) {
       SmallVector<Value *> CondWorkList;
@@ -2919,6 +2953,69 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       Pred = CB.Cond.Pred;
       A = CB.Cond.Op0;
       B = CB.Cond.Op1;
+      if (CB.Ty == FactOrCheck::EntryTy::ImpliedConditionFact) {
+        // A or B may be poison on the paths where the assumed condition holds,
+        // so only rows checked to be implied hold there, over the decomposed
+        // variables. If A and B have the same sign, the condition with flipped
+        // signedness holds where it is true itself, so it is added if it is
+        // also checked to be implied.
+        if (!ICmpInst::isRelational(Pred))
+          continue;
+        SmallVector<CmpInst::Predicate> Preds = {Pred};
+        if (Pred.hasSameSign() ||
+            (A->getType()->isIntegerTy() && Info.isKnownNonNegative(A) &&
+             Info.isKnownNonNegative(B)))
+          Preds.push_back(ICmpInst::getFlippedSignednessPredicate(Pred));
+        // Only constraints over variables already in the system are
+        // supported, so their indices stay valid while the assumption is
+        // added temporarily.
+        SmallVector<std::pair<CmpInst::Predicate, ConstraintTy>> Candidates;
+        for (CmpInst::Predicate P : Preds) {
+          LLVM_DEBUG(dbgs() << "Processing implied fact to add to the system: ";
+                     dumpUnpackedICmp(dbgs(), P, A, B); dbgs() << "\n");
+          if (Info.getCS(ICmpInst::isSigned(P)).size() >
+              Opts.constraint_elimination_max_rows) {
+            LLVM_DEBUG(dbgs() << "Skip adding constraint because system has "
+                                 "too many rows.\n");
+            continue;
+          }
+          SmallVector<Value *> NewVariables;
+          ConstraintTy R = Info.getConstraint(P, A, B, NewVariables);
+          if (!R.empty() && NewVariables.empty())
+            Candidates.emplace_back(P, std::move(R));
+        }
+        if (Candidates.empty())
+          continue;
+
+        LLVM_DEBUG(dbgs() << "Assuming temporarily: ";
+                   dumpUnpackedICmp(dbgs(), CB.DoesHold.Pred, CB.DoesHold.Op0,
+                                    CB.DoesHold.Op1);
+                   dbgs() << "\n");
+        unsigned OldSize = DFSInStack.size();
+        Info.addFact(CB.DoesHold.Pred, CB.DoesHold.Op0, CB.DoesHold.Op1,
+                     CB.NumIn, CB.NumOut, DFSInStack);
+        SmallVector<CmpInst::Predicate> Implied;
+        for (const auto &[P, R] : Candidates)
+          if (Info.getCS(R.IsSigned).isConditionImpliedInSubSystem(
+                  R.Coefficients))
+            Implied.push_back(P);
+        SmallVector<ReproducerEntry> NoReproducerEntries;
+        while (OldSize < DFSInStack.size())
+          removeEntryFromStack(DFSInStack.back(), Info,
+                               /*ReproducerModule=*/nullptr,
+                               NoReproducerEntries, DFSInStack);
+
+        // Add only the checked rows, not the fact via AddFact: its value-level
+        // extras (samesign flip, transfer to the other system, OR/AND sign
+        // look-through) are unsound if A or B may be poison.
+        for (CmpInst::Predicate P : Implied) {
+          Info.addFact(P, A, B, CB.NumIn, CB.NumOut, DFSInStack);
+          if (ReproducerModule &&
+              DFSInStack.size() > ReproducerCondStack.size())
+            ReproducerCondStack.emplace_back(P, A, B);
+        }
+        continue;
+      }
       if (CB.DoesHold.Pred != CmpInst::BAD_ICMP_PREDICATE &&
           !Info.doesHold(CB.DoesHold.Pred, CB.DoesHold.Op0, CB.DoesHold.Op1)) {
         LLVM_DEBUG({
