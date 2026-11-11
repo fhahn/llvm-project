@@ -99,6 +99,28 @@ public:
 
 } // namespace
 
+/// Returns the cost of the scalar loads or stores \p Accesses with the address
+/// computations they need, and the cost of the address computations their
+/// vector access of \p VecTy keeps, like legacy SLP.
+static std::pair<InstructionCost, InstructionCost>
+getAccessCosts(ArrayRef<Value *> Accesses, VectorType *VecTy,
+               const TargetTransformInfo &TTI, TTI::TargetCostKind CostKind) {
+  Type *ScalarTy = VecTy->getElementType();
+  unsigned Opcode = cast<Instruction>(Accesses.front())->getOpcode();
+  SmallVector<Value *> Ptrs = map_to_vector(
+      Accesses, [](Value *V) { return getLoadStorePointerOperand(V); });
+  auto [ScalarCost, VecCost] = getGEPCosts(TTI, Ptrs, Ptrs.front(), Opcode,
+                                           CostKind, ScalarTy, VecTy);
+  // With the operand info of the stored value, or of the address of a load.
+  for (Value *V : Accesses) {
+    auto *I = cast<Instruction>(V);
+    ScalarCost += TTI.getMemoryOpCost(
+        Opcode, ScalarTy, getLoadStoreAlignment(I), getLoadStoreAddressSpace(I),
+        CostKind, TTI::getOperandInfo(I->getOperand(0)), I);
+  }
+  return {ScalarCost, VecCost};
+}
+
 /// Returns true if VPlan supports \p Stores: consecutive stores of a scalar
 /// type without padding, in full vectors or a power-of-2 number, whose stored
 /// values legacy SLP gathers into a single node, as none of them is an
@@ -230,19 +252,12 @@ InstructionCost StoreBundleVectorizer::getCost(VPlan &Plan) const {
     GatherCost += R.cost(VF, CostCtx);
     GathersConstantsOnly &= all_of(Gathered, isConstant);
   }
-  // Like legacy SLP, also cost the address computations the scalar stores need
-  // and the vector store keeps.
-  Type *ScalarTy = Stores.front()->getValueOperand()->getType();
-  auto *VecTy = FixedVectorType::get(ScalarTy, Stores.size());
-  SmallVector<Value *> Ptrs = map_to_vector(
-      Stores, [](StoreInst *SI) { return SI->getPointerOperand(); });
-  auto [ScalarCost, PtrsVecCost] = getGEPCosts(
-      TTI, Ptrs, Ptrs.front(), Instruction::Store, CostKind, ScalarTy, VecTy);
-  for (StoreInst *SI : Stores)
-    ScalarCost +=
-        TTI.getMemoryOpCost(Instruction::Store, ScalarTy, SI->getAlign(),
-                            SI->getPointerAddressSpace(), CostKind,
-                            TTI::getOperandInfo(SI->getValueOperand()), SI);
+  // Like legacy SLP, also cost the scalar stores, with the address computations
+  // they need and the vector store keeps.
+  auto *VecTy = FixedVectorType::get(
+      Stores.front()->getValueOperand()->getType(), Stores.size());
+  auto [ScalarCost, PtrsVecCost] =
+      getAccessCosts(SmallVector<Value *>(Stores), VecTy, TTI, CostKind);
   VecCost += PtrsVecCost;
   // Like legacy SLP, the gathered values hoisted out of a loop with calls are
   // kept live over them, unless constant (getSpillCost).
