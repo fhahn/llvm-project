@@ -2,6 +2,7 @@
 ; RUN: opt -passes=constraint-elimination -S %s | FileCheck %s
 
 declare void @use(i8)
+declare void @use.i1(i1)
 
 ; %a s< %w  proves %a + 1 does not overflow.
 define i1 @sadd_one_witness_slt(i64 %a, i64 %w) {
@@ -213,4 +214,313 @@ define i64 @witness_narrower_than_op(i64 %a, i32 %w) {
   call void @llvm.assume(i1 %pre)
   %add = add i64 %a, 1
   ret i64 %add
+}
+
+; %b s<= %w - %a with %b s>= 0 proves %a + %b does not overflow signed, as
+; %a s<= %a + %b s<= %w.
+define i1 @sadd_var_witness(i64 %a, i64 %b, i64 %w) {
+; CHECK-LABEL: define i1 @sadd_var_witness(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[B_NONNEG:%.*]] = icmp sge i64 [[B]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONNEG]])
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i64 [[W]], [[A]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp sle i64 [[B]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[S:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[O:%.*]] = extractvalue { i64, i1 } [[S]], 1
+; CHECK-NEXT:    ret i1 [[O]]
+;
+  %b.nonneg = icmp sge i64 %b, 0
+  call void @llvm.assume(i1 %b.nonneg)
+  %d = sub nsw i64 %w, %a
+  %pre = icmp sle i64 %b, %d
+  call void @llvm.assume(i1 %pre)
+  %s = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a, i64 %b)
+  %o = extractvalue { i64, i1 } %s, 1
+  ret i1 %o
+}
+
+; Same with the witness row commuted and a strict bound.
+; TODO: Adds with a non-constant RHS are not considered for strengthening flags.
+define i64 @add_var_nsw_witness_sgt_commuted(i64 %a, i64 %b, i64 %w) {
+; CHECK-LABEL: define i64 @add_var_nsw_witness_sgt_commuted(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[A_NONNEG:%.*]] = icmp sge i64 [[A]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[A_NONNEG]])
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i64 [[W]], [[B]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp sgt i64 [[D]], [[A]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[A]], [[B]]
+; CHECK-NEXT:    ret i64 [[ADD]]
+;
+  %a.nonneg = icmp sge i64 %a, 0
+  call void @llvm.assume(i1 %a.nonneg)
+  %d = sub nsw i64 %w, %b
+  %pre = icmp sgt i64 %d, %a
+  call void @llvm.assume(i1 %pre)
+  %add = add i64 %a, %b
+  ret i64 %add
+}
+
+; Without a non-negative operand, %a + %b may be less than SMIN (e.g.
+; %a = %b = SMIN).
+define i1 @neg_sadd_var_witness_no_nonneg_op(i64 %a, i64 %b, i64 %w) {
+; CHECK-LABEL: define i1 @neg_sadd_var_witness_no_nonneg_op(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i64 [[W]], [[A]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp sle i64 [[B]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[S:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[O:%.*]] = extractvalue { i64, i1 } [[S]], 1
+; CHECK-NEXT:    ret i1 [[O]]
+;
+  %d = sub nsw i64 %w, %a
+  %pre = icmp sle i64 %b, %d
+  call void @llvm.assume(i1 %pre)
+  %s = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a, i64 %b)
+  %o = extractvalue { i64, i1 } %s, 1
+  ret i1 %o
+}
+
+; %b u<= %w - %a proves %a + %b does not overflow unsigned.
+define i1 @uadd_var_witness(i64 %a, i64 %b, i64 %w) {
+; CHECK-LABEL: define i1 @uadd_var_witness(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[W]], [[A]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i64 [[B]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[U:%.*]] = call { i64, i1 } @llvm.uadd.with.overflow.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[UO:%.*]] = extractvalue { i64, i1 } [[U]], 1
+; CHECK-NEXT:    ret i1 [[UO]]
+;
+  %d = sub nuw i64 %w, %a
+  %pre = icmp ule i64 %b, %d
+  call void @llvm.assume(i1 %pre)
+  %u = call { i64, i1 } @llvm.uadd.with.overflow.i64(i64 %a, i64 %b)
+  %uo = extractvalue { i64, i1 } %u, 1
+  ret i1 %uo
+}
+
+; 2 * %a u<= %w does not match a witness row over the operands %a and %a.
+define i1 @neg_uadd_same_op_witness(i64 %a, i64 %w) {
+; CHECK-LABEL: define i1 @neg_uadd_same_op_witness(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[W]], [[A]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i64 [[A]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[U:%.*]] = call { i64, i1 } @llvm.uadd.with.overflow.i64(i64 [[A]], i64 [[A]])
+; CHECK-NEXT:    [[UO:%.*]] = extractvalue { i64, i1 } [[U]], 1
+; CHECK-NEXT:    ret i1 [[UO]]
+;
+  %d = sub nuw i64 %w, %a
+  %pre = icmp ule i64 %a, %d
+  call void @llvm.assume(i1 %pre)
+  %u = call { i64, i1 } @llvm.uadd.with.overflow.i64(i64 %a, i64 %a)
+  %uo = extractvalue { i64, i1 } %u, 1
+  ret i1 %uo
+}
+
+; TODO: The same reasoning could add nuw to a plain add.
+define i64 @add_var_nuw_witness(i64 %a, i64 %b, i64 %w) {
+; CHECK-LABEL: define i64 @add_var_nuw_witness(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[W]], [[A]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i64 [[B]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[A]], [[B]]
+; CHECK-NEXT:    ret i64 [[ADD]]
+;
+  %d = sub nuw i64 %w, %a
+  %pre = icmp ule i64 %b, %d
+  call void @llvm.assume(i1 %pre)
+  %add = add i64 %a, %b
+  ret i64 %add
+}
+
+; An unsigned witness does not prove signed no-overflow, even with non-negative
+; operands, as %w may exceed SMAX.
+define i1 @neg_sadd_var_witness_unsigned_only(i64 %a, i64 %b, i64 %w) {
+; CHECK-LABEL: define i1 @neg_sadd_var_witness_unsigned_only(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[A_NONNEG:%.*]] = icmp sge i64 [[A]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[A_NONNEG]])
+; CHECK-NEXT:    [[B_NONNEG:%.*]] = icmp sge i64 [[B]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONNEG]])
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[W]], [[A]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i64 [[B]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[S:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[SO:%.*]] = extractvalue { i64, i1 } [[S]], 1
+; CHECK-NEXT:    ret i1 [[SO]]
+;
+  %a.nonneg = icmp sge i64 %a, 0
+  call void @llvm.assume(i1 %a.nonneg)
+  %b.nonneg = icmp sge i64 %b, 0
+  call void @llvm.assume(i1 %b.nonneg)
+  %d = sub nuw i64 %w, %a
+  %pre = icmp ule i64 %b, %d
+  call void @llvm.assume(i1 %pre)
+  %s = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a, i64 %b)
+  %so = extractvalue { i64, i1 } %s, 1
+  ret i1 %so
+}
+
+; The witness only holds on one path to the add.
+define i64 @neg_add_var_witness_not_dominating(i64 %a, i64 %b, i64 %w, i1 %p) {
+; CHECK-LABEL: define i64 @neg_add_var_witness_not_dominating(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[W:%.*]], i1 [[P:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br i1 [[P]], label %[[THEN:.*]], label %[[JOIN:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[W]], [[A]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i64 [[B]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK:       [[JOIN]]:
+; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[A]], [[B]]
+; CHECK-NEXT:    ret i64 [[ADD]]
+;
+entry:
+  br i1 %p, label %then, label %join
+
+then:
+  %d = sub nuw i64 %w, %a
+  %pre = icmp ule i64 %b, %d
+  call void @llvm.assume(i1 %pre)
+  br label %join
+
+join:
+  %add = add i64 %a, %b
+  ret i64 %add
+}
+
+; The witness also lets decompose() look through a flagless add in a compare.
+; TODO: As %add is only used where the witness holds, it could also get nuw.
+define void @add_var_witness_decompose(i64 %a, i64 %b, i64 %w) {
+; CHECK-LABEL: define void @add_var_witness_decompose(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[A]], [[B]]
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[W]], [[A]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i64 [[B]], [[D]]
+; CHECK-NEXT:    br i1 [[PRE]], label %[[THEN:.*]], label %[[ELSE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[C:%.*]] = icmp ule i64 [[ADD]], [[W]]
+; CHECK-NEXT:    call void @use.i1(i1 [[C]])
+; CHECK-NEXT:    ret void
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %add = add i64 %a, %b
+  %d = sub nuw i64 %w, %a
+  %pre = icmp ule i64 %b, %d
+  br i1 %pre, label %then, label %else
+
+then:
+  %c = icmp ule i64 %add, %w
+  call void @use.i1(i1 %c)
+  ret void
+
+else:
+  ret void
+}
+
+; %b s< %w - %a + 2 only gives %a + %b s<= %w + 1, which may exceed SMAX
+; (e.g. %a = 2, %b = 126, %w = 127).
+define i1 @neg_sadd_var_witness_positive_offset(i8 %a, i8 %b, i8 %w) {
+; CHECK-LABEL: define i1 @neg_sadd_var_witness_positive_offset(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[W:%.*]]) {
+; CHECK-NEXT:    [[B_NONNEG:%.*]] = icmp sge i8 [[B]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONNEG]])
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[W]], [[A]]
+; CHECK-NEXT:    [[D_2:%.*]] = add nsw i8 [[D]], 2
+; CHECK-NEXT:    [[PRE:%.*]] = icmp slt i8 [[B]], [[D_2]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[S:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[A]], i8 [[B]])
+; CHECK-NEXT:    [[O:%.*]] = extractvalue { i8, i1 } [[S]], 1
+; CHECK-NEXT:    ret i1 [[O]]
+;
+  %b.nonneg = icmp sge i8 %b, 0
+  call void @llvm.assume(i1 %b.nonneg)
+  %d = sub nsw i8 %w, %a
+  %d.2 = add nsw i8 %d, 2
+  %pre = icmp slt i8 %b, %d.2
+  call void @llvm.assume(i1 %pre)
+  %s = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 %a, i8 %b)
+  %o = extractvalue { i8, i1 } %s, 1
+  ret i1 %o
+}
+
+; The witness is wider than the operands, so it does not bound their sum by
+; the operand type's maximum.
+define i1 @neg_sadd_var_witness_wider_than_op(i32 %a, i32 %b, i64 %w) {
+; CHECK-LABEL: define i1 @neg_sadd_var_witness_wider_than_op(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[B_NONNEG:%.*]] = icmp sge i32 [[B]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONNEG]])
+; CHECK-NEXT:    [[A_EXT:%.*]] = sext i32 [[A]] to i64
+; CHECK-NEXT:    [[B_EXT:%.*]] = sext i32 [[B]] to i64
+; CHECK-NEXT:    [[SUM:%.*]] = add nsw i64 [[A_EXT]], [[B_EXT]]
+; CHECK-NEXT:    [[PRE:%.*]] = icmp sle i64 [[SUM]], [[W]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[S:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[O:%.*]] = extractvalue { i32, i1 } [[S]], 1
+; CHECK-NEXT:    ret i1 [[O]]
+;
+  %b.nonneg = icmp sge i32 %b, 0
+  call void @llvm.assume(i1 %b.nonneg)
+  %a.ext = sext i32 %a to i64
+  %b.ext = sext i32 %b to i64
+  %sum = add nsw i64 %a.ext, %b.ext
+  %pre = icmp sle i64 %sum, %w
+  call void @llvm.assume(i1 %pre)
+  %s = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %a, i32 %b)
+  %o = extractvalue { i32, i1 } %s, 1
+  ret i1 %o
+}
+
+; ArraySlice.dropFirst(k) on the non-clamped path: %k u<= %e - %s.
+define i64 @dropfirst_not_clamped(i64 %s, i64 %raw, i64 %k) {
+; CHECK-LABEL: define i64 @dropfirst_not_clamped(
+; CHECK-SAME: i64 [[S:%.*]], i64 [[RAW:%.*]], i64 [[K:%.*]]) {
+; CHECK-NEXT:    [[E:%.*]] = lshr i64 [[RAW]], 1
+; CHECK-NEXT:    [[E_UGE_S:%.*]] = icmp samesign uge i64 [[E]], [[S]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[E_UGE_S]])
+; CHECK-NEXT:    [[K_NONNEG:%.*]] = icmp sge i64 [[K]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[K_NONNEG]])
+; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i64 [[E]], [[S]]
+; CHECK-NEXT:    [[CLAMP:%.*]] = icmp samesign ult i64 [[D]], [[K]]
+; CHECK-NEXT:    br i1 [[CLAMP]], label %[[EXIT:.*]], label %[[NOT_CLAMPED:.*]]
+; CHECK:       [[NOT_CLAMPED]]:
+; CHECK-NEXT:    [[O:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[S]], i64 [[K]])
+; CHECK-NEXT:    [[TMP1:%.*]] = extractvalue { i64, i1 } [[O]], 0
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[O]], 1
+; CHECK-NEXT:    call void @use.i1(i1 [[OV]])
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[E]], [[TMP1]]
+; CHECK-NEXT:    call void @use.i1(i1 [[C]])
+; CHECK-NEXT:    ret i64 [[TMP1]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i64 0
+;
+  %e = lshr i64 %raw, 1
+  %e.uge.s = icmp samesign uge i64 %e, %s
+  call void @llvm.assume(i1 %e.uge.s)
+  %k.nonneg = icmp sge i64 %k, 0
+  call void @llvm.assume(i1 %k.nonneg)
+  %d = sub nuw nsw i64 %e, %s
+  %clamp = icmp samesign ult i64 %d, %k
+  br i1 %clamp, label %exit, label %not.clamped
+
+not.clamped:
+  %o = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %s, i64 %k)
+  %x = extractvalue { i64, i1 } %o, 0
+  %ov = extractvalue { i64, i1 } %o, 1
+  call void @use.i1(i1 %ov)
+  %c = icmp slt i64 %e, %x
+  call void @use.i1(i1 %c)
+  ret i64 %x
+
+exit:
+  ret i64 0
 }
