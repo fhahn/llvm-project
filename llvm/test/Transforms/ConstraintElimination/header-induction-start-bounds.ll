@@ -449,6 +449,40 @@ exit:
   ret void
 }
 
+; The loop guard branches on %start, so it is not poison in the loop.
+define void @start_value_is_expression_not_poison(i32 %a, i32 %n) {
+; CHECK-LABEL: define void @start_value_is_expression_not_poison(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[START:%.*]] = add nuw i32 [[A]], 3
+; CHECK-NEXT:    [[GUARD:%.*]] = icmp ult i32 [[START]], [[N]]
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[LOOP:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp ult i32 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[LOOP]], label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %start = add nuw i32 %a, 3
+  %guard = icmp ult i32 %start, %n
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop ]
+  %t.1 = icmp uge i32 %iv, %start
+  call void @use(i1 %t.1)
+  %iv.next = add nuw nsw i32 %iv, 1
+  %ec = icmp ult i32 %iv.next, %n
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 ; Only the unsigned bound follows from `add nuw`.
 define void @nuw_only(i32 %s, i32 %n) {
 ; CHECK-LABEL: define void @nuw_only(
