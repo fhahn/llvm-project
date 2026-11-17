@@ -2722,6 +2722,24 @@ public:
                                                     StringRef PassName,
                                                     const Twine &Name = "");
 
+  Value *CreateLogicalAndWithUnknownProfile(Value *Cond1, Value *Cond2,
+                                            StringRef PassName,
+                                            const Twine &Name = "") {
+    assert(Cond2->getType()->isIntOrIntVectorTy(1));
+    return CreateSelectWithUnknownProfile(
+        Cond1, Cond2, ConstantInt::getNullValue(Cond2->getType()), PassName,
+        Name);
+  }
+
+  Value *CreateLogicalOrWithUnknownProfile(Value *Cond1, Value *Cond2,
+                                           StringRef PassName,
+                                           const Twine &Name = "") {
+    assert(Cond2->getType()->isIntOrIntVectorTy(1));
+    return CreateSelectWithUnknownProfile(
+        Cond1, ConstantInt::getAllOnesValue(Cond2->getType()), Cond2, PassName,
+        Name);
+  }
+
   LLVM_ABI Value *CreateSelect(Value *C, Value *True, Value *False,
                                const Twine &Name = "",
                                Instruction *MDFrom = nullptr);

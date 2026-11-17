@@ -34363,19 +34363,16 @@ class HorizontalReduction {
     switch (Kind) {
     case RecurKind::Or: {
       if (UseSelect && OpTy == CmpInst::makeCmpResultType(OpTy))
-        return Builder.CreateSelectWithUnknownProfile(
-            LHS, ConstantInt::getAllOnesValue(CmpInst::makeCmpResultType(OpTy)),
-            RHS, DEBUG_TYPE, Name);
+        return Builder.CreateLogicalOrWithUnknownProfile(LHS, RHS, DEBUG_TYPE,
+                                                         Name);
       unsigned RdxOpcode = RecurrenceDescriptor::getOpcode(Kind);
       return Builder.CreateBinOp((Instruction::BinaryOps)RdxOpcode, LHS, RHS,
                                  Name);
     }
     case RecurKind::And: {
       if (UseSelect && OpTy == CmpInst::makeCmpResultType(OpTy))
-        return Builder.CreateSelectWithUnknownProfile(
-            LHS, RHS,
-            ConstantInt::getNullValue(CmpInst::makeCmpResultType(OpTy)),
-            DEBUG_TYPE, Name);
+        return Builder.CreateLogicalAndWithUnknownProfile(LHS, RHS, DEBUG_TYPE,
+                                                          Name);
       unsigned RdxOpcode = RecurrenceDescriptor::getOpcode(Kind);
       return Builder.CreateBinOp((Instruction::BinaryOps)RdxOpcode, LHS, RHS,
                                  Name);
