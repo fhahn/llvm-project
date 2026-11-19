@@ -6867,7 +6867,16 @@ void LoopVectorizationPlanner::addReductionResultComputation(
     }
 
     RecurKind RK = PhiR->getRecurrenceKind();
-    if ((!RecurrenceDescriptor::isAnyOfRecurrenceKind(RK) &&
+    // Min/max reductions that ignore NaN operands must only combine the start
+    // value with a single lane, as a signaling NaN start is not ignored and
+    // the scalar loop combines it with the first element only. Multi-use
+    // reductions are only vectorized with a non-NaN constant start.
+    bool IsNaNIgnoringFPMinMax =
+        (RecurrenceDescriptor::isFPMinMaxNumRecurrenceKind(RK) ||
+         RK == RecurKind::FMinimumNum || RK == RecurKind::FMaximumNum) &&
+        !PhiR->hasUsesOutsideReductionChain();
+    if (IsNaNIgnoringFPMinMax ||
+        (!RecurrenceDescriptor::isAnyOfRecurrenceKind(RK) &&
          !RecurrenceDescriptor::isFindIVRecurrenceKind(RK) &&
          !RecurrenceDescriptor::isMinMaxRecurrenceKind(RK) &&
          !RecurrenceDescriptor::isFindLastRecurrenceKind(RK))) {
