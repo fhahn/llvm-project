@@ -1084,13 +1084,30 @@ bool VPlanTransforms::finalizeSCEVPredicates(VPlan &Plan,
 
 void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
                                                    ElementCount MinVF) {
-  VPBasicBlock *Header = Plan.getVectorLoopRegion()->getEntryBasicBlock();
+  VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
+  VPBasicBlock *Header = LoopRegion->getEntryBasicBlock();
   SmallVector<VPRecipeBase *> ToDelete;
 
   for (VPRecipeBase &R : Header->phis()) {
     auto *PhiR = dyn_cast<VPReductionPHIRecipe>(&R);
-    if (!PhiR || !PhiR->isInLoop() || (MinVF.isScalar() && !PhiR->isOrdered()))
+    if (!PhiR || !PhiR->isInLoop())
       continue;
+
+    if (MinVF.isScalar() && !PhiR->isOrdered()) {
+      // The chain stays a plain scalar chain, which is not masked by the
+      // header mask, unlike in-loop reductions with vector VFs that
+      // foldTailByMasking relies on. Keep the previous value for masked-off
+      // iterations.
+      VPValue *HeaderMask = LoopRegion->getHeaderMask();
+      if (!HeaderMask)
+        continue;
+      VPValue *Exiting = PhiR->getBackedgeValue();
+      auto *Sel =
+          VPBuilder(std::next(Exiting->getDefiningRecipe()->getIterator()))
+              .createSelect(HeaderMask, Exiting, PhiR);
+      Exiting->replaceUsesWithIf(Sel, [Sel](VPUser *U) { return U != Sel; });
+      continue;
+    }
 
     RecurKind Kind = PhiR->getRecurrenceKind();
     assert(!RecurrenceDescriptor::isFindLastRecurrenceKind(Kind) &&
