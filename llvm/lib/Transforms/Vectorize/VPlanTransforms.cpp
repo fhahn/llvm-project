@@ -33,6 +33,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/ScopedNoAliasAA.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/Intrinsics.h"
@@ -2881,6 +2882,53 @@ void VPlanTransforms::simplifyLiveInsWithSCEV(VPlan &Plan,
   for (VPValue *LiveIn : to_vector(Plan.getLiveIns())) {
     if (VPValue *SimplifiedLiveIn = GetSimplifiedLiveInViaSCEV(LiveIn))
       LiveIn->replaceAllUsesWith(SimplifiedLiveIn);
+  }
+}
+
+void VPlanTransforms::freezeInductionSteps(
+    VPlan &Plan, const MapVector<PHINode *, InductionDescriptor> &Inductions,
+    PredicatedScalarEvolution &PSE) {
+  // The original loop does not use the step of an induction for its first
+  // iteration, but the vector code computes it as start + 0 * step (e.g. lane 0
+  // of a wide induction or the exit value when exiting in the first
+  // iteration). Freeze steps that may be poison, together with their
+  // maybe-poison operands, which may be used to re-expand the step.
+  SetVector<const SCEV *> ToFreeze;
+  for (const InductionDescriptor &ID : make_second_range(Inductions)) {
+    const SCEV *Step = ID.getStep();
+    // Strides versioned to a constant have been replaced already.
+    if (ScalarEvolution::isGuaranteedNotToBePoison(
+            PSE.getPredicatedSCEV(Step)))
+      continue;
+    ToFreeze.insert(Step);
+    SCEVExprContains(Step, [&](const SCEV *S) {
+      auto *U = dyn_cast<SCEVUnknown>(S);
+      if (U && !isGuaranteedNotToBePoison(U->getValue()))
+        ToFreeze.insert(U);
+      return false;
+    });
+  }
+
+  VPBasicBlock *Entry = Plan.getEntry();
+  auto InsertPt = find_if(*Entry, [](VPRecipeBase &R) {
+    return !isa<VPIRInstruction, VPExpandSCEVRecipe>(R);
+  });
+  VPBuilder Builder(InsertPt);
+  for (const SCEV *S : ToFreeze) {
+    // Collect the VPValues for S: a live-in and expansions in the entry.
+    SmallVector<VPValue *> Values;
+    if (auto *U = dyn_cast<SCEVUnknown>(S))
+      if (VPValue *V = Plan.getLiveIn(U->getValue()))
+        Values.push_back(V);
+    for (VPExpandSCEVRecipe &R : make_isa_range<VPExpandSCEVRecipe>(*Entry))
+      if (R.getSCEV() == S)
+        Values.push_back(&R);
+    erase_if(Values, [](VPValue *V) { return V->user_empty(); });
+    if (Values.empty())
+      continue;
+    VPInstruction *Freeze = Builder.createFreeze(Values.front());
+    for (VPValue *V : Values)
+      V->replaceUsesWithIf(Freeze, not_equal_to(Freeze));
   }
 }
 

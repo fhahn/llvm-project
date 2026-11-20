@@ -1030,177 +1030,29 @@ end:
   ret ptr %ret
 }
 
-; %q is a GEP of the pointer IV by the IV step (4) in i32 units, i.e. it adds 16
-; bytes, not the IV step.
-define ptr @gep_by_step_with_different_element_type(ptr %start, i64 %n) {
-; VEC-LABEL: define ptr @gep_by_step_with_different_element_type(
-; VEC-SAME: ptr [[START:%.*]], i64 [[N:%.*]]) {
-; VEC-NEXT:  [[ENTRY:.*]]:
-; VEC-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
-; VEC-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
-; VEC:       [[VECTOR_PH]]:
-; VEC-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 1
-; VEC-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
-; VEC-NEXT:    [[TMP1:%.*]] = shl i64 [[N_VEC]], 2
-; VEC-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP1]]
-; VEC-NEXT:    br label %[[VECTOR_BODY:.*]]
-; VEC:       [[VECTOR_BODY]]:
-; VEC-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; VEC-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 2
-; VEC-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP3]]
-; VEC-NEXT:    store <2 x i32> zeroinitializer, ptr [[NEXT_GEP]], align 4
-; VEC-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
-; VEC-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; VEC-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
-; VEC:       [[MIDDLE_BLOCK]]:
-; VEC-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[START]], i64 16
-; VEC-NEXT:    [[TMP6:%.*]] = sub nuw i64 [[N_VEC]], 1
-; VEC-NEXT:    [[TMP7:%.*]] = shl i64 [[TMP6]], 2
-; VEC-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP5]], i64 [[TMP7]]
-; VEC-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
-; VEC-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
-; VEC:       [[SCALAR_PH]]:
-; VEC-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
-; VEC-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi ptr [ [[TMP2]], %[[MIDDLE_BLOCK]] ], [ [[START]], %[[ENTRY]] ]
-; VEC-NEXT:    br label %[[LOOP:.*]]
-; VEC:       [[LOOP]]:
-; VEC-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; VEC-NEXT:    [[P:%.*]] = phi ptr [ [[BC_RESUME_VAL1]], %[[SCALAR_PH]] ], [ [[P_NEXT:%.*]], %[[LOOP]] ]
-; VEC-NEXT:    [[Q:%.*]] = getelementptr i32, ptr [[P]], i64 4
-; VEC-NEXT:    store i32 0, ptr [[P]], align 4
-; VEC-NEXT:    [[P_NEXT]] = getelementptr i8, ptr [[P]], i64 4
-; VEC-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
-; VEC-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; VEC-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], {{!llvm.loop ![0-9]+}}
-; VEC:       [[EXIT]]:
-; VEC-NEXT:    [[Q_LCSSA:%.*]] = phi ptr [ [[Q]], %[[LOOP]] ], [ [[TMP8]], %[[MIDDLE_BLOCK]] ]
-; VEC-NEXT:    ret ptr [[Q_LCSSA]]
-;
-; INTERLEAVE-LABEL: define ptr @gep_by_step_with_different_element_type(
-; INTERLEAVE-SAME: ptr [[START:%.*]], i64 [[N:%.*]]) {
-; INTERLEAVE-NEXT:  [[ENTRY:.*]]:
-; INTERLEAVE-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
-; INTERLEAVE-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
-; INTERLEAVE:       [[VECTOR_PH]]:
-; INTERLEAVE-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 1
-; INTERLEAVE-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
-; INTERLEAVE-NEXT:    [[TMP1:%.*]] = shl i64 [[N_VEC]], 2
-; INTERLEAVE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP1]]
-; INTERLEAVE-NEXT:    br label %[[VECTOR_BODY:.*]]
-; INTERLEAVE:       [[VECTOR_BODY]]:
-; INTERLEAVE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; INTERLEAVE-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 2
-; INTERLEAVE-NEXT:    [[TMP4:%.*]] = add i64 [[TMP3]], 4
-; INTERLEAVE-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP3]]
-; INTERLEAVE-NEXT:    [[NEXT_GEP1:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP4]]
-; INTERLEAVE-NEXT:    store i32 0, ptr [[NEXT_GEP]], align 4
-; INTERLEAVE-NEXT:    store i32 0, ptr [[NEXT_GEP1]], align 4
-; INTERLEAVE-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
-; INTERLEAVE-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; INTERLEAVE-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
-; INTERLEAVE:       [[MIDDLE_BLOCK]]:
-; INTERLEAVE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[START]], i64 16
-; INTERLEAVE-NEXT:    [[TMP7:%.*]] = sub nuw i64 [[N_VEC]], 1
-; INTERLEAVE-NEXT:    [[TMP8:%.*]] = shl i64 [[TMP7]], 2
-; INTERLEAVE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP6]], i64 [[TMP8]]
-; INTERLEAVE-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
-; INTERLEAVE-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
-; INTERLEAVE:       [[SCALAR_PH]]:
-; INTERLEAVE-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
-; INTERLEAVE-NEXT:    [[BC_RESUME_VAL2:%.*]] = phi ptr [ [[TMP2]], %[[MIDDLE_BLOCK]] ], [ [[START]], %[[ENTRY]] ]
-; INTERLEAVE-NEXT:    br label %[[LOOP:.*]]
-; INTERLEAVE:       [[LOOP]]:
-; INTERLEAVE-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; INTERLEAVE-NEXT:    [[P:%.*]] = phi ptr [ [[BC_RESUME_VAL2]], %[[SCALAR_PH]] ], [ [[P_NEXT:%.*]], %[[LOOP]] ]
-; INTERLEAVE-NEXT:    [[Q:%.*]] = getelementptr i32, ptr [[P]], i64 4
-; INTERLEAVE-NEXT:    store i32 0, ptr [[P]], align 4
-; INTERLEAVE-NEXT:    [[P_NEXT]] = getelementptr i8, ptr [[P]], i64 4
-; INTERLEAVE-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
-; INTERLEAVE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; INTERLEAVE-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], {{!llvm.loop ![0-9]+}}
-; INTERLEAVE:       [[EXIT]]:
-; INTERLEAVE-NEXT:    [[Q_LCSSA:%.*]] = phi ptr [ [[Q]], %[[LOOP]] ], [ [[TMP9]], %[[MIDDLE_BLOCK]] ]
-; INTERLEAVE-NEXT:    ret ptr [[Q_LCSSA]]
-;
-; TAILFOLD-LABEL: define ptr @gep_by_step_with_different_element_type(
-; TAILFOLD-SAME: ptr [[START:%.*]], i64 [[N:%.*]]) {
-; TAILFOLD-NEXT:  [[ENTRY:.*:]]
-; TAILFOLD-NEXT:    br label %[[VECTOR_PH:.*]]
-; TAILFOLD:       [[VECTOR_PH]]:
-; TAILFOLD-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 1
-; TAILFOLD-NEXT:    [[TMP0:%.*]] = and i64 [[N_RND_UP]], 1
-; TAILFOLD-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[TMP0]]
-; TAILFOLD-NEXT:    br label %[[VECTOR_BODY:.*]]
-; TAILFOLD:       [[VECTOR_BODY]]:
-; TAILFOLD-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE3:.*]] ]
-; TAILFOLD-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = call <2 x i1> @llvm.get.active.lane.mask.v2i1.i64(i64 [[INDEX]], i64 [[N]])
-; TAILFOLD-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 2
-; TAILFOLD-NEXT:    [[TMP4:%.*]] = add i64 [[TMP3]], 4
-; TAILFOLD-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP3]]
-; TAILFOLD-NEXT:    [[NEXT_GEP1:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP4]]
-; TAILFOLD-NEXT:    [[TMP5:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 0
-; TAILFOLD-NEXT:    br i1 [[TMP5]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
-; TAILFOLD:       [[PRED_STORE_IF]]:
-; TAILFOLD-NEXT:    store i32 0, ptr [[NEXT_GEP]], align 4
-; TAILFOLD-NEXT:    br label %[[PRED_STORE_CONTINUE]]
-; TAILFOLD:       [[PRED_STORE_CONTINUE]]:
-; TAILFOLD-NEXT:    [[TMP6:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 1
-; TAILFOLD-NEXT:    br i1 [[TMP6]], label %[[PRED_STORE_IF2:.*]], label %[[PRED_STORE_CONTINUE3]]
-; TAILFOLD:       [[PRED_STORE_IF2]]:
-; TAILFOLD-NEXT:    store i32 0, ptr [[NEXT_GEP1]], align 4
-; TAILFOLD-NEXT:    br label %[[PRED_STORE_CONTINUE3]]
-; TAILFOLD:       [[PRED_STORE_CONTINUE3]]:
-; TAILFOLD-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], 2
-; TAILFOLD-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; TAILFOLD-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
-; TAILFOLD:       [[MIDDLE_BLOCK]]:
-; TAILFOLD-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[START]], i64 16
-; TAILFOLD-NEXT:    [[TMP10:%.*]] = sub nuw i64 [[N]], 1
-; TAILFOLD-NEXT:    [[TMP8:%.*]] = shl i64 [[TMP10]], 2
-; TAILFOLD-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP9]], i64 [[TMP8]]
-; TAILFOLD-NEXT:    br label %[[EXIT:.*]]
-; TAILFOLD:       [[EXIT]]:
-; TAILFOLD-NEXT:    ret ptr [[TMP2]]
-;
-entry:
-  br label %loop
-
-loop:
-  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
-  %p = phi ptr [ %start, %entry ], [ %p.next, %loop ]
-  %q = getelementptr i32, ptr %p, i64 4
-  store i32 0, ptr %p
-  %p.next = getelementptr i8, ptr %p, i64 4
-  %iv.next = add i64 %iv, 1
-  %ec = icmp eq i64 %iv.next, %n
-  br i1 %ec, label %exit, label %loop
-
-exit:
-  ret ptr %q
-}
-
 define float @fp_postinc_use_fadd(float %init, ptr noalias nocapture %A, i64 %N, float %fpinc) {
 ; VEC-LABEL: define float @fp_postinc_use_fadd(
 ; VEC-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; VEC-NEXT:  [[ENTRY:.*]]:
+; VEC-NEXT:    [[TMP4:%.*]] = freeze float [[FPINC]]
 ; VEC-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
 ; VEC-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; VEC:       [[VECTOR_PH]]:
 ; VEC-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N]], 1
 ; VEC-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[N_MOD_VF]]
 ; VEC-NEXT:    [[DOTCAST:%.*]] = uitofp i64 [[N_VEC]] to float
-; VEC-NEXT:    [[TMP0:%.*]] = fmul fast float [[FPINC]], [[DOTCAST]]
+; VEC-NEXT:    [[TMP0:%.*]] = fmul fast float [[TMP4]], [[DOTCAST]]
 ; VEC-NEXT:    [[TMP1:%.*]] = fadd fast float [[INIT]], [[TMP0]]
-; VEC-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[N_VEC]], 0
-; VEC-NEXT:    [[TMP6:%.*]] = select i1 [[TMP4]], float [[INIT]], float [[TMP1]]
+; VEC-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[N_VEC]], 0
+; VEC-NEXT:    [[TMP6:%.*]] = select i1 [[TMP8]], float [[INIT]], float [[TMP1]]
 ; VEC-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <2 x float> poison, float [[INIT]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT]], <2 x float> poison, <2 x i32> zeroinitializer
-; VEC-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <2 x float> poison, float [[FPINC]], i64 0
+; VEC-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <2 x float> poison, float [[TMP4]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT2:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT1]], <2 x float> poison, <2 x i32> zeroinitializer
 ; VEC-NEXT:    [[TMP2:%.*]] = fmul fast <2 x float> <float 0.000000e+00, float 1.000000e+00>, [[DOTSPLAT2]]
 ; VEC-NEXT:    [[INDUCTION:%.*]] = fadd fast <2 x float> [[DOTSPLAT]], [[TMP2]]
 ; VEC-NEXT:    [[INDUCTION1:%.*]] = select <2 x i1> <i1 true, i1 false>, <2 x float> [[DOTSPLAT]], <2 x float> [[INDUCTION]]
-; VEC-NEXT:    [[TMP3:%.*]] = fmul fast float [[FPINC]], 2.000000e+00
+; VEC-NEXT:    [[TMP3:%.*]] = fmul fast float [[TMP4]], 2.000000e+00
 ; VEC-NEXT:    [[DOTSPLATINSERT3:%.*]] = insertelement <2 x float> poison, float [[TMP3]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT4:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT3]], <2 x float> poison, <2 x i32> zeroinitializer
 ; VEC-NEXT:    br label %[[VECTOR_BODY:.*]]
@@ -1236,30 +1088,31 @@ define float @fp_postinc_use_fadd(float %init, ptr noalias nocapture %A, i64 %N,
 ; INTERLEAVE-LABEL: define float @fp_postinc_use_fadd(
 ; INTERLEAVE-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; INTERLEAVE-NEXT:  [[ENTRY:.*]]:
+; INTERLEAVE-NEXT:    [[TMP2:%.*]] = freeze float [[FPINC]]
 ; INTERLEAVE-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
 ; INTERLEAVE-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; INTERLEAVE:       [[VECTOR_PH]]:
 ; INTERLEAVE-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N]], 1
 ; INTERLEAVE-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[N_MOD_VF]]
 ; INTERLEAVE-NEXT:    [[DOTCAST:%.*]] = uitofp i64 [[N_VEC]] to float
-; INTERLEAVE-NEXT:    [[TMP0:%.*]] = fmul fast float [[FPINC]], [[DOTCAST]]
+; INTERLEAVE-NEXT:    [[TMP0:%.*]] = fmul fast float [[TMP2]], [[DOTCAST]]
 ; INTERLEAVE-NEXT:    [[TMP1:%.*]] = fadd fast float [[INIT]], [[TMP0]]
-; INTERLEAVE-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[N_VEC]], 0
-; INTERLEAVE-NEXT:    [[TMP5:%.*]] = select i1 [[TMP9]], float [[INIT]], float [[TMP1]]
+; INTERLEAVE-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[N_VEC]], 0
+; INTERLEAVE-NEXT:    [[TMP9:%.*]] = select i1 [[TMP5]], float [[INIT]], float [[TMP1]]
 ; INTERLEAVE-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; INTERLEAVE:       [[VECTOR_BODY]]:
 ; INTERLEAVE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; INTERLEAVE-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 1
 ; INTERLEAVE-NEXT:    [[DOTCAST1:%.*]] = uitofp i64 [[INDEX]] to float
-; INTERLEAVE-NEXT:    [[TMP4:%.*]] = fmul fast float [[FPINC]], [[DOTCAST1]]
+; INTERLEAVE-NEXT:    [[TMP4:%.*]] = fmul fast float [[TMP2]], [[DOTCAST1]]
 ; INTERLEAVE-NEXT:    [[OFFSET_IDX:%.*]] = fadd fast float [[INIT]], [[TMP4]]
-; INTERLEAVE-NEXT:    [[TMP12:%.*]] = icmp eq i64 [[INDEX]], 0
-; INTERLEAVE-NEXT:    [[TMP13:%.*]] = select i1 [[TMP12]], float [[INIT]], float [[OFFSET_IDX]]
-; INTERLEAVE-NEXT:    [[TMP7:%.*]] = fmul fast float 1.000000e+00, [[FPINC]]
-; INTERLEAVE-NEXT:    [[TMP8:%.*]] = fadd fast float [[TMP13]], [[TMP7]]
+; INTERLEAVE-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[INDEX]], 0
+; INTERLEAVE-NEXT:    [[TMP12:%.*]] = select i1 [[TMP13]], float [[INIT]], float [[OFFSET_IDX]]
+; INTERLEAVE-NEXT:    [[TMP7:%.*]] = fmul fast float 1.000000e+00, [[TMP2]]
+; INTERLEAVE-NEXT:    [[TMP8:%.*]] = fadd fast float [[TMP12]], [[TMP7]]
 ; INTERLEAVE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
 ; INTERLEAVE-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP3]]
-; INTERLEAVE-NEXT:    store float [[TMP13]], ptr [[TMP6]], align 4
+; INTERLEAVE-NEXT:    store float [[TMP12]], ptr [[TMP6]], align 4
 ; INTERLEAVE-NEXT:    store float [[TMP8]], ptr [[TMP10]], align 4
 ; INTERLEAVE-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; INTERLEAVE-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -1269,7 +1122,7 @@ define float @fp_postinc_use_fadd(float %init, ptr noalias nocapture %A, i64 %N,
 ; INTERLEAVE-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; INTERLEAVE:       [[SCALAR_PH]]:
 ; INTERLEAVE-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
-; INTERLEAVE-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi float [ [[TMP5]], %[[MIDDLE_BLOCK]] ], [ [[INIT]], %[[ENTRY]] ]
+; INTERLEAVE-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi float [ [[TMP9]], %[[MIDDLE_BLOCK]] ], [ [[INIT]], %[[ENTRY]] ]
 ; INTERLEAVE-NEXT:    br label %[[LOOP:.*]]
 ; INTERLEAVE:       [[LOOP]]:
 ; INTERLEAVE-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
@@ -1281,36 +1134,37 @@ define float @fp_postinc_use_fadd(float %init, ptr noalias nocapture %A, i64 %N,
 ; INTERLEAVE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; INTERLEAVE-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], {{!llvm.loop ![0-9]+}}
 ; INTERLEAVE:       [[EXIT]]:
-; INTERLEAVE-NEXT:    [[ADD_LCSSA:%.*]] = phi float [ [[ADD]], %[[LOOP]] ], [ [[TMP5]], %[[MIDDLE_BLOCK]] ]
+; INTERLEAVE-NEXT:    [[ADD_LCSSA:%.*]] = phi float [ [[ADD]], %[[LOOP]] ], [ [[TMP9]], %[[MIDDLE_BLOCK]] ]
 ; INTERLEAVE-NEXT:    ret float [[ADD_LCSSA]]
 ;
 ; TAILFOLD-LABEL: define float @fp_postinc_use_fadd(
 ; TAILFOLD-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; TAILFOLD-NEXT:  [[ENTRY:.*:]]
+; TAILFOLD-NEXT:    [[TMP14:%.*]] = freeze float [[FPINC]]
 ; TAILFOLD-NEXT:    br label %[[VECTOR_PH:.*]]
 ; TAILFOLD:       [[VECTOR_PH]]:
 ; TAILFOLD-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 1
 ; TAILFOLD-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N_RND_UP]], 1
 ; TAILFOLD-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[N_MOD_VF]]
 ; TAILFOLD-NEXT:    [[TMP0:%.*]] = uitofp i64 [[N]] to float
-; TAILFOLD-NEXT:    [[TMP1:%.*]] = fmul fast float [[FPINC]], [[TMP0]]
+; TAILFOLD-NEXT:    [[TMP1:%.*]] = fmul fast float [[TMP14]], [[TMP0]]
 ; TAILFOLD-NEXT:    [[TMP2:%.*]] = fadd fast float [[INIT]], [[TMP1]]
-; TAILFOLD-NEXT:    [[TMP14:%.*]] = icmp eq i64 [[N]], 0
-; TAILFOLD-NEXT:    [[TMP15:%.*]] = select i1 [[TMP14]], float [[INIT]], float [[TMP2]]
+; TAILFOLD-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[N]], 0
+; TAILFOLD-NEXT:    [[TMP16:%.*]] = select i1 [[TMP15]], float [[INIT]], float [[TMP2]]
 ; TAILFOLD-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; TAILFOLD:       [[VECTOR_BODY]]:
 ; TAILFOLD-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE2:.*]] ]
 ; TAILFOLD-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = call <2 x i1> @llvm.get.active.lane.mask.v2i1.i64(i64 [[INDEX]], i64 [[N]])
 ; TAILFOLD-NEXT:    [[TMP3:%.*]] = uitofp i64 [[INDEX]] to float
-; TAILFOLD-NEXT:    [[TMP4:%.*]] = fmul fast float [[FPINC]], [[TMP3]]
+; TAILFOLD-NEXT:    [[TMP4:%.*]] = fmul fast float [[TMP14]], [[TMP3]]
 ; TAILFOLD-NEXT:    [[TMP5:%.*]] = fadd fast float [[INIT]], [[TMP4]]
-; TAILFOLD-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX]], 0
-; TAILFOLD-NEXT:    [[TMP17:%.*]] = select i1 [[TMP16]], float [[INIT]], float [[TMP5]]
+; TAILFOLD-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX]], 0
+; TAILFOLD-NEXT:    [[TMP18:%.*]] = select i1 [[TMP17]], float [[INIT]], float [[TMP5]]
 ; TAILFOLD-NEXT:    [[TMP6:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 0
 ; TAILFOLD-NEXT:    br i1 [[TMP6]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; TAILFOLD:       [[PRED_STORE_IF]]:
 ; TAILFOLD-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
-; TAILFOLD-NEXT:    store float [[TMP17]], ptr [[TMP7]], align 4
+; TAILFOLD-NEXT:    store float [[TMP18]], ptr [[TMP7]], align 4
 ; TAILFOLD-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; TAILFOLD:       [[PRED_STORE_CONTINUE]]:
 ; TAILFOLD-NEXT:    [[TMP8:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 1
@@ -1318,8 +1172,8 @@ define float @fp_postinc_use_fadd(float %init, ptr noalias nocapture %A, i64 %N,
 ; TAILFOLD:       [[PRED_STORE_IF1]]:
 ; TAILFOLD-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX]], 1
 ; TAILFOLD-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP9]]
-; TAILFOLD-NEXT:    [[TMP11:%.*]] = fmul fast float 1.000000e+00, [[FPINC]]
-; TAILFOLD-NEXT:    [[TMP12:%.*]] = fadd fast float [[TMP17]], [[TMP11]]
+; TAILFOLD-NEXT:    [[TMP11:%.*]] = fmul fast float 1.000000e+00, [[TMP14]]
+; TAILFOLD-NEXT:    [[TMP12:%.*]] = fadd fast float [[TMP18]], [[TMP11]]
 ; TAILFOLD-NEXT:    store float [[TMP12]], ptr [[TMP10]], align 4
 ; TAILFOLD-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; TAILFOLD:       [[PRED_STORE_CONTINUE2]]:
@@ -1329,7 +1183,7 @@ define float @fp_postinc_use_fadd(float %init, ptr noalias nocapture %A, i64 %N,
 ; TAILFOLD:       [[MIDDLE_BLOCK]]:
 ; TAILFOLD-NEXT:    br label %[[EXIT:.*]]
 ; TAILFOLD:       [[EXIT]]:
-; TAILFOLD-NEXT:    ret float [[TMP15]]
+; TAILFOLD-NEXT:    ret float [[TMP16]]
 ;
 entry:
   br label %loop
@@ -1352,24 +1206,25 @@ define float @fp_postinc_use_fadd_ops_swapped(float %init, ptr noalias nocapture
 ; VEC-LABEL: define float @fp_postinc_use_fadd_ops_swapped(
 ; VEC-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; VEC-NEXT:  [[ENTRY:.*]]:
+; VEC-NEXT:    [[TMP4:%.*]] = freeze float [[FPINC]]
 ; VEC-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
 ; VEC-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; VEC:       [[VECTOR_PH]]:
 ; VEC-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N]], 1
 ; VEC-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[N_MOD_VF]]
 ; VEC-NEXT:    [[DOTCAST:%.*]] = uitofp i64 [[N_VEC]] to float
-; VEC-NEXT:    [[TMP0:%.*]] = fmul fast float [[FPINC]], [[DOTCAST]]
+; VEC-NEXT:    [[TMP0:%.*]] = fmul fast float [[TMP4]], [[DOTCAST]]
 ; VEC-NEXT:    [[TMP1:%.*]] = fadd fast float [[INIT]], [[TMP0]]
-; VEC-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[N_VEC]], 0
-; VEC-NEXT:    [[TMP6:%.*]] = select i1 [[TMP4]], float [[INIT]], float [[TMP1]]
+; VEC-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[N_VEC]], 0
+; VEC-NEXT:    [[TMP6:%.*]] = select i1 [[TMP8]], float [[INIT]], float [[TMP1]]
 ; VEC-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <2 x float> poison, float [[INIT]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT]], <2 x float> poison, <2 x i32> zeroinitializer
-; VEC-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <2 x float> poison, float [[FPINC]], i64 0
+; VEC-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <2 x float> poison, float [[TMP4]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT2:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT1]], <2 x float> poison, <2 x i32> zeroinitializer
 ; VEC-NEXT:    [[TMP2:%.*]] = fmul fast <2 x float> <float 0.000000e+00, float 1.000000e+00>, [[DOTSPLAT2]]
 ; VEC-NEXT:    [[INDUCTION:%.*]] = fadd fast <2 x float> [[DOTSPLAT]], [[TMP2]]
 ; VEC-NEXT:    [[INDUCTION1:%.*]] = select <2 x i1> <i1 true, i1 false>, <2 x float> [[DOTSPLAT]], <2 x float> [[INDUCTION]]
-; VEC-NEXT:    [[TMP3:%.*]] = fmul fast float [[FPINC]], 2.000000e+00
+; VEC-NEXT:    [[TMP3:%.*]] = fmul fast float [[TMP4]], 2.000000e+00
 ; VEC-NEXT:    [[DOTSPLATINSERT3:%.*]] = insertelement <2 x float> poison, float [[TMP3]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT4:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT3]], <2 x float> poison, <2 x i32> zeroinitializer
 ; VEC-NEXT:    br label %[[VECTOR_BODY:.*]]
@@ -1405,30 +1260,31 @@ define float @fp_postinc_use_fadd_ops_swapped(float %init, ptr noalias nocapture
 ; INTERLEAVE-LABEL: define float @fp_postinc_use_fadd_ops_swapped(
 ; INTERLEAVE-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; INTERLEAVE-NEXT:  [[ENTRY:.*]]:
+; INTERLEAVE-NEXT:    [[TMP2:%.*]] = freeze float [[FPINC]]
 ; INTERLEAVE-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
 ; INTERLEAVE-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; INTERLEAVE:       [[VECTOR_PH]]:
 ; INTERLEAVE-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N]], 1
 ; INTERLEAVE-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[N_MOD_VF]]
 ; INTERLEAVE-NEXT:    [[DOTCAST:%.*]] = uitofp i64 [[N_VEC]] to float
-; INTERLEAVE-NEXT:    [[TMP0:%.*]] = fmul fast float [[FPINC]], [[DOTCAST]]
+; INTERLEAVE-NEXT:    [[TMP0:%.*]] = fmul fast float [[TMP2]], [[DOTCAST]]
 ; INTERLEAVE-NEXT:    [[TMP1:%.*]] = fadd fast float [[INIT]], [[TMP0]]
-; INTERLEAVE-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[N_VEC]], 0
-; INTERLEAVE-NEXT:    [[TMP5:%.*]] = select i1 [[TMP9]], float [[INIT]], float [[TMP1]]
+; INTERLEAVE-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[N_VEC]], 0
+; INTERLEAVE-NEXT:    [[TMP9:%.*]] = select i1 [[TMP5]], float [[INIT]], float [[TMP1]]
 ; INTERLEAVE-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; INTERLEAVE:       [[VECTOR_BODY]]:
 ; INTERLEAVE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; INTERLEAVE-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 1
 ; INTERLEAVE-NEXT:    [[DOTCAST1:%.*]] = uitofp i64 [[INDEX]] to float
-; INTERLEAVE-NEXT:    [[TMP4:%.*]] = fmul fast float [[FPINC]], [[DOTCAST1]]
+; INTERLEAVE-NEXT:    [[TMP4:%.*]] = fmul fast float [[TMP2]], [[DOTCAST1]]
 ; INTERLEAVE-NEXT:    [[OFFSET_IDX:%.*]] = fadd fast float [[INIT]], [[TMP4]]
-; INTERLEAVE-NEXT:    [[TMP12:%.*]] = icmp eq i64 [[INDEX]], 0
-; INTERLEAVE-NEXT:    [[TMP13:%.*]] = select i1 [[TMP12]], float [[INIT]], float [[OFFSET_IDX]]
-; INTERLEAVE-NEXT:    [[TMP7:%.*]] = fmul fast float 1.000000e+00, [[FPINC]]
-; INTERLEAVE-NEXT:    [[TMP8:%.*]] = fadd fast float [[TMP13]], [[TMP7]]
+; INTERLEAVE-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[INDEX]], 0
+; INTERLEAVE-NEXT:    [[TMP12:%.*]] = select i1 [[TMP13]], float [[INIT]], float [[OFFSET_IDX]]
+; INTERLEAVE-NEXT:    [[TMP7:%.*]] = fmul fast float 1.000000e+00, [[TMP2]]
+; INTERLEAVE-NEXT:    [[TMP8:%.*]] = fadd fast float [[TMP12]], [[TMP7]]
 ; INTERLEAVE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
 ; INTERLEAVE-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP3]]
-; INTERLEAVE-NEXT:    store float [[TMP13]], ptr [[TMP6]], align 4
+; INTERLEAVE-NEXT:    store float [[TMP12]], ptr [[TMP6]], align 4
 ; INTERLEAVE-NEXT:    store float [[TMP8]], ptr [[TMP10]], align 4
 ; INTERLEAVE-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; INTERLEAVE-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -1438,7 +1294,7 @@ define float @fp_postinc_use_fadd_ops_swapped(float %init, ptr noalias nocapture
 ; INTERLEAVE-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; INTERLEAVE:       [[SCALAR_PH]]:
 ; INTERLEAVE-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
-; INTERLEAVE-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi float [ [[TMP5]], %[[MIDDLE_BLOCK]] ], [ [[INIT]], %[[ENTRY]] ]
+; INTERLEAVE-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi float [ [[TMP9]], %[[MIDDLE_BLOCK]] ], [ [[INIT]], %[[ENTRY]] ]
 ; INTERLEAVE-NEXT:    br label %[[LOOP:.*]]
 ; INTERLEAVE:       [[LOOP]]:
 ; INTERLEAVE-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
@@ -1450,36 +1306,37 @@ define float @fp_postinc_use_fadd_ops_swapped(float %init, ptr noalias nocapture
 ; INTERLEAVE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; INTERLEAVE-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], {{!llvm.loop ![0-9]+}}
 ; INTERLEAVE:       [[EXIT]]:
-; INTERLEAVE-NEXT:    [[ADD_LCSSA:%.*]] = phi float [ [[ADD]], %[[LOOP]] ], [ [[TMP5]], %[[MIDDLE_BLOCK]] ]
+; INTERLEAVE-NEXT:    [[ADD_LCSSA:%.*]] = phi float [ [[ADD]], %[[LOOP]] ], [ [[TMP9]], %[[MIDDLE_BLOCK]] ]
 ; INTERLEAVE-NEXT:    ret float [[ADD_LCSSA]]
 ;
 ; TAILFOLD-LABEL: define float @fp_postinc_use_fadd_ops_swapped(
 ; TAILFOLD-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; TAILFOLD-NEXT:  [[ENTRY:.*:]]
+; TAILFOLD-NEXT:    [[TMP14:%.*]] = freeze float [[FPINC]]
 ; TAILFOLD-NEXT:    br label %[[VECTOR_PH:.*]]
 ; TAILFOLD:       [[VECTOR_PH]]:
 ; TAILFOLD-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 1
 ; TAILFOLD-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N_RND_UP]], 1
 ; TAILFOLD-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[N_MOD_VF]]
 ; TAILFOLD-NEXT:    [[TMP0:%.*]] = uitofp i64 [[N]] to float
-; TAILFOLD-NEXT:    [[TMP1:%.*]] = fmul fast float [[FPINC]], [[TMP0]]
+; TAILFOLD-NEXT:    [[TMP1:%.*]] = fmul fast float [[TMP14]], [[TMP0]]
 ; TAILFOLD-NEXT:    [[TMP2:%.*]] = fadd fast float [[INIT]], [[TMP1]]
-; TAILFOLD-NEXT:    [[TMP14:%.*]] = icmp eq i64 [[N]], 0
-; TAILFOLD-NEXT:    [[TMP15:%.*]] = select i1 [[TMP14]], float [[INIT]], float [[TMP2]]
+; TAILFOLD-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[N]], 0
+; TAILFOLD-NEXT:    [[TMP16:%.*]] = select i1 [[TMP15]], float [[INIT]], float [[TMP2]]
 ; TAILFOLD-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; TAILFOLD:       [[VECTOR_BODY]]:
 ; TAILFOLD-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE2:.*]] ]
 ; TAILFOLD-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = call <2 x i1> @llvm.get.active.lane.mask.v2i1.i64(i64 [[INDEX]], i64 [[N]])
 ; TAILFOLD-NEXT:    [[TMP3:%.*]] = uitofp i64 [[INDEX]] to float
-; TAILFOLD-NEXT:    [[TMP4:%.*]] = fmul fast float [[FPINC]], [[TMP3]]
+; TAILFOLD-NEXT:    [[TMP4:%.*]] = fmul fast float [[TMP14]], [[TMP3]]
 ; TAILFOLD-NEXT:    [[TMP5:%.*]] = fadd fast float [[INIT]], [[TMP4]]
-; TAILFOLD-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX]], 0
-; TAILFOLD-NEXT:    [[TMP17:%.*]] = select i1 [[TMP16]], float [[INIT]], float [[TMP5]]
+; TAILFOLD-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX]], 0
+; TAILFOLD-NEXT:    [[TMP18:%.*]] = select i1 [[TMP17]], float [[INIT]], float [[TMP5]]
 ; TAILFOLD-NEXT:    [[TMP6:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 0
 ; TAILFOLD-NEXT:    br i1 [[TMP6]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; TAILFOLD:       [[PRED_STORE_IF]]:
 ; TAILFOLD-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
-; TAILFOLD-NEXT:    store float [[TMP17]], ptr [[TMP7]], align 4
+; TAILFOLD-NEXT:    store float [[TMP18]], ptr [[TMP7]], align 4
 ; TAILFOLD-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; TAILFOLD:       [[PRED_STORE_CONTINUE]]:
 ; TAILFOLD-NEXT:    [[TMP8:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 1
@@ -1487,8 +1344,8 @@ define float @fp_postinc_use_fadd_ops_swapped(float %init, ptr noalias nocapture
 ; TAILFOLD:       [[PRED_STORE_IF1]]:
 ; TAILFOLD-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX]], 1
 ; TAILFOLD-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP9]]
-; TAILFOLD-NEXT:    [[TMP11:%.*]] = fmul fast float 1.000000e+00, [[FPINC]]
-; TAILFOLD-NEXT:    [[TMP12:%.*]] = fadd fast float [[TMP17]], [[TMP11]]
+; TAILFOLD-NEXT:    [[TMP11:%.*]] = fmul fast float 1.000000e+00, [[TMP14]]
+; TAILFOLD-NEXT:    [[TMP12:%.*]] = fadd fast float [[TMP18]], [[TMP11]]
 ; TAILFOLD-NEXT:    store float [[TMP12]], ptr [[TMP10]], align 4
 ; TAILFOLD-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; TAILFOLD:       [[PRED_STORE_CONTINUE2]]:
@@ -1498,7 +1355,7 @@ define float @fp_postinc_use_fadd_ops_swapped(float %init, ptr noalias nocapture
 ; TAILFOLD:       [[MIDDLE_BLOCK]]:
 ; TAILFOLD-NEXT:    br label %[[EXIT:.*]]
 ; TAILFOLD:       [[EXIT]]:
-; TAILFOLD-NEXT:    ret float [[TMP15]]
+; TAILFOLD-NEXT:    ret float [[TMP16]]
 ;
 entry:
   br label %loop
@@ -1521,24 +1378,25 @@ define float @fp_postinc_use_fsub(float %init, ptr noalias nocapture %A, i64 %N,
 ; VEC-LABEL: define float @fp_postinc_use_fsub(
 ; VEC-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; VEC-NEXT:  [[ENTRY:.*]]:
+; VEC-NEXT:    [[TMP4:%.*]] = freeze float [[FPINC]]
 ; VEC-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
 ; VEC-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; VEC:       [[VECTOR_PH]]:
 ; VEC-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N]], 1
 ; VEC-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[N_MOD_VF]]
 ; VEC-NEXT:    [[DOTCAST:%.*]] = uitofp i64 [[N_VEC]] to float
-; VEC-NEXT:    [[TMP0:%.*]] = fmul fast float [[FPINC]], [[DOTCAST]]
+; VEC-NEXT:    [[TMP0:%.*]] = fmul fast float [[TMP4]], [[DOTCAST]]
 ; VEC-NEXT:    [[TMP1:%.*]] = fsub fast float [[INIT]], [[TMP0]]
-; VEC-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[N_VEC]], 0
-; VEC-NEXT:    [[TMP6:%.*]] = select i1 [[TMP4]], float [[INIT]], float [[TMP1]]
+; VEC-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[N_VEC]], 0
+; VEC-NEXT:    [[TMP6:%.*]] = select i1 [[TMP8]], float [[INIT]], float [[TMP1]]
 ; VEC-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <2 x float> poison, float [[INIT]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT]], <2 x float> poison, <2 x i32> zeroinitializer
-; VEC-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <2 x float> poison, float [[FPINC]], i64 0
+; VEC-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <2 x float> poison, float [[TMP4]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT2:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT1]], <2 x float> poison, <2 x i32> zeroinitializer
 ; VEC-NEXT:    [[TMP2:%.*]] = fmul fast <2 x float> <float 0.000000e+00, float 1.000000e+00>, [[DOTSPLAT2]]
 ; VEC-NEXT:    [[INDUCTION:%.*]] = fsub fast <2 x float> [[DOTSPLAT]], [[TMP2]]
 ; VEC-NEXT:    [[INDUCTION1:%.*]] = select <2 x i1> <i1 true, i1 false>, <2 x float> [[DOTSPLAT]], <2 x float> [[INDUCTION]]
-; VEC-NEXT:    [[TMP3:%.*]] = fmul fast float [[FPINC]], 2.000000e+00
+; VEC-NEXT:    [[TMP3:%.*]] = fmul fast float [[TMP4]], 2.000000e+00
 ; VEC-NEXT:    [[DOTSPLATINSERT3:%.*]] = insertelement <2 x float> poison, float [[TMP3]], i64 0
 ; VEC-NEXT:    [[DOTSPLAT4:%.*]] = shufflevector <2 x float> [[DOTSPLATINSERT3]], <2 x float> poison, <2 x i32> zeroinitializer
 ; VEC-NEXT:    br label %[[VECTOR_BODY:.*]]
@@ -1574,30 +1432,31 @@ define float @fp_postinc_use_fsub(float %init, ptr noalias nocapture %A, i64 %N,
 ; INTERLEAVE-LABEL: define float @fp_postinc_use_fsub(
 ; INTERLEAVE-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; INTERLEAVE-NEXT:  [[ENTRY:.*]]:
+; INTERLEAVE-NEXT:    [[TMP2:%.*]] = freeze float [[FPINC]]
 ; INTERLEAVE-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
 ; INTERLEAVE-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; INTERLEAVE:       [[VECTOR_PH]]:
 ; INTERLEAVE-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N]], 1
 ; INTERLEAVE-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[N_MOD_VF]]
 ; INTERLEAVE-NEXT:    [[DOTCAST:%.*]] = uitofp i64 [[N_VEC]] to float
-; INTERLEAVE-NEXT:    [[TMP0:%.*]] = fmul fast float [[FPINC]], [[DOTCAST]]
+; INTERLEAVE-NEXT:    [[TMP0:%.*]] = fmul fast float [[TMP2]], [[DOTCAST]]
 ; INTERLEAVE-NEXT:    [[TMP1:%.*]] = fsub fast float [[INIT]], [[TMP0]]
-; INTERLEAVE-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[N_VEC]], 0
-; INTERLEAVE-NEXT:    [[TMP5:%.*]] = select i1 [[TMP9]], float [[INIT]], float [[TMP1]]
+; INTERLEAVE-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[N_VEC]], 0
+; INTERLEAVE-NEXT:    [[TMP9:%.*]] = select i1 [[TMP5]], float [[INIT]], float [[TMP1]]
 ; INTERLEAVE-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; INTERLEAVE:       [[VECTOR_BODY]]:
 ; INTERLEAVE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; INTERLEAVE-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 1
 ; INTERLEAVE-NEXT:    [[DOTCAST1:%.*]] = uitofp i64 [[INDEX]] to float
-; INTERLEAVE-NEXT:    [[TMP4:%.*]] = fmul fast float [[FPINC]], [[DOTCAST1]]
+; INTERLEAVE-NEXT:    [[TMP4:%.*]] = fmul fast float [[TMP2]], [[DOTCAST1]]
 ; INTERLEAVE-NEXT:    [[OFFSET_IDX:%.*]] = fsub fast float [[INIT]], [[TMP4]]
-; INTERLEAVE-NEXT:    [[TMP12:%.*]] = icmp eq i64 [[INDEX]], 0
-; INTERLEAVE-NEXT:    [[TMP13:%.*]] = select i1 [[TMP12]], float [[INIT]], float [[OFFSET_IDX]]
-; INTERLEAVE-NEXT:    [[TMP7:%.*]] = fmul fast float 1.000000e+00, [[FPINC]]
-; INTERLEAVE-NEXT:    [[TMP8:%.*]] = fsub fast float [[TMP13]], [[TMP7]]
+; INTERLEAVE-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[INDEX]], 0
+; INTERLEAVE-NEXT:    [[TMP12:%.*]] = select i1 [[TMP13]], float [[INIT]], float [[OFFSET_IDX]]
+; INTERLEAVE-NEXT:    [[TMP7:%.*]] = fmul fast float 1.000000e+00, [[TMP2]]
+; INTERLEAVE-NEXT:    [[TMP8:%.*]] = fsub fast float [[TMP12]], [[TMP7]]
 ; INTERLEAVE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
 ; INTERLEAVE-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP3]]
-; INTERLEAVE-NEXT:    store float [[TMP13]], ptr [[TMP6]], align 4
+; INTERLEAVE-NEXT:    store float [[TMP12]], ptr [[TMP6]], align 4
 ; INTERLEAVE-NEXT:    store float [[TMP8]], ptr [[TMP10]], align 4
 ; INTERLEAVE-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; INTERLEAVE-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -1607,7 +1466,7 @@ define float @fp_postinc_use_fsub(float %init, ptr noalias nocapture %A, i64 %N,
 ; INTERLEAVE-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; INTERLEAVE:       [[SCALAR_PH]]:
 ; INTERLEAVE-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
-; INTERLEAVE-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi float [ [[TMP5]], %[[MIDDLE_BLOCK]] ], [ [[INIT]], %[[ENTRY]] ]
+; INTERLEAVE-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi float [ [[TMP9]], %[[MIDDLE_BLOCK]] ], [ [[INIT]], %[[ENTRY]] ]
 ; INTERLEAVE-NEXT:    br label %[[LOOP:.*]]
 ; INTERLEAVE:       [[LOOP]]:
 ; INTERLEAVE-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
@@ -1619,36 +1478,37 @@ define float @fp_postinc_use_fsub(float %init, ptr noalias nocapture %A, i64 %N,
 ; INTERLEAVE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; INTERLEAVE-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], {{!llvm.loop ![0-9]+}}
 ; INTERLEAVE:       [[EXIT]]:
-; INTERLEAVE-NEXT:    [[ADD_LCSSA:%.*]] = phi float [ [[ADD]], %[[LOOP]] ], [ [[TMP5]], %[[MIDDLE_BLOCK]] ]
+; INTERLEAVE-NEXT:    [[ADD_LCSSA:%.*]] = phi float [ [[ADD]], %[[LOOP]] ], [ [[TMP9]], %[[MIDDLE_BLOCK]] ]
 ; INTERLEAVE-NEXT:    ret float [[ADD_LCSSA]]
 ;
 ; TAILFOLD-LABEL: define float @fp_postinc_use_fsub(
 ; TAILFOLD-SAME: float [[INIT:%.*]], ptr noalias captures(none) [[A:%.*]], i64 [[N:%.*]], float [[FPINC:%.*]]) {
 ; TAILFOLD-NEXT:  [[ENTRY:.*:]]
+; TAILFOLD-NEXT:    [[TMP14:%.*]] = freeze float [[FPINC]]
 ; TAILFOLD-NEXT:    br label %[[VECTOR_PH:.*]]
 ; TAILFOLD:       [[VECTOR_PH]]:
 ; TAILFOLD-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 1
 ; TAILFOLD-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N_RND_UP]], 1
 ; TAILFOLD-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[N_MOD_VF]]
 ; TAILFOLD-NEXT:    [[TMP0:%.*]] = uitofp i64 [[N]] to float
-; TAILFOLD-NEXT:    [[TMP1:%.*]] = fmul fast float [[FPINC]], [[TMP0]]
+; TAILFOLD-NEXT:    [[TMP1:%.*]] = fmul fast float [[TMP14]], [[TMP0]]
 ; TAILFOLD-NEXT:    [[TMP2:%.*]] = fsub fast float [[INIT]], [[TMP1]]
-; TAILFOLD-NEXT:    [[TMP14:%.*]] = icmp eq i64 [[N]], 0
-; TAILFOLD-NEXT:    [[TMP15:%.*]] = select i1 [[TMP14]], float [[INIT]], float [[TMP2]]
+; TAILFOLD-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[N]], 0
+; TAILFOLD-NEXT:    [[TMP16:%.*]] = select i1 [[TMP15]], float [[INIT]], float [[TMP2]]
 ; TAILFOLD-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; TAILFOLD:       [[VECTOR_BODY]]:
 ; TAILFOLD-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE2:.*]] ]
 ; TAILFOLD-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = call <2 x i1> @llvm.get.active.lane.mask.v2i1.i64(i64 [[INDEX]], i64 [[N]])
 ; TAILFOLD-NEXT:    [[TMP3:%.*]] = uitofp i64 [[INDEX]] to float
-; TAILFOLD-NEXT:    [[TMP4:%.*]] = fmul fast float [[FPINC]], [[TMP3]]
+; TAILFOLD-NEXT:    [[TMP4:%.*]] = fmul fast float [[TMP14]], [[TMP3]]
 ; TAILFOLD-NEXT:    [[TMP5:%.*]] = fsub fast float [[INIT]], [[TMP4]]
-; TAILFOLD-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX]], 0
-; TAILFOLD-NEXT:    [[TMP17:%.*]] = select i1 [[TMP16]], float [[INIT]], float [[TMP5]]
+; TAILFOLD-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX]], 0
+; TAILFOLD-NEXT:    [[TMP18:%.*]] = select i1 [[TMP17]], float [[INIT]], float [[TMP5]]
 ; TAILFOLD-NEXT:    [[TMP6:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 0
 ; TAILFOLD-NEXT:    br i1 [[TMP6]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; TAILFOLD:       [[PRED_STORE_IF]]:
 ; TAILFOLD-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
-; TAILFOLD-NEXT:    store float [[TMP17]], ptr [[TMP7]], align 4
+; TAILFOLD-NEXT:    store float [[TMP18]], ptr [[TMP7]], align 4
 ; TAILFOLD-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; TAILFOLD:       [[PRED_STORE_CONTINUE]]:
 ; TAILFOLD-NEXT:    [[TMP8:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 1
@@ -1656,8 +1516,8 @@ define float @fp_postinc_use_fsub(float %init, ptr noalias nocapture %A, i64 %N,
 ; TAILFOLD:       [[PRED_STORE_IF1]]:
 ; TAILFOLD-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX]], 1
 ; TAILFOLD-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP9]]
-; TAILFOLD-NEXT:    [[TMP11:%.*]] = fmul fast float 1.000000e+00, [[FPINC]]
-; TAILFOLD-NEXT:    [[TMP12:%.*]] = fsub fast float [[TMP17]], [[TMP11]]
+; TAILFOLD-NEXT:    [[TMP11:%.*]] = fmul fast float 1.000000e+00, [[TMP14]]
+; TAILFOLD-NEXT:    [[TMP12:%.*]] = fsub fast float [[TMP18]], [[TMP11]]
 ; TAILFOLD-NEXT:    store float [[TMP12]], ptr [[TMP10]], align 4
 ; TAILFOLD-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; TAILFOLD:       [[PRED_STORE_CONTINUE2]]:
@@ -1667,7 +1527,7 @@ define float @fp_postinc_use_fsub(float %init, ptr noalias nocapture %A, i64 %N,
 ; TAILFOLD:       [[MIDDLE_BLOCK]]:
 ; TAILFOLD-NEXT:    br label %[[EXIT:.*]]
 ; TAILFOLD:       [[EXIT]]:
-; TAILFOLD-NEXT:    ret float [[TMP15]]
+; TAILFOLD-NEXT:    ret float [[TMP16]]
 ;
 entry:
   br label %loop

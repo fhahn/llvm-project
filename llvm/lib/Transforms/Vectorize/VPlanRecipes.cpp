@@ -766,8 +766,15 @@ bool VPInstruction::doesGeneratePerAllLanes() const {
          (Opcode == VPInstruction::PtrAdd && !vputils::onlyFirstLaneUsed(this));
 }
 
+/// Returns true if \p R is in the entry block of its plan, which executes
+/// before any vector code.
+static bool isInPlanEntry(const VPRecipeBase &R) {
+  const VPBasicBlock *VPBB = R.getParent();
+  return VPBB && VPBB == VPBB->getPlan()->getEntry();
+}
+
 bool VPInstruction::inferGeneratesSingleScalar() const {
-  if (doesGenerateSingleScalar() || isVectorToScalar())
+  if (doesGenerateSingleScalar() || isVectorToScalar() || isInPlanEntry(*this))
     return true;
   switch (Opcode) {
   case Instruction::Freeze:
@@ -1843,6 +1850,8 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
 
 bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
+  if (isInPlanEntry(*this))
+    return true;
   if (vputils::propagatesFirstLaneUse(this, Op))
     return vputils::onlyFirstLaneUsed(this);
 

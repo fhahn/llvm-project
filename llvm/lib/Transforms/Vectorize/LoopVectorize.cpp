@@ -5619,6 +5619,8 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
   if (BestVPlan.hasEarlyExit())
     ++LoopsEarlyExitVectorized;
 
+  RUN_VPLAN_PASS(VPlanTransforms::freezeInductionSteps, BestVPlan,
+                 Legal->getInductionVars(), PSE);
   RUN_VPLAN_PASS(VPlanTransforms::replaceWideCanonicalIVWithWideIV, BestVPlan,
                  *PSE.getSE(), TTI, Config.CostKind, BestVF, BestUF);
   if (TTI.hasMultiVectorLoadStore(

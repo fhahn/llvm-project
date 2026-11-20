@@ -481,6 +481,12 @@ struct VPlanTransforms {
   /// Add explicit broadcasts for live-ins and VPValues defined in \p Plan's entry block if they are used as vectors.
   static void materializeBroadcasts(VPlan &Plan);
 
+  /// Freeze the steps of \p Inductions in \p Plan's entry block, if they may
+  /// be poison.
+  static void freezeInductionSteps(
+      VPlan &Plan, const MapVector<PHINode *, InductionDescriptor> &Inductions,
+      PredicatedScalarEvolution &PSE);
+
   /// Hoist predicated loads from the same address to the loop entry block, if
   /// they are guaranteed to execute on both paths (i.e., in replicate regions
   /// with complementary masks P and NOT P).

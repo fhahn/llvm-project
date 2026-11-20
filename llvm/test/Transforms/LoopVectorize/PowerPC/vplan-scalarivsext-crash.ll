@@ -15,6 +15,7 @@ define void @test_iv_trunc_crash(ptr %a, ptr %b, i32 %n) {
 ; CHECK-NEXT:    [[SMAX1:%.*]] = call i64 @llvm.smax.i64(i64 [[TMP1]], i64 0)
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i64 [[SMAX1]] to i32
 ; CHECK-NEXT:    [[TMP3:%.*]] = add nuw i32 [[TMP2]], 1
+; CHECK-NEXT:    [[TMP18:%.*]] = freeze double [[X]]
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ule i32 [[TMP3]], 8
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
 ; CHECK:       [[VECTOR_SCEVCHECK]]:
@@ -32,10 +33,10 @@ define void @test_iv_trunc_crash(ptr %a, ptr %b, i32 %n) {
 ; CHECK-NEXT:    [[TMP11:%.*]] = select i1 [[TMP10]], i32 8, i32 [[N_MOD_VF]]
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP3]], [[TMP11]]
 ; CHECK-NEXT:    [[DOTCAST:%.*]] = uitofp i32 [[N_VEC]] to double
-; CHECK-NEXT:    [[TMP12:%.*]] = fmul reassoc double [[X]], [[DOTCAST]]
+; CHECK-NEXT:    [[TMP12:%.*]] = fmul reassoc double [[TMP18]], [[DOTCAST]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = fadd reassoc double [[SUM_0]], [[TMP12]]
-; CHECK-NEXT:    [[TMP19:%.*]] = icmp eq i32 [[N_VEC]], 0
-; CHECK-NEXT:    [[TMP18:%.*]] = select i1 [[TMP19]], double [[SUM_0]], double [[TMP13]]
+; CHECK-NEXT:    [[TMP20:%.*]] = icmp eq i32 [[N_VEC]], 0
+; CHECK-NEXT:    [[TMP19:%.*]] = select i1 [[TMP20]], double [[SUM_0]], double [[TMP13]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -44,16 +45,16 @@ define void @test_iv_trunc_crash(ptr %a, ptr %b, i32 %n) {
 ; CHECK-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[DOTCAST2:%.*]] = uitofp i32 [[INDEX]] to double
-; CHECK-NEXT:    [[TMP14:%.*]] = fmul reassoc double [[X]], [[DOTCAST2]]
+; CHECK-NEXT:    [[TMP14:%.*]] = fmul reassoc double [[TMP18]], [[DOTCAST2]]
 ; CHECK-NEXT:    [[OFFSET_IDX:%.*]] = fadd reassoc double [[SUM_0]], [[TMP14]]
-; CHECK-NEXT:    [[TMP23:%.*]] = icmp eq i32 [[INDEX]], 0
-; CHECK-NEXT:    [[TMP24:%.*]] = select i1 [[TMP23]], double [[SUM_0]], double [[OFFSET_IDX]]
-; CHECK-NEXT:    [[TMP15:%.*]] = fmul reassoc double 7.000000e+00, [[X]]
-; CHECK-NEXT:    [[TMP16:%.*]] = fadd reassoc double [[TMP24]], [[TMP15]]
+; CHECK-NEXT:    [[TMP24:%.*]] = icmp eq i32 [[INDEX]], 0
+; CHECK-NEXT:    [[TMP25:%.*]] = select i1 [[TMP24]], double [[SUM_0]], double [[OFFSET_IDX]]
+; CHECK-NEXT:    [[TMP15:%.*]] = fmul reassoc double 7.000000e+00, [[TMP18]]
+; CHECK-NEXT:    [[TMP16:%.*]] = fadd reassoc double [[TMP25]], [[TMP15]]
 ; CHECK-NEXT:    store double [[TMP16]], ptr [[B]], align 8
 ; CHECK-NEXT:    br label %[[SCALAR_PH]]
 ; CHECK:       [[SCALAR_PH]]:
-; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi double [ [[TMP18]], %[[MIDDLE_BLOCK]] ], [ [[SUM_0]], %[[ENTRY]] ], [ [[SUM_0]], %[[VECTOR_SCEVCHECK]] ]
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi double [ [[TMP19]], %[[MIDDLE_BLOCK]] ], [ [[SUM_0]], %[[ENTRY]] ], [ [[SUM_0]], %[[VECTOR_SCEVCHECK]] ]
 ; CHECK-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi i32 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ], [ 0, %[[VECTOR_SCEVCHECK]] ]
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:

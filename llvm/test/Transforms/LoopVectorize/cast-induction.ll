@@ -156,9 +156,10 @@ define void @cast_variable_step(i64 %step) {
 ; VF4-LABEL: define void @cast_variable_step(
 ; VF4-SAME: i64 [[STEP:%.*]]) {
 ; VF4-NEXT:  [[ENTRY:.*:]]
+; VF4-NEXT:    [[TMP5:%.*]] = freeze i64 [[STEP]]
 ; VF4-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF4:       [[VECTOR_PH]]:
-; VF4-NEXT:    [[TMP0:%.*]] = trunc i64 [[STEP]] to i32
+; VF4-NEXT:    [[TMP0:%.*]] = trunc i64 [[TMP5]] to i32
 ; VF4-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[TMP0]], i64 0
 ; VF4-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
 ; VF4-NEXT:    [[TMP1:%.*]] = mul <4 x i32> <i32 0, i32 1, i32 2, i32 3>, [[BROADCAST_SPLAT]]
@@ -184,14 +185,15 @@ define void @cast_variable_step(i64 %step) {
 ; IC2-LABEL: define void @cast_variable_step(
 ; IC2-SAME: i64 [[STEP:%.*]]) {
 ; IC2-NEXT:  [[ENTRY:.*:]]
+; IC2-NEXT:    [[TMP9:%.*]] = freeze i64 [[STEP]]
 ; IC2-NEXT:    br label %[[VECTOR_PH:.*]]
 ; IC2:       [[VECTOR_PH]]:
-; IC2-NEXT:    [[TMP0:%.*]] = trunc i64 [[STEP]] to i32
+; IC2-NEXT:    [[TMP0:%.*]] = trunc i64 [[TMP9]] to i32
 ; IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; IC2:       [[VECTOR_BODY]]:
 ; IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; IC2-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
-; IC2-NEXT:    [[TMP2:%.*]] = mul i64 [[INDEX]], [[STEP]]
+; IC2-NEXT:    [[TMP2:%.*]] = mul i64 [[INDEX]], [[TMP9]]
 ; IC2-NEXT:    [[OFFSET_IDX:%.*]] = add i64 10, [[TMP2]]
 ; IC2-NEXT:    [[TMP3:%.*]] = trunc i64 [[OFFSET_IDX]] to i32
 ; IC2-NEXT:    [[TMP4:%.*]] = mul i32 1, [[TMP0]]
@@ -357,18 +359,19 @@ define void @test_start_zext(i32 %start, ptr %dst) {
 ; IC2-NEXT:  [[ENTRY:.*]]:
 ; IC2-NEXT:    [[START_EXT:%.*]] = zext i32 [[START]] to i64
 ; IC2-NEXT:    [[TMP0:%.*]] = sub nsw i64 100, [[START_EXT]]
+; IC2-NEXT:    [[TMP2:%.*]] = freeze i64 [[START_EXT]]
 ; IC2-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 2
 ; IC2-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; IC2:       [[VECTOR_PH]]:
 ; IC2-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[TMP0]], 1
 ; IC2-NEXT:    [[N_VEC:%.*]] = sub i64 [[TMP0]], [[N_MOD_VF]]
 ; IC2-NEXT:    [[TMP1:%.*]] = add i64 [[START_EXT]], [[N_VEC]]
-; IC2-NEXT:    [[TMP2:%.*]] = mul i64 [[N_VEC]], [[START_EXT]]
+; IC2-NEXT:    [[TMP8:%.*]] = mul i64 [[N_VEC]], [[TMP2]]
 ; IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; IC2:       [[VECTOR_BODY]]:
 ; IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; IC2-NEXT:    [[OFFSET_IDX:%.*]] = mul i64 [[INDEX]], [[START_EXT]]
-; IC2-NEXT:    [[TMP3:%.*]] = mul i64 1, [[START_EXT]]
+; IC2-NEXT:    [[OFFSET_IDX:%.*]] = mul i64 [[INDEX]], [[TMP2]]
+; IC2-NEXT:    [[TMP3:%.*]] = mul i64 1, [[TMP2]]
 ; IC2-NEXT:    [[TMP4:%.*]] = add i64 [[OFFSET_IDX]], [[TMP3]]
 ; IC2-NEXT:    [[TMP5:%.*]] = getelementptr float, ptr [[DST]], i64 [[OFFSET_IDX]]
 ; IC2-NEXT:    [[TMP6:%.*]] = getelementptr float, ptr [[DST]], i64 [[TMP4]]
@@ -382,7 +385,7 @@ define void @test_start_zext(i32 %start, ptr %dst) {
 ; IC2-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; IC2:       [[SCALAR_PH]]:
 ; IC2-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[TMP1]], %[[MIDDLE_BLOCK]] ], [ [[START_EXT]], %[[ENTRY]] ]
-; IC2-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi i64 [ [[TMP2]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; IC2-NEXT:    [[BC_RESUME_VAL1:%.*]] = phi i64 [ [[TMP8]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
 ; IC2-NEXT:    br label %[[LOOP:.*]]
 ; IC2:       [[LOOP]]:
 ; IC2-NEXT:    [[IV_0:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_0_NEXT:%.*]], %[[LOOP]] ]
