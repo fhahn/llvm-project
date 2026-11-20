@@ -24,7 +24,7 @@ define void @load_masked_lane0_not_aligned(ptr noalias align 8 %a, ptr noalias %
 ; CHECK-NEXT:    [[TMP5:%.*]] = icmp ne <vscale x 4 x i64> [[TMP4]], zeroinitializer
 ; CHECK-NEXT:    [[TMP6:%.*]] = mul i64 [[INDEX]], 12
 ; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP8:%.*]] = call <vscale x 4 x i32> @llvm.experimental.vp.strided.load.nxv4i32.p0.i64(ptr align 8 [[TMP7]], i64 12, <vscale x 4 x i1> [[TMP5]], i32 [[TMP2]])
+; CHECK-NEXT:    [[TMP8:%.*]] = call <vscale x 4 x i32> @llvm.experimental.vp.strided.load.nxv4i32.p0.i64(ptr align 4 [[TMP7]], i64 12, <vscale x 4 x i1> [[TMP5]], i32 [[TMP2]])
 ; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr i32, ptr [[OUT]], i64 [[INDEX]]
 ; CHECK-NEXT:    call void @llvm.vp.store.nxv4i32.p0(<vscale x 4 x i32> [[TMP8]], ptr align 4 [[TMP9]], <vscale x 4 x i1> [[TMP5]], i32 [[TMP2]])
 ; CHECK-NEXT:    [[CURRENT_ITERATION_NEXT]] = add i64 [[TMP3]], [[INDEX]]
@@ -87,7 +87,7 @@ define void @store_masked_lane0_not_aligned(ptr noalias align 8 %a, ptr noalias 
 ; CHECK-NEXT:    [[VP_OP_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 [[TMP6]], <vscale x 4 x i1> [[TMP5]], i32 [[TMP2]])
 ; CHECK-NEXT:    [[TMP7:%.*]] = mul i64 [[INDEX]], 12
 ; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP7]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv4i32.p0.i64(<vscale x 4 x i32> [[VP_OP_LOAD]], ptr align 8 [[TMP8]], i64 12, <vscale x 4 x i1> [[TMP5]], i32 [[TMP2]])
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv4i32.p0.i64(<vscale x 4 x i32> [[VP_OP_LOAD]], ptr align 4 [[TMP8]], i64 12, <vscale x 4 x i1> [[TMP5]], i32 [[TMP2]])
 ; CHECK-NEXT:    [[CURRENT_ITERATION_NEXT]] = add i64 [[TMP3]], [[INDEX]]
 ; CHECK-NEXT:    [[AVL_NEXT]] = sub nuw i64 [[AVL]], [[TMP3]]
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <vscale x 4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]

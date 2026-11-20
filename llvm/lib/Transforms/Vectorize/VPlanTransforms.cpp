@@ -6592,7 +6592,12 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
         IntrinID = Intrinsic::experimental_vp_strided_load;
       }
 
+      // The strided access uses the address of lane 0, which only has the
+      // original alignment if lane 0 is accessed. Otherwise, only the alignment
+      // common to all lanes is known.
       Align Alignment = MemR->getAlign();
+      if (MemR->isMasked() && !match(MemR->getMask(), m_HeaderMask()))
+        Alignment = commonAlignment(Alignment, Step->getAPInt().getZExtValue());
       auto IsProfitable = [&](ElementCount VF) {
         Type *VectorTy = toVectorTy(DataTy, VF);
         if (!Ctx.TTI.isLegalStridedLoadStore(VectorTy, Alignment))
