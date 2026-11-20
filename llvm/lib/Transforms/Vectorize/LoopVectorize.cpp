@@ -598,6 +598,12 @@ public:
   /// Superset of instructions that return true for isScalarWithPredication.
   bool isPredicatedInst(Instruction *I) const;
 
+  /// Returns true if \p V depends on an instruction that requires predication
+  /// in a conditional block. Masked-off lanes of such an instruction may
+  /// compute a different value (e.g. poison or a udiv by a safe divisor), so
+  /// the first lane of \p V is not valid if it may be masked off.
+  bool dependsOnPredicatedInst(Value *V) const;
+
   /// A helper function that returns how much we should divide the cost of a
   /// predicated block by. Typically this is the reciprocal of the block
   /// probability, i.e. if we return X we are assuming the predicated block will
@@ -2029,6 +2035,24 @@ bool LoopVectorizationCostModel::isPredicatedInst(Instruction *I) const {
   }
 }
 
+bool LoopVectorizationCostModel::dependsOnPredicatedInst(Value *V) const {
+  SmallVector<Value *> Worklist = {V};
+  SmallPtrSet<Value *, 8> Visited;
+  while (!Worklist.empty()) {
+    auto *I = dyn_cast<Instruction>(Worklist.pop_back_val());
+    // Phis and instructions in unconditional blocks compute the correct value
+    // for all lanes.
+    if (!I || isa<PHINode>(I) || !TheLoop->contains(I) ||
+        !Legal->blockNeedsPredication(I->getParent()) ||
+        !Visited.insert(I).second)
+      continue;
+    if (isPredicatedInst(I))
+      return true;
+    append_range(Worklist, I->operands());
+  }
+  return false;
+}
+
 uint64_t LoopVectorizationCostModel::getPredBlockCostDivisor(
     TargetTransformInfo::TargetCostKind CostKind, const BasicBlock *BB) {
   if (CostKind == TTI::TCK_CodeSize)
@@ -2203,7 +2227,9 @@ LoopVectorizationCostModel::memoryInstructionCanBeWidened(Instruction *I,
     assert(Stride == 1 && "Compressed memory ops must be consecutive");
   }
 
-  if (!Stride)
+  // The address of a consecutive access is computed from the first lane of
+  // its pointer, which must be valid even if the first lane is masked off.
+  if (!Stride || dependsOnPredicatedInst(Ptr))
     return std::nullopt;
 
   // If the instruction is a store located in a predicated block, it will be
@@ -5734,6 +5760,10 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
 
 bool VPRecipeBuilder::isPredicatedInst(Instruction *I) const {
   return CM.isPredicatedInst(I);
+}
+
+bool VPRecipeBuilder::dependsOnPredicatedInst(Value *V) const {
+  return CM.dependsOnPredicatedInst(V);
 }
 
 bool VPRecipeBuilder::prefersVectorizedAddressing() const {

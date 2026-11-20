@@ -53,6 +53,11 @@ public:
   /// FIXME: Fully migrate logic to determine if mask is needed to VPlan.
   bool isPredicatedInst(Instruction *I) const;
 
+  /// Returns true if \p V depends on an instruction requiring predication in a
+  /// conditional block, i.e. its first lane may be computed for an inactive
+  /// lane.
+  bool dependsOnPredicatedInst(Value *V) const;
+
   /// Returns true if the target prefers vectorized addressing.
   bool prefersVectorizedAddressing() const;
 

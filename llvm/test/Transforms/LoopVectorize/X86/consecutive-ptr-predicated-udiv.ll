@@ -26,27 +26,45 @@ define void @consecutive_store_ptr_predicated_udiv(ptr noalias %x, ptr noalias %
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[PRED_UDIV_IF:.*]], label %[[PRED_UDIV_CONTINUE:.*]]
 ; CHECK:       [[PRED_UDIV_IF]]:
 ; CHECK-NEXT:    [[TMP4:%.*]] = udiv i64 [[A]], [[B]]
+; CHECK-NEXT:    [[TMP5:%.*]] = add i64 [[INDEX]], [[TMP4]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP20:%.*]] = extractelement <4 x i64> [[WIDE_LOAD]], i64 0
+; CHECK-NEXT:    store i64 [[TMP20]], ptr [[TMP14]], align 8
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE]]
 ; CHECK:       [[PRED_UDIV_CONTINUE]]:
-; CHECK-NEXT:    [[TMP5:%.*]] = phi i64 [ poison, %[[VECTOR_BODY]] ], [ [[TMP4]], %[[PRED_UDIV_IF]] ]
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i1> [[TMP2]], i64 1
 ; CHECK-NEXT:    br i1 [[TMP6]], label %[[PRED_UDIV_IF1:.*]], label %[[PRED_UDIV_CONTINUE2:.*]]
 ; CHECK:       [[PRED_UDIV_IF1]]:
+; CHECK-NEXT:    [[TMP23:%.*]] = udiv i64 [[A]], [[B]]
+; CHECK-NEXT:    [[TMP24:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP26:%.*]] = add i64 [[TMP24]], [[TMP23]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[TMP26]]
+; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <4 x i64> [[WIDE_LOAD]], i64 1
+; CHECK-NEXT:    store i64 [[TMP13]], ptr [[TMP12]], align 8
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE2]]
 ; CHECK:       [[PRED_UDIV_CONTINUE2]]:
 ; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <4 x i1> [[TMP2]], i64 2
 ; CHECK-NEXT:    br i1 [[TMP7]], label %[[PRED_UDIV_IF3:.*]], label %[[PRED_UDIV_CONTINUE4:.*]]
 ; CHECK:       [[PRED_UDIV_IF3]]:
+; CHECK-NEXT:    [[TMP15:%.*]] = udiv i64 [[A]], [[B]]
+; CHECK-NEXT:    [[TMP16:%.*]] = add i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP17:%.*]] = add i64 [[TMP16]], [[TMP15]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[TMP17]]
+; CHECK-NEXT:    [[TMP19:%.*]] = extractelement <4 x i64> [[WIDE_LOAD]], i64 2
+; CHECK-NEXT:    store i64 [[TMP19]], ptr [[TMP18]], align 8
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE4]]
 ; CHECK:       [[PRED_UDIV_CONTINUE4]]:
 ; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <4 x i1> [[TMP2]], i64 3
 ; CHECK-NEXT:    br i1 [[TMP8]], label %[[PRED_UDIV_IF5:.*]], label %[[PRED_UDIV_CONTINUE6]]
 ; CHECK:       [[PRED_UDIV_IF5]]:
+; CHECK-NEXT:    [[TMP21:%.*]] = udiv i64 [[A]], [[B]]
+; CHECK-NEXT:    [[TMP22:%.*]] = add i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP9:%.*]] = add i64 [[TMP22]], [[TMP21]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP25:%.*]] = extractelement <4 x i64> [[WIDE_LOAD]], i64 3
+; CHECK-NEXT:    store i64 [[TMP25]], ptr [[TMP10]], align 8
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE6]]
 ; CHECK:       [[PRED_UDIV_CONTINUE6]]:
-; CHECK-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX]], [[TMP5]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[TMP9]]
-; CHECK-NEXT:    call void @llvm.masked.store.v4i64.p0(<4 x i64> [[WIDE_LOAD]], ptr align 8 [[TMP10]], <4 x i1> [[TMP2]])
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP11]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
@@ -100,27 +118,49 @@ define void @consecutive_load_ptr_predicated_udiv(ptr noalias %x, ptr noalias %o
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[PRED_UDIV_IF:.*]], label %[[PRED_UDIV_CONTINUE:.*]]
 ; CHECK:       [[PRED_UDIV_IF]]:
 ; CHECK-NEXT:    [[TMP4:%.*]] = udiv i64 [[A]], [[B]]
+; CHECK-NEXT:    [[TMP5:%.*]] = add i64 [[INDEX]], [[TMP4]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i64, ptr [[X]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP26:%.*]] = load i64, ptr [[TMP18]], align 8
+; CHECK-NEXT:    [[TMP29:%.*]] = insertelement <4 x i64> poison, i64 [[TMP26]], i64 0
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE]]
 ; CHECK:       [[PRED_UDIV_CONTINUE]]:
-; CHECK-NEXT:    [[TMP5:%.*]] = phi i64 [ poison, %[[VECTOR_BODY]] ], [ [[TMP4]], %[[PRED_UDIV_IF]] ]
+; CHECK-NEXT:    [[TMP30:%.*]] = phi <4 x i64> [ poison, %[[VECTOR_BODY]] ], [ [[TMP29]], %[[PRED_UDIV_IF]] ]
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i1> [[TMP2]], i64 1
 ; CHECK-NEXT:    br i1 [[TMP6]], label %[[PRED_UDIV_IF1:.*]], label %[[PRED_UDIV_CONTINUE2:.*]]
 ; CHECK:       [[PRED_UDIV_IF1]]:
+; CHECK-NEXT:    [[TMP33:%.*]] = udiv i64 [[A]], [[B]]
+; CHECK-NEXT:    [[TMP34:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP13:%.*]] = add i64 [[TMP34]], [[TMP33]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i64, ptr [[X]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP15:%.*]] = load i64, ptr [[TMP14]], align 8
+; CHECK-NEXT:    [[TMP16:%.*]] = insertelement <4 x i64> [[TMP30]], i64 [[TMP15]], i64 1
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE2]]
 ; CHECK:       [[PRED_UDIV_CONTINUE2]]:
+; CHECK-NEXT:    [[TMP17:%.*]] = phi <4 x i64> [ [[TMP30]], %[[PRED_UDIV_CONTINUE]] ], [ [[TMP16]], %[[PRED_UDIV_IF1]] ]
 ; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <4 x i1> [[TMP2]], i64 2
 ; CHECK-NEXT:    br i1 [[TMP7]], label %[[PRED_UDIV_IF3:.*]], label %[[PRED_UDIV_CONTINUE4:.*]]
 ; CHECK:       [[PRED_UDIV_IF3]]:
+; CHECK-NEXT:    [[TMP19:%.*]] = udiv i64 [[A]], [[B]]
+; CHECK-NEXT:    [[TMP20:%.*]] = add i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP21:%.*]] = add i64 [[TMP20]], [[TMP19]]
+; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr i64, ptr [[X]], i64 [[TMP21]]
+; CHECK-NEXT:    [[TMP23:%.*]] = load i64, ptr [[TMP22]], align 8
+; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <4 x i64> [[TMP17]], i64 [[TMP23]], i64 2
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE4]]
 ; CHECK:       [[PRED_UDIV_CONTINUE4]]:
+; CHECK-NEXT:    [[TMP25:%.*]] = phi <4 x i64> [ [[TMP17]], %[[PRED_UDIV_CONTINUE2]] ], [ [[TMP24]], %[[PRED_UDIV_IF3]] ]
 ; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <4 x i1> [[TMP2]], i64 3
 ; CHECK-NEXT:    br i1 [[TMP8]], label %[[PRED_UDIV_IF5:.*]], label %[[PRED_UDIV_CONTINUE6]]
 ; CHECK:       [[PRED_UDIV_IF5]]:
+; CHECK-NEXT:    [[TMP27:%.*]] = udiv i64 [[A]], [[B]]
+; CHECK-NEXT:    [[TMP28:%.*]] = add i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP9:%.*]] = add i64 [[TMP28]], [[TMP27]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i64, ptr [[X]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP31:%.*]] = load i64, ptr [[TMP10]], align 8
+; CHECK-NEXT:    [[TMP32:%.*]] = insertelement <4 x i64> [[TMP25]], i64 [[TMP31]], i64 3
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE6]]
 ; CHECK:       [[PRED_UDIV_CONTINUE6]]:
-; CHECK-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX]], [[TMP5]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i64, ptr [[X]], i64 [[TMP9]]
-; CHECK-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <4 x i64> @llvm.masked.load.v4i64.p0(ptr align 8 [[TMP10]], <4 x i1> [[TMP2]], <4 x i64> poison)
+; CHECK-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = phi <4 x i64> [ [[TMP25]], %[[PRED_UDIV_CONTINUE4]] ], [ [[TMP32]], %[[PRED_UDIV_IF5]] ]
 ; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[INDEX]]
 ; CHECK-NEXT:    call void @llvm.masked.store.v4i64.p0(<4 x i64> [[WIDE_MASKED_LOAD]], ptr align 8 [[TMP11]], <4 x i1> [[TMP2]])
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4

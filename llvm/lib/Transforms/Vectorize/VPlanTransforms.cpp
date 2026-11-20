@@ -6104,7 +6104,11 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
             IsLoad ? VPI->getScalarType() : VPI->getOperand(0)->getScalarType();
         std::optional<int64_t> Stride =
             vputils::getConstantStride(Ptr, ScalarTy, CostCtx.PSE, CostCtx.L);
-        if (Stride != 1 && Stride != -1)
+        // The address is computed from the first lane of Ptr, which must be
+        // valid even if the first lane is masked off.
+        if ((Stride != 1 && Stride != -1) ||
+            RecipeBuilder.dependsOnPredicatedInst(
+                getLoadStorePointerOperand(I)))
           return false;
         bool Reverse = Stride == -1;
 
