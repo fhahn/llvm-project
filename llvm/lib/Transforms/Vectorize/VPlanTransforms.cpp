@@ -5477,6 +5477,17 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
       ExitSearch,
       m_Select(m_VPValue(Cond), m_Specific(ExitSearch), m_Specific(RdxPhi)));
 
+  // The reduction consumes Cond, which may be defined after WidenRecipe: the
+  // Blend's mask, or the condition of a data-conditional select (no Blend).
+  // Anchor the recipe at the Blend, which is dominated by its masks and must
+  // stay dominated by the result, or at the select otherwise. A select
+  // following a Blend is introduced by tail folding and uses the header mask.
+  VPRecipeBase *InsertPt = WidenRecipe;
+  if (Link.Blend)
+    InsertPt = Link.Blend;
+  else if (ExitValue)
+    InsertPt = ExitValue->getDefiningRecipe();
+
   if (Link.Blend) {
     std::optional<unsigned> BlendReductionIdx =
         getBlendReductionUpdateValueIdx(Link.Blend);
@@ -5484,9 +5495,8 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
            Link.Blend->getIncomingValue(*BlendReductionIdx) == WidenRecipe &&
            "Expected blend to contain the reduction update");
     VPValue *BlendCond = Link.Blend->getMask(*BlendReductionIdx);
-    Cond = ExitValue ? VPBuilder(WidenRecipe)
-                           .createLogicalAnd(Cond, BlendCond,
-                                             WidenRecipe->getDebugLoc())
+    Cond = ExitValue ? VPBuilder(InsertPt).createLogicalAnd(
+                           Cond, BlendCond, WidenRecipe->getDebugLoc())
                      : BlendCond;
   }
 
@@ -5512,14 +5522,6 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
                                  : FastMathFlags(),
       WidenRecipe->getUnderlyingInstr(), Accumulator, ExtendedOp, Cond,
       RdxUnordered{/*VFScaleFactor=*/Link.ScaleFactor});
-  // The reduction consumes Cond, which for a data-conditional chain (a plain
-  // select, no Blend) may be defined anywhere before the select, including
-  // after WidenRecipe. Anchor the recipe at the select, which is dominated by
-  // both Cond and WidenRecipe. The Blend case relies on inserting before
-  // WidenRecipe instead, so that the Blend stays dominated by the result.
-  VPRecipeBase *InsertPt = WidenRecipe;
-  if (ExitValue && !Link.Blend)
-    InsertPt = ExitValue->getDefiningRecipe();
   PartialRed->insertBefore(InsertPt);
 
   if (ExitValue)
