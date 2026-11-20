@@ -5,7 +5,8 @@ define i32 @live_out_load_extract_last_active(ptr noalias %p, ptr noalias %q, i6
 ; CHECK-LABEL: define i32 @live_out_load_extract_last_active(
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; CHECK-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 3
@@ -41,8 +42,20 @@ define i32 @live_out_load_extract_last_active(ptr noalias %p, ptr noalias %q, i6
 ; CHECK-NEXT:    [[TMP30:%.*]] = icmp uge i64 [[TMP13]], [[TMP27]]
 ; CHECK-NEXT:    [[TMP31:%.*]] = select i1 [[TMP30]], i32 [[TMP29]], i32 [[TMP26]]
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP]], align 4
+; CHECK-NEXT:    [[PTR:%.*]] = getelementptr i32, ptr [[Q]], i64 [[IV]]
+; CHECK-NEXT:    store i32 [[L]], ptr [[PTR]], align 4
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret i32 [[TMP31]]
+; CHECK-NEXT:    [[L_LCSSA:%.*]] = phi i32 [ [[L]], %[[LOOP]] ], [ [[TMP31]], %[[MIDDLE_BLOCK]] ]
+; CHECK-NEXT:    ret i32 [[L_LCSSA]]
 ;
 entry:
   br label %loop

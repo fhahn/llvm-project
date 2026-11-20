@@ -6,7 +6,8 @@ define void @strided_interleaved_same_address(i64 %n, ptr %p) {
 ; CHECK-SAME: i64 [[N:%.*]], ptr [[P:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[N]], 1
-; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[TMP0]], 0
+; CHECK-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
@@ -31,6 +32,24 @@ define void @strided_interleaved_same_address(i64 %n, ptr %p) {
 ; CHECK-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[INC:.*]] ]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [2 x i64], ptr [[P]], i64 [[IV]], i32 0
+; CHECK-NEXT:    [[VAL1:%.*]] = load i64, ptr [[GEP1]], align 8
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [2 x i64], ptr [[P]], i64 [[IV]], i32 1
+; CHECK-NEXT:    [[VAL2:%.*]] = load i64, ptr [[GEP2]], align 8
+; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[VAL1]], [[VAL2]]
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i64 [[ADD]], 0
+; CHECK-NEXT:    br i1 [[COND]], label %[[IF:.*]], label %[[INC]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    store i64 0, ptr [[GEP1]], align 8
+; CHECK-NEXT:    br label %[[INC]]
+; CHECK:       [[INC]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;

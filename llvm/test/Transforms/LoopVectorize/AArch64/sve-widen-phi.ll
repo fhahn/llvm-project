@@ -92,11 +92,12 @@ define void @widen_ptr_phi_unrolled(ptr noalias nocapture %a, ptr noalias nocapt
 ;
 ; CHECK-EPI-TF-LABEL: @widen_ptr_phi_unrolled(
 ; CHECK-EPI-TF-NEXT:  iter.check:
-; CHECK-EPI-TF-NEXT:    br i1 false, label [[VEC_EPILOG_SCALAR_PH:%.*]], label [[VECTOR_MAIN_LOOP_ITER_CHECK:%.*]]
+; CHECK-EPI-TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N:%.*]], 0
+; CHECK-EPI-TF-NEXT:    br i1 [[TC_WRAPPED]], label [[VEC_EPILOG_SCALAR_PH:%.*]], label [[VECTOR_MAIN_LOOP_ITER_CHECK:%.*]]
 ; CHECK-EPI-TF:       vector.main.loop.iter.check:
 ; CHECK-EPI-TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-EPI-TF-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 3
-; CHECK-EPI-TF-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N:%.*]], [[TMP1]]
+; CHECK-EPI-TF-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], [[TMP1]]
 ; CHECK-EPI-TF-NEXT:    br i1 [[MIN_ITERS_CHECK]], label [[VEC_EPILOG_PH:%.*]], label [[VECTOR_PH:%.*]]
 ; CHECK-EPI-TF:       vector.ph:
 ; CHECK-EPI-TF-NEXT:    [[TMP2:%.*]] = shl nuw i64 [[TMP0]], 2
@@ -284,11 +285,12 @@ define void @widen_2ptrs_phi_unrolled(ptr noalias nocapture %dst, ptr noalias no
 ;
 ; CHECK-EPI-TF-LABEL: @widen_2ptrs_phi_unrolled(
 ; CHECK-EPI-TF-NEXT:  iter.check:
-; CHECK-EPI-TF-NEXT:    br i1 false, label [[VEC_EPILOG_SCALAR_PH:%.*]], label [[VECTOR_MAIN_LOOP_ITER_CHECK:%.*]]
+; CHECK-EPI-TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N:%.*]], 0
+; CHECK-EPI-TF-NEXT:    br i1 [[TC_WRAPPED]], label [[VEC_EPILOG_SCALAR_PH:%.*]], label [[VECTOR_MAIN_LOOP_ITER_CHECK:%.*]]
 ; CHECK-EPI-TF:       vector.main.loop.iter.check:
 ; CHECK-EPI-TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-EPI-TF-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 3
-; CHECK-EPI-TF-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N:%.*]], [[TMP1]]
+; CHECK-EPI-TF-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], [[TMP1]]
 ; CHECK-EPI-TF-NEXT:    br i1 [[MIN_ITERS_CHECK]], label [[VEC_EPILOG_PH:%.*]], label [[VECTOR_PH:%.*]]
 ; CHECK-EPI-TF:       vector.ph:
 ; CHECK-EPI-TF-NEXT:    [[TMP2:%.*]] = shl nuw i64 [[TMP0]], 2

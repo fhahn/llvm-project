@@ -11,7 +11,8 @@ define i32 @live_out(ptr %p, i64 %n) {
 ; RV64-LABEL: define i32 @live_out(
 ; RV64-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; RV64-NEXT:  [[ENTRY:.*:]]
-; RV64-NEXT:    br label %[[VECTOR_PH:.*]]
+; RV64-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; RV64-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; RV64:       [[VECTOR_PH]]:
 ; RV64-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; RV64:       [[VECTOR_BODY]]:
@@ -29,13 +30,24 @@ define i32 @live_out(ptr %p, i64 %n) {
 ; RV64-NEXT:    [[TMP4:%.*]] = sub i64 [[TMP2]], 1
 ; RV64-NEXT:    [[TMP5:%.*]] = extractelement <vscale x 4 x i32> [[VP_OP_LOAD]], i64 [[TMP4]]
 ; RV64-NEXT:    br label %[[EXIT:.*]]
+; RV64:       [[SCALAR_PH]]:
+; RV64-NEXT:    br label %[[LOOP:.*]]
+; RV64:       [[LOOP]]:
+; RV64-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; RV64-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P]], i64 [[IV]]
+; RV64-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP]], align 4
+; RV64-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; RV64-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; RV64-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; RV64:       [[EXIT]]:
-; RV64-NEXT:    ret i32 [[TMP5]]
+; RV64-NEXT:    [[RET:%.*]] = phi i32 [ [[LD]], %[[LOOP]] ], [ [[TMP5]], %[[MIDDLE_BLOCK]] ]
+; RV64-NEXT:    ret i32 [[RET]]
 ;
 ; RV32-LABEL: define i32 @live_out(
 ; RV32-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; RV32-NEXT:  [[ENTRY:.*:]]
-; RV32-NEXT:    br label %[[VECTOR_PH:.*]]
+; RV32-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; RV32-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; RV32:       [[VECTOR_PH]]:
 ; RV32-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; RV32:       [[VECTOR_BODY]]:
@@ -53,13 +65,24 @@ define i32 @live_out(ptr %p, i64 %n) {
 ; RV32-NEXT:    [[TMP4:%.*]] = sub i32 [[TMP0]], 1
 ; RV32-NEXT:    [[TMP5:%.*]] = extractelement <vscale x 4 x i32> [[VP_OP_LOAD]], i32 [[TMP4]]
 ; RV32-NEXT:    br label %[[EXIT:.*]]
+; RV32:       [[SCALAR_PH]]:
+; RV32-NEXT:    br label %[[LOOP:.*]]
+; RV32:       [[LOOP]]:
+; RV32-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; RV32-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P]], i64 [[IV]]
+; RV32-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP]], align 4
+; RV32-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; RV32-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; RV32-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; RV32:       [[EXIT]]:
-; RV32-NEXT:    ret i32 [[TMP5]]
+; RV32-NEXT:    [[RET:%.*]] = phi i32 [ [[LD]], %[[LOOP]] ], [ [[TMP5]], %[[MIDDLE_BLOCK]] ]
+; RV32-NEXT:    ret i32 [[RET]]
 ;
 ; ZVE32X-LABEL: define i32 @live_out(
 ; ZVE32X-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; ZVE32X-NEXT:  [[ENTRY:.*:]]
-; ZVE32X-NEXT:    br label %[[VECTOR_PH:.*]]
+; ZVE32X-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; ZVE32X-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; ZVE32X:       [[VECTOR_PH]]:
 ; ZVE32X-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; ZVE32X:       [[VECTOR_BODY]]:
@@ -77,8 +100,18 @@ define i32 @live_out(ptr %p, i64 %n) {
 ; ZVE32X-NEXT:    [[TMP4:%.*]] = sub i32 [[TMP0]], 1
 ; ZVE32X-NEXT:    [[TMP5:%.*]] = extractelement <vscale x 4 x i32> [[VP_OP_LOAD]], i32 [[TMP4]]
 ; ZVE32X-NEXT:    br label %[[EXIT:.*]]
+; ZVE32X:       [[SCALAR_PH]]:
+; ZVE32X-NEXT:    br label %[[LOOP:.*]]
+; ZVE32X:       [[LOOP]]:
+; ZVE32X-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; ZVE32X-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P]], i64 [[IV]]
+; ZVE32X-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP]], align 4
+; ZVE32X-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; ZVE32X-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; ZVE32X-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; ZVE32X:       [[EXIT]]:
-; ZVE32X-NEXT:    ret i32 [[TMP5]]
+; ZVE32X-NEXT:    [[RET:%.*]] = phi i32 [ [[LD]], %[[LOOP]] ], [ [[TMP5]], %[[MIDDLE_BLOCK]] ]
+; ZVE32X-NEXT:    ret i32 [[RET]]
 ;
 entry:
   br label %loop

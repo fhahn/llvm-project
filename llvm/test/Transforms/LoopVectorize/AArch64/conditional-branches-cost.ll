@@ -520,7 +520,8 @@ define i32 @header_mask_and_invariant_compare(ptr %A, ptr %B, ptr %C, ptr %D, pt
 ; COMMON_PRED-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[C:%.*]], ptr [[D:%.*]], ptr [[E:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; COMMON_PRED-NEXT:  [[ENTRY:.*:]]
 ; COMMON_PRED-NEXT:    [[TMP0:%.*]] = add i64 [[N]], 1
-; COMMON_PRED-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
+; COMMON_PRED-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[TMP0]], 0
+; COMMON_PRED-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_MEMCHECK:.*]]
 ; COMMON_PRED:       [[VECTOR_MEMCHECK]]:
 ; COMMON_PRED-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[E]], i64 4
 ; COMMON_PRED-NEXT:    [[TMP2:%.*]] = shl i64 [[N]], 2
@@ -556,7 +557,7 @@ define i32 @header_mask_and_invariant_compare(ptr %A, ptr %B, ptr %C, ptr %D, pt
 ; COMMON_PRED-NEXT:    [[BOUND148:%.*]] = icmp ult ptr [[C]], [[TMP4]]
 ; COMMON_PRED-NEXT:    [[FOUND_CONFLICT49:%.*]] = and i1 [[BOUND047]], [[BOUND148]]
 ; COMMON_PRED-NEXT:    [[CONFLICT_RDX50:%.*]] = or i1 [[CONFLICT_RDX46]], [[FOUND_CONFLICT49]]
-; COMMON_PRED-NEXT:    br i1 [[CONFLICT_RDX50]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; COMMON_PRED-NEXT:    br i1 [[CONFLICT_RDX50]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
 ; COMMON_PRED:       [[VECTOR_PH]]:
 ; COMMON_PRED-NEXT:    [[TMP8:%.*]] = call i64 @llvm.vscale.i64()
 ; COMMON_PRED-NEXT:    [[TMP9:%.*]] = shl nuw i64 [[TMP8]], 2
@@ -1219,7 +1220,8 @@ define void @test_conditional_interleave_group (ptr noalias %src.1, ptr noalias 
 ; COMMON_PRED-SAME: ptr noalias [[SRC_1:%.*]], ptr noalias [[SRC_2:%.*]], ptr noalias [[SRC_3:%.*]], ptr noalias [[SRC_4:%.*]], ptr noalias [[DST:%.*]], i64 [[N:%.*]]) #[[ATTR2:[0-9]+]] {
 ; COMMON_PRED-NEXT:  [[ENTRY:.*:]]
 ; COMMON_PRED-NEXT:    [[TMP0:%.*]] = add i64 [[N]], 1
-; COMMON_PRED-NEXT:    br label %[[VECTOR_SCEVCHECK:.*]]
+; COMMON_PRED-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[TMP0]], 0
+; COMMON_PRED-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
 ; COMMON_PRED:       [[VECTOR_SCEVCHECK]]:
 ; COMMON_PRED-NEXT:    [[MUL:%.*]] = call { i64, i1 } @llvm.umul.with.overflow.i64(i64 16, i64 [[N]])
 ; COMMON_PRED-NEXT:    [[MUL_RESULT:%.*]] = extractvalue { i64, i1 } [[MUL]], 0
@@ -1237,7 +1239,7 @@ define void @test_conditional_interleave_group (ptr noalias %src.1, ptr noalias 
 ; COMMON_PRED-NEXT:    [[TMP9:%.*]] = or i1 [[TMP8]], [[MUL_OVERFLOW]]
 ; COMMON_PRED-NEXT:    [[TMP10:%.*]] = or i1 [[TMP3]], [[TMP6]]
 ; COMMON_PRED-NEXT:    [[TMP11:%.*]] = or i1 [[TMP10]], [[TMP9]]
-; COMMON_PRED-NEXT:    br i1 [[TMP11]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; COMMON_PRED-NEXT:    br i1 [[TMP11]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
 ; COMMON_PRED:       [[VECTOR_PH]]:
 ; COMMON_PRED-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 0, i64 [[TMP0]])
 ; COMMON_PRED-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[TMP0]], i64 8)
@@ -1691,7 +1693,8 @@ define void @pred_udiv_select_cost(ptr %A, ptr %B, ptr %C, i64 %n, i8 %y) #1 {
 ; COMMON_PRED-NEXT:    [[A6:%.*]] = ptrtoaddr ptr [[A]] to i64
 ; COMMON_PRED-NEXT:    [[C5:%.*]] = ptrtoaddr ptr [[C]] to i64
 ; COMMON_PRED-NEXT:    [[TMP0:%.*]] = add i64 [[N]], 1
-; COMMON_PRED-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
+; COMMON_PRED-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[TMP0]], 0
+; COMMON_PRED-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_MEMCHECK:.*]]
 ; COMMON_PRED:       [[VECTOR_MEMCHECK]]:
 ; COMMON_PRED-NEXT:    [[TMP1:%.*]] = call i64 @llvm.vscale.i64()
 ; COMMON_PRED-NEXT:    [[TMP2:%.*]] = shl nuw i64 [[TMP1]], 4
@@ -1703,7 +1706,7 @@ define void @pred_udiv_select_cost(ptr %A, ptr %B, ptr %C, i64 %n, i8 %y) #1 {
 ; COMMON_PRED-NEXT:    [[TMP7:%.*]] = sub i64 [[TMP6]], 1
 ; COMMON_PRED-NEXT:    [[DIFF_CHECK8:%.*]] = icmp ult i64 [[TMP7]], [[TMP3]]
 ; COMMON_PRED-NEXT:    [[CONFLICT_RDX:%.*]] = or i1 [[DIFF_CHECK]], [[DIFF_CHECK8]]
-; COMMON_PRED-NEXT:    br i1 [[CONFLICT_RDX]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; COMMON_PRED-NEXT:    br i1 [[CONFLICT_RDX]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
 ; COMMON_PRED:       [[VECTOR_PH]]:
 ; COMMON_PRED-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i64(i64 0, i64 [[TMP0]])
 ; COMMON_PRED-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[TMP0]], i64 [[TMP2]])

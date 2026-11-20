@@ -10,7 +10,8 @@ define void @test(i64 %n, ptr noalias %src0, ptr noalias %src1, ptr noalias %src
 ; IF-EVL-LABEL: define void @test(
 ; IF-EVL-SAME: i64 [[N:%.*]], ptr noalias [[SRC0:%.*]], ptr noalias [[SRC1:%.*]], ptr noalias [[SRC2:%.*]], ptr noalias [[DST:%.*]], i1 [[C1:%.*]], i1 [[C2:%.*]], i1 [[C3:%.*]]) #[[ATTR0:[0-9]+]] {
 ; IF-EVL-NEXT:  [[ENTRY:.*:]]
-; IF-EVL-NEXT:    br label %[[VECTOR_PH:.*]]
+; IF-EVL-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; IF-EVL-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; IF-EVL:       [[VECTOR_PH]]:
 ; IF-EVL-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <vscale x 4 x i1> poison, i1 [[C1]], i64 0
 ; IF-EVL-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <vscale x 4 x i1> [[BROADCAST_SPLATINSERT]], <vscale x 4 x i1> poison, <vscale x 4 x i32> zeroinitializer
@@ -48,6 +49,40 @@ define void @test(i64 %n, ptr noalias %src0, ptr noalias %src1, ptr noalias %src
 ; IF-EVL-NEXT:    br i1 [[TMP22]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; IF-EVL:       [[MIDDLE_BLOCK]]:
 ; IF-EVL-NEXT:    br label %[[EXIT:.*]]
+; IF-EVL:       [[SCALAR_PH]]:
+; IF-EVL-NEXT:    br label %[[LOOP:.*]]
+; IF-EVL:       [[LOOP]]:
+; IF-EVL-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
+; IF-EVL-NEXT:    br i1 [[C1]], label %[[LOAD_V0:.*]], label %[[CHECK_COND1:.*]]
+; IF-EVL:       [[CHECK_COND1]]:
+; IF-EVL-NEXT:    [[NOT_C2:%.*]] = xor i1 [[C2]], true
+; IF-EVL-NEXT:    [[COND1:%.*]] = or i1 [[C1]], [[NOT_C2]]
+; IF-EVL-NEXT:    br i1 [[COND1]], label %[[LOAD_V1:.*]], label %[[LOAD_V2_CHECK:.*]]
+; IF-EVL:       [[LOAD_V0]]:
+; IF-EVL-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i32, ptr [[SRC0]], i64 [[IV]]
+; IF-EVL-NEXT:    [[V0:%.*]] = load i32, ptr [[GEP0]], align 4
+; IF-EVL-NEXT:    br label %[[LOAD_V1]]
+; IF-EVL:       [[LOAD_V1]]:
+; IF-EVL-NEXT:    [[VAL0:%.*]] = phi i32 [ [[V0]], %[[LOAD_V0]] ], [ 0, %[[CHECK_COND1]] ]
+; IF-EVL-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i32, ptr [[SRC1]], i64 [[IV]]
+; IF-EVL-NEXT:    [[V1:%.*]] = load i32, ptr [[GEP1]], align 4
+; IF-EVL-NEXT:    [[VAL1:%.*]] = add i32 [[V1]], [[VAL0]]
+; IF-EVL-NEXT:    br label %[[LOAD_V2_CHECK]]
+; IF-EVL:       [[LOAD_V2_CHECK]]:
+; IF-EVL-NEXT:    [[VAL2:%.*]] = phi i32 [ [[VAL1]], %[[LOAD_V1]] ], [ 0, %[[CHECK_COND1]] ]
+; IF-EVL-NEXT:    br i1 [[C3]], label %[[LOAD_V2:.*]], label %[[LATCH]]
+; IF-EVL:       [[LOAD_V2]]:
+; IF-EVL-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i32, ptr [[SRC2]], i64 [[IV]]
+; IF-EVL-NEXT:    [[V2:%.*]] = load i32, ptr [[GEP2]], align 4
+; IF-EVL-NEXT:    [[VAL3:%.*]] = add i32 [[V2]], [[VAL2]]
+; IF-EVL-NEXT:    br label %[[LATCH]]
+; IF-EVL:       [[LATCH]]:
+; IF-EVL-NEXT:    [[RESULT:%.*]] = phi i32 [ [[VAL3]], %[[LOAD_V2]] ], [ [[VAL2]], %[[LOAD_V2_CHECK]] ]
+; IF-EVL-NEXT:    [[OUT:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IV]]
+; IF-EVL-NEXT:    store i32 [[RESULT]], ptr [[OUT]], align 4
+; IF-EVL-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; IF-EVL-NEXT:    [[EXITCOND:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; IF-EVL-NEXT:    br i1 [[EXITCOND]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; IF-EVL:       [[EXIT]]:
 ; IF-EVL-NEXT:    ret void
 ;
@@ -183,7 +218,8 @@ define void @nested_mask_two_reductions(ptr %p, ptr %q, i64 %n, ptr %out) {
 ; IF-EVL-LABEL: define void @nested_mask_two_reductions(
 ; IF-EVL-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i64 [[N:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; IF-EVL-NEXT:  [[ENTRY:.*:]]
-; IF-EVL-NEXT:    br label %[[VECTOR_PH:.*]]
+; IF-EVL-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; IF-EVL-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; IF-EVL:       [[VECTOR_PH]]:
 ; IF-EVL-NEXT:    [[TMP0:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 ; IF-EVL-NEXT:    br label %[[VECTOR_BODY:.*]]
@@ -213,15 +249,43 @@ define void @nested_mask_two_reductions(ptr %p, ptr %q, i64 %n, ptr %out) {
 ; IF-EVL-NEXT:    [[AVL_NEXT]] = sub nuw i64 [[AVL]], [[TMP2]]
 ; IF-EVL-NEXT:    [[VEC_IND_NEXT]] = add <vscale x 2 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
 ; IF-EVL-NEXT:    [[TMP14:%.*]] = icmp eq i64 [[AVL_NEXT]], 0
-; IF-EVL-NEXT:    br i1 [[TMP14]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
+; IF-EVL-NEXT:    br i1 [[TMP14]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; IF-EVL:       [[MIDDLE_BLOCK]]:
 ; IF-EVL-NEXT:    [[TMP15:%.*]] = call i64 @llvm.vector.reduce.add.nxv2i64(<vscale x 2 x i64> [[TMP12]])
 ; IF-EVL-NEXT:    [[TMP16:%.*]] = call i64 @llvm.vector.reduce.add.nxv2i64(<vscale x 2 x i64> [[TMP13]])
 ; IF-EVL-NEXT:    br label %[[EXIT:.*]]
+; IF-EVL:       [[SCALAR_PH]]:
+; IF-EVL-NEXT:    br label %[[LOOP:.*]]
+; IF-EVL:       [[LOOP]]:
+; IF-EVL-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
+; IF-EVL-NEXT:    [[A:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[A_NEXT:%.*]], %[[LATCH]] ]
+; IF-EVL-NEXT:    [[A2:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[A2_NEXT:%.*]], %[[LATCH]] ]
+; IF-EVL-NEXT:    [[GP:%.*]] = getelementptr i32, ptr [[P]], i64 [[IV]]
+; IF-EVL-NEXT:    [[VP:%.*]] = load i32, ptr [[GP]], align 4
+; IF-EVL-NEXT:    [[C0:%.*]] = icmp ne i32 [[VP]], 0
+; IF-EVL-NEXT:    br i1 [[C0]], label %[[IF_OUTER:.*]], label %[[LATCH]]
+; IF-EVL:       [[IF_OUTER]]:
+; IF-EVL-NEXT:    [[GQ:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[IV]]
+; IF-EVL-NEXT:    [[VQ:%.*]] = load i32, ptr [[GQ]], align 4
+; IF-EVL-NEXT:    [[C1:%.*]] = icmp sgt i32 [[VQ]], 0
+; IF-EVL-NEXT:    br i1 [[C1]], label %[[IF_INNER:.*]], label %[[LATCH]]
+; IF-EVL:       [[IF_INNER]]:
+; IF-EVL-NEXT:    [[ADD:%.*]] = add i64 [[A]], [[IV]]
+; IF-EVL-NEXT:    [[SQ:%.*]] = mul i64 [[IV]], [[IV]]
+; IF-EVL-NEXT:    [[ADD2:%.*]] = add i64 [[A2]], [[SQ]]
+; IF-EVL-NEXT:    br label %[[LATCH]]
+; IF-EVL:       [[LATCH]]:
+; IF-EVL-NEXT:    [[A_NEXT]] = phi i64 [ [[A]], %[[LOOP]] ], [ [[A]], %[[IF_OUTER]] ], [ [[ADD]], %[[IF_INNER]] ]
+; IF-EVL-NEXT:    [[A2_NEXT]] = phi i64 [ [[A2]], %[[LOOP]] ], [ [[A2]], %[[IF_OUTER]] ], [ [[ADD2]], %[[IF_INNER]] ]
+; IF-EVL-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; IF-EVL-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; IF-EVL-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
 ; IF-EVL:       [[EXIT]]:
-; IF-EVL-NEXT:    store i64 [[TMP15]], ptr [[OUT]], align 8
+; IF-EVL-NEXT:    [[A_NEXT_LCSSA:%.*]] = phi i64 [ [[A_NEXT]], %[[LATCH]] ], [ [[TMP15]], %[[MIDDLE_BLOCK]] ]
+; IF-EVL-NEXT:    [[A2_NEXT_LCSSA:%.*]] = phi i64 [ [[A2_NEXT]], %[[LATCH]] ], [ [[TMP16]], %[[MIDDLE_BLOCK]] ]
+; IF-EVL-NEXT:    store i64 [[A_NEXT_LCSSA]], ptr [[OUT]], align 8
 ; IF-EVL-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
-; IF-EVL-NEXT:    store i64 [[TMP16]], ptr [[O1]], align 8
+; IF-EVL-NEXT:    store i64 [[A2_NEXT_LCSSA]], ptr [[O1]], align 8
 ; IF-EVL-NEXT:    ret void
 ;
 ; NO-VP-LABEL: define void @nested_mask_two_reductions(

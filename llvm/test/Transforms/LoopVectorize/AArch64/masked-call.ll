@@ -972,7 +972,8 @@ define void @test_widen_exp_v2(ptr noalias %p2, ptr noalias %p, i64 %n) #5 {
 ; TFA_INTERLEAVE-SAME: ptr noalias [[P2:%.*]], ptr noalias [[P:%.*]], i64 [[N:%.*]]) #[[ATTR1:[0-9]+]] {
 ; TFA_INTERLEAVE-NEXT:  [[ENTRY:.*:]]
 ; TFA_INTERLEAVE-NEXT:    [[TMP0:%.*]] = add i64 [[N]], 1
-; TFA_INTERLEAVE-NEXT:    br label %[[VECTOR_PH:.*]]
+; TFA_INTERLEAVE-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[TMP0]], 0
+; TFA_INTERLEAVE-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; TFA_INTERLEAVE:       [[VECTOR_PH]]:
 ; TFA_INTERLEAVE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = icmp ult i64 0, [[TMP0]]
 ; TFA_INTERLEAVE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY1:%.*]] = icmp ult i64 1, [[TMP0]]
@@ -1004,6 +1005,22 @@ define void @test_widen_exp_v2(ptr noalias %p2, ptr noalias %p, i64 %n) #5 {
 ; TFA_INTERLEAVE-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
 ; TFA_INTERLEAVE:       [[MIDDLE_BLOCK]]:
 ; TFA_INTERLEAVE-NEXT:    br label %[[END:.*]]
+; TFA_INTERLEAVE:       [[SCALAR_PH]]:
+; TFA_INTERLEAVE-NEXT:    br label %[[LOOP:.*]]
+; TFA_INTERLEAVE:       [[LOOP]]:
+; TFA_INTERLEAVE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_END:.*]] ]
+; TFA_INTERLEAVE-NEXT:    [[LD:%.*]] = load double, ptr [[P2]], align 8
+; TFA_INTERLEAVE-NEXT:    [[EXP:%.*]] = tail call double @llvm.exp.f64(double [[LD]]) #[[ATTR7]]
+; TFA_INTERLEAVE-NEXT:    [[COND1:%.*]] = fcmp ogt double [[EXP]], 0.000000e+00
+; TFA_INTERLEAVE-NEXT:    br i1 [[COND1]], label %[[LOOP_MIDDLE:.*]], label %[[LOOP_END]]
+; TFA_INTERLEAVE:       [[LOOP_MIDDLE]]:
+; TFA_INTERLEAVE-NEXT:    br label %[[LOOP_END]]
+; TFA_INTERLEAVE:       [[LOOP_END]]:
+; TFA_INTERLEAVE-NEXT:    [[SINK:%.*]] = phi double [ 0.000000e+00, %[[LOOP_MIDDLE]] ], [ 1.000000e+00, %[[LOOP]] ]
+; TFA_INTERLEAVE-NEXT:    store double [[SINK]], ptr [[P]], align 8
+; TFA_INTERLEAVE-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; TFA_INTERLEAVE-NEXT:    [[COND2:%.*]] = icmp eq i64 [[IV]], [[N]]
+; TFA_INTERLEAVE-NEXT:    br i1 [[COND2]], label %[[END]], label %[[LOOP]], !llvm.loop [[LOOP8:![0-9]+]]
 ; TFA_INTERLEAVE:       [[END]]:
 ; TFA_INTERLEAVE-NEXT:    ret void
 ;

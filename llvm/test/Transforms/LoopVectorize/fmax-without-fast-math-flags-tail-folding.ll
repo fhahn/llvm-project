@@ -6,8 +6,9 @@
 define float @fmaxnum(ptr %src, i64 %n) {
 ; IC1-LABEL: define float @fmaxnum(
 ; IC1-SAME: ptr [[SRC:%.*]], i64 [[N:%.*]]) {
-; IC1-NEXT:  [[ENTRY:.*:]]
-; IC1-NEXT:    br label %[[VECTOR_PH:.*]]
+; IC1-NEXT:  [[ENTRY:.*]]:
+; IC1-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; IC1-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; IC1:       [[VECTOR_PH]]:
 ; IC1-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <4 x i1> @llvm.get.active.lane.mask.v4i1.i64(i64 0, i64 [[N]])
 ; IC1-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 4)
@@ -34,12 +35,14 @@ define float @fmaxnum(ptr %src, i64 %n) {
 ; IC1-NEXT:    [[TMP9:%.*]] = select i1 [[TMP4]], i64 [[INDEX]], i64 [[N]]
 ; IC1-NEXT:    [[TMP10:%.*]] = call float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[TMP8]])
 ; IC1-NEXT:    [[TMP11:%.*]] = xor i1 [[TMP4]], true
-; IC1-NEXT:    br i1 [[TMP11]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; IC1-NEXT:    br i1 [[TMP11]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; IC1:       [[SCALAR_PH]]:
+; IC1-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[TMP9]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; IC1-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP10]], %[[MIDDLE_BLOCK]] ], [ -1.000000e+07, %[[ENTRY]] ]
 ; IC1-NEXT:    br label %[[LOOP:.*]]
 ; IC1:       [[LOOP]]:
-; IC1-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP9]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; IC1-NEXT:    [[MAX:%.*]] = phi float [ [[TMP10]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
+; IC1-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; IC1-NEXT:    [[MAX:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
 ; IC1-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw float, ptr [[SRC]], i64 [[IV]]
 ; IC1-NEXT:    [[L:%.*]] = load float, ptr [[GEP_SRC]], align 4
 ; IC1-NEXT:    [[MAX_NEXT]] = call float @llvm.maxnum.f32(float [[L]], float [[MAX]])
@@ -52,8 +55,9 @@ define float @fmaxnum(ptr %src, i64 %n) {
 ;
 ; IC2-LABEL: define float @fmaxnum(
 ; IC2-SAME: ptr [[SRC:%.*]], i64 [[N:%.*]]) {
-; IC2-NEXT:  [[ENTRY:.*:]]
-; IC2-NEXT:    br label %[[VECTOR_PH:.*]]
+; IC2-NEXT:  [[ENTRY:.*]]:
+; IC2-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; IC2-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; IC2:       [[VECTOR_PH]]:
 ; IC2-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 0, i64 [[N]])
 ; IC2-NEXT:    [[EXTRACT_ENTRY_ALM_PART:%.*]] = call <4 x i1> @llvm.vector.extract.v4i1.v8i1(<8 x i1> [[ACTIVE_LANE_MASK_ENTRY]], i64 0)
@@ -93,12 +97,14 @@ define float @fmaxnum(ptr %src, i64 %n) {
 ; IC2-NEXT:    [[RDX_MINMAX:%.*]] = call <4 x float> @llvm.maxnum.v4f32(<4 x float> [[TMP12]], <4 x float> [[TMP13]])
 ; IC2-NEXT:    [[TMP15:%.*]] = call float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[RDX_MINMAX]])
 ; IC2-NEXT:    [[TMP16:%.*]] = xor i1 [[TMP7]], true
-; IC2-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; IC2-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; IC2:       [[SCALAR_PH]]:
+; IC2-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[TMP14]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; IC2-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP15]], %[[MIDDLE_BLOCK]] ], [ -1.000000e+07, %[[ENTRY]] ]
 ; IC2-NEXT:    br label %[[LOOP:.*]]
 ; IC2:       [[LOOP]]:
-; IC2-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP14]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; IC2-NEXT:    [[MAX:%.*]] = phi float [ [[TMP15]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
+; IC2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; IC2-NEXT:    [[MAX:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
 ; IC2-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw float, ptr [[SRC]], i64 [[IV]]
 ; IC2-NEXT:    [[L:%.*]] = load float, ptr [[GEP_SRC]], align 4
 ; IC2-NEXT:    [[MAX_NEXT]] = call float @llvm.maxnum.f32(float [[L]], float [[MAX]])
@@ -132,7 +138,8 @@ define float @fmaximumnum_start_may_be_snan(ptr %src, float %start, i64 %n) {
 ; IC1-LABEL: define float @fmaximumnum_start_may_be_snan(
 ; IC1-SAME: ptr [[SRC:%.*]], float [[START:%.*]], i64 [[N:%.*]]) {
 ; IC1-NEXT:  [[ENTRY:.*:]]
-; IC1-NEXT:    br label %[[VECTOR_PH:.*]]
+; IC1-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; IC1-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; IC1:       [[VECTOR_PH]]:
 ; IC1-NEXT:    [[TMP6:%.*]] = insertelement <4 x float> splat (float -qnan), float [[START]], i64 0
 ; IC1-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <4 x i1> @llvm.get.active.lane.mask.v4i1.i64(i64 0, i64 [[N]])
@@ -154,13 +161,26 @@ define float @fmaximumnum_start_may_be_snan(ptr %src, float %start, i64 %n) {
 ; IC1-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[ACTIVE_LANE_MASK]], <4 x float> [[TMP1]], <4 x float> [[VEC_PHI]]
 ; IC1-NEXT:    [[TMP5:%.*]] = call float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[TMP4]])
 ; IC1-NEXT:    br label %[[EXIT:.*]]
+; IC1:       [[SCALAR_PH]]:
+; IC1-NEXT:    br label %[[LOOP:.*]]
+; IC1:       [[LOOP]]:
+; IC1-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; IC1-NEXT:    [[MAX:%.*]] = phi float [ [[START]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
+; IC1-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw float, ptr [[SRC]], i64 [[IV]]
+; IC1-NEXT:    [[L:%.*]] = load float, ptr [[GEP_SRC]], align 4
+; IC1-NEXT:    [[MAX_NEXT]] = call float @llvm.maximumnum.f32(float [[MAX]], float [[L]])
+; IC1-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; IC1-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; IC1-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
 ; IC1:       [[EXIT]]:
-; IC1-NEXT:    ret float [[TMP5]]
+; IC1-NEXT:    [[MAX_NEXT_LCSSA:%.*]] = phi float [ [[MAX_NEXT]], %[[LOOP]] ], [ [[TMP5]], %[[MIDDLE_BLOCK]] ]
+; IC1-NEXT:    ret float [[MAX_NEXT_LCSSA]]
 ;
 ; IC2-LABEL: define float @fmaximumnum_start_may_be_snan(
 ; IC2-SAME: ptr [[SRC:%.*]], float [[START:%.*]], i64 [[N:%.*]]) {
 ; IC2-NEXT:  [[ENTRY:.*:]]
-; IC2-NEXT:    br label %[[VECTOR_PH:.*]]
+; IC2-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; IC2-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; IC2:       [[VECTOR_PH]]:
 ; IC2-NEXT:    [[TMP9:%.*]] = insertelement <4 x float> splat (float -qnan), float [[START]], i64 0
 ; IC2-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 0, i64 [[N]])
@@ -193,8 +213,20 @@ define float @fmaximumnum_start_may_be_snan(ptr %src, float %start, i64 %n) {
 ; IC2-NEXT:    [[RDX_MINMAX:%.*]] = call <4 x float> @llvm.maximumnum.v4f32(<4 x float> [[TMP6]], <4 x float> [[TMP7]])
 ; IC2-NEXT:    [[TMP8:%.*]] = call float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[RDX_MINMAX]])
 ; IC2-NEXT:    br label %[[EXIT:.*]]
+; IC2:       [[SCALAR_PH]]:
+; IC2-NEXT:    br label %[[LOOP:.*]]
+; IC2:       [[LOOP]]:
+; IC2-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; IC2-NEXT:    [[MAX:%.*]] = phi float [ [[START]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
+; IC2-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw float, ptr [[SRC]], i64 [[IV]]
+; IC2-NEXT:    [[L:%.*]] = load float, ptr [[GEP_SRC]], align 4
+; IC2-NEXT:    [[MAX_NEXT]] = call float @llvm.maximumnum.f32(float [[MAX]], float [[L]])
+; IC2-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; IC2-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; IC2-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
 ; IC2:       [[EXIT]]:
-; IC2-NEXT:    ret float [[TMP8]]
+; IC2-NEXT:    [[MAX_NEXT_LCSSA:%.*]] = phi float [ [[MAX_NEXT]], %[[LOOP]] ], [ [[TMP8]], %[[MIDDLE_BLOCK]] ]
+; IC2-NEXT:    ret float [[MAX_NEXT_LCSSA]]
 ;
 entry:
   br label %loop

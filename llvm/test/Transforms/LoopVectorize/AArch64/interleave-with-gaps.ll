@@ -535,7 +535,8 @@ define i32 @load_factor_4_with_gap(i64 %n, ptr noalias %a) vscale_range(1,16) {
 ; CHECK-TF-LABEL: define i32 @load_factor_4_with_gap(
 ; CHECK-TF-SAME: i64 [[N:%.*]], ptr noalias [[A:%.*]]) #[[ATTR2:[0-9]+]] {
 ; CHECK-TF-NEXT:  [[ENTRY:.*:]]
-; CHECK-TF-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; CHECK-TF-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK-TF:       [[VECTOR_PH]]:
 ; CHECK-TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-TF-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 2
@@ -565,8 +566,26 @@ define i32 @load_factor_4_with_gap(i64 %n, ptr noalias %a) vscale_range(1,16) {
 ; CHECK-TF:       [[MIDDLE_BLOCK]]:
 ; CHECK-TF-NEXT:    [[TMP12:%.*]] = call i32 @llvm.vector.reduce.add.nxv4i32(<vscale x 4 x i32> [[TMP9]])
 ; CHECK-TF-NEXT:    br label %[[EXIT:.*]]
+; CHECK-TF:       [[SCALAR_PH]]:
+; CHECK-TF-NEXT:    br label %[[LOOP:.*]]
+; CHECK-TF:       [[LOOP]]:
+; CHECK-TF-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-TF-NEXT:    [[RDX:%.*]] = phi i32 [ 0, %[[SCALAR_PH]] ], [ [[RDX_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-TF-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i32], ptr [[A]], i64 [[IV]], i32 0
+; CHECK-TF-NEXT:    [[LD1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
+; CHECK-TF-NEXT:    [[ADD:%.*]] = add nsw i32 [[RDX]], [[LD1]]
+; CHECK-TF-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [4 x i32], ptr [[A]], i64 [[IV]], i32 1
+; CHECK-TF-NEXT:    [[LD2:%.*]] = load i32, ptr [[ARRAYIDX1]], align 4
+; CHECK-TF-NEXT:    [[ADD1:%.*]] = add nsw i32 [[ADD]], [[LD2]]
+; CHECK-TF-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [4 x i32], ptr [[A]], i64 [[IV]], i32 3
+; CHECK-TF-NEXT:    [[LD3:%.*]] = load i32, ptr [[ARRAYIDX2]], align 4
+; CHECK-TF-NEXT:    [[RDX_NEXT]] = add nsw i32 [[ADD1]], [[LD3]]
+; CHECK-TF-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-TF-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-TF-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; CHECK-TF:       [[EXIT]]:
-; CHECK-TF-NEXT:    ret i32 [[TMP12]]
+; CHECK-TF-NEXT:    [[RDX_NEXT_LCSSA:%.*]] = phi i32 [ [[RDX_NEXT]], %[[LOOP]] ], [ [[TMP12]], %[[MIDDLE_BLOCK]] ]
+; CHECK-TF-NEXT:    ret i32 [[RDX_NEXT_LCSSA]]
 ;
 entry:
   br label %loop

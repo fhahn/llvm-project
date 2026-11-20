@@ -6951,7 +6951,8 @@ void LoopVectorizationPlanner::addMinimumIterationCheck(
           : nullptr;
   RUN_VPLAN_PASS(VPlanTransforms::addMinimumIterationCheck, Plan, VF, UF,
                  MinProfitableTripCount, GuardedPlan.requiresScalarEpilogue(),
-                 GuardedPlan.hasTailFolded(), OrigLoop, BranchWeights,
+                 GuardedPlan.hasTailFolded() ? &GuardedPlan : nullptr, OrigLoop,
+                 BranchWeights,
                  OrigLoop->getLoopPredecessor()->getTerminator()->getDebugLoc(),
                  PSE, Plan.getEntry());
 }

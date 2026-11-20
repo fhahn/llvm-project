@@ -11,7 +11,8 @@ define i64 @tc_may_wrap(i32 %n) {
 ; DATA-LABEL: define i64 @tc_may_wrap(
 ; DATA-SAME: i32 [[N:%.*]]) {
 ; DATA-NEXT:  [[ENTRY:.*:]]
-; DATA-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i32 [[N]], 0
+; DATA-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA:       [[VECTOR_PH]]:
 ; DATA-NEXT:    [[N_RND_UP:%.*]] = add i32 [[N]], 3
 ; DATA-NEXT:    [[TMP0:%.*]] = and i32 [[N_RND_UP]], 3
@@ -29,13 +30,24 @@ define i64 @tc_may_wrap(i32 %n) {
 ; DATA-NEXT:    [[TMP3:%.*]] = select <4 x i1> [[ACTIVE_LANE_MASK]], <4 x i64> [[TMP1]], <4 x i64> [[VEC_PHI]]
 ; DATA-NEXT:    [[TMP4:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP3]])
 ; DATA-NEXT:    br label %[[EXIT:.*]]
+; DATA:       [[SCALAR_PH]]:
+; DATA-NEXT:    br label %[[LOOP:.*]]
+; DATA:       [[LOOP]]:
+; DATA-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; DATA-NEXT:    [[RED:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[RED_NEXT:%.*]], %[[LOOP]] ]
+; DATA-NEXT:    [[RED_NEXT]] = add i64 [[RED]], 1
+; DATA-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
+; DATA-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], [[N]]
+; DATA-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; DATA:       [[EXIT]]:
-; DATA-NEXT:    ret i64 [[TMP4]]
+; DATA-NEXT:    [[RED_NEXT_LCSSA:%.*]] = phi i64 [ [[RED_NEXT]], %[[LOOP]] ], [ [[TMP4]], %[[MIDDLE_BLOCK]] ]
+; DATA-NEXT:    ret i64 [[RED_NEXT_LCSSA]]
 ;
 ; DATA-CF-LABEL: define i64 @tc_may_wrap(
 ; DATA-CF-SAME: i32 [[N:%.*]]) {
 ; DATA-CF-NEXT:  [[ENTRY:.*:]]
-; DATA-CF-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA-CF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i32 [[N]], 0
+; DATA-CF-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA-CF:       [[VECTOR_PH]]:
 ; DATA-CF-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <4 x i1> @llvm.get.active.lane.mask.v4i1.i32(i32 0, i32 [[N]])
 ; DATA-CF-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i32 @llvm.usub.sat.i32(i32 [[N]], i32 4)
@@ -54,8 +66,18 @@ define i64 @tc_may_wrap(i32 %n) {
 ; DATA-CF-NEXT:    [[TMP3:%.*]] = select <4 x i1> [[ACTIVE_LANE_MASK]], <4 x i64> [[TMP0]], <4 x i64> [[VEC_PHI]]
 ; DATA-CF-NEXT:    [[TMP4:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP3]])
 ; DATA-CF-NEXT:    br label %[[EXIT:.*]]
+; DATA-CF:       [[SCALAR_PH]]:
+; DATA-CF-NEXT:    br label %[[LOOP:.*]]
+; DATA-CF:       [[LOOP]]:
+; DATA-CF-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; DATA-CF-NEXT:    [[RED:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[RED_NEXT:%.*]], %[[LOOP]] ]
+; DATA-CF-NEXT:    [[RED_NEXT]] = add i64 [[RED]], 1
+; DATA-CF-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
+; DATA-CF-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], [[N]]
+; DATA-CF-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
 ; DATA-CF:       [[EXIT]]:
-; DATA-CF-NEXT:    ret i64 [[TMP4]]
+; DATA-CF-NEXT:    [[RED_NEXT_LCSSA:%.*]] = phi i64 [ [[RED_NEXT]], %[[LOOP]] ], [ [[TMP4]], %[[MIDDLE_BLOCK]] ]
+; DATA-CF-NEXT:    ret i64 [[RED_NEXT_LCSSA]]
 ;
 entry:
   br label %loop
@@ -90,7 +112,7 @@ define i64 @tc_known_non_zero(i32 %x) {
 ; DATA-NEXT:    [[TMP1]] = add <4 x i64> [[VEC_PHI]], splat (i64 1)
 ; DATA-NEXT:    [[INDEX_NEXT]] = add i32 [[INDEX]], 4
 ; DATA-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; DATA-NEXT:    br i1 [[TMP2]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
+; DATA-NEXT:    br i1 [[TMP2]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; DATA:       [[MIDDLE_BLOCK]]:
 ; DATA-NEXT:    [[TMP3:%.*]] = select <4 x i1> [[ACTIVE_LANE_MASK]], <4 x i64> [[TMP1]], <4 x i64> [[VEC_PHI]]
 ; DATA-NEXT:    [[TMP4:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP3]])
@@ -116,7 +138,7 @@ define i64 @tc_known_non_zero(i32 %x) {
 ; DATA-CF-NEXT:    [[TMP1:%.*]] = extractelement <4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
 ; DATA-CF-NEXT:    [[TMP2:%.*]] = xor i1 [[TMP1]], true
 ; DATA-CF-NEXT:    [[INDEX_NEXT]] = add i32 [[INDEX]], 4
-; DATA-CF-NEXT:    br i1 [[TMP2]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
+; DATA-CF-NEXT:    br i1 [[TMP2]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; DATA-CF:       [[MIDDLE_BLOCK]]:
 ; DATA-CF-NEXT:    [[TMP3:%.*]] = select <4 x i1> [[ACTIVE_LANE_MASK]], <4 x i64> [[TMP0]], <4 x i64> [[VEC_PHI]]
 ; DATA-CF-NEXT:    [[TMP4:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP3]])
@@ -143,10 +165,12 @@ exit:
 ; DATA: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; DATA: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
 ; DATA: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
-; DATA: [[LOOP3]] = distinct !{[[LOOP3]], [[META1]], [[META2]]}
+; DATA: [[LOOP3]] = distinct !{[[LOOP3]], [[META2]], [[META1]]}
+; DATA: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
 ;.
 ; DATA-CF: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; DATA-CF: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
 ; DATA-CF: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
-; DATA-CF: [[LOOP3]] = distinct !{[[LOOP3]], [[META1]], [[META2]]}
+; DATA-CF: [[LOOP3]] = distinct !{[[LOOP3]], [[META2]], [[META1]]}
+; DATA-CF: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
 ;.

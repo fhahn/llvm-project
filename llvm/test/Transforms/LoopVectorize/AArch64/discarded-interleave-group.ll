@@ -7,7 +7,8 @@ define void @urem_lookup(ptr noalias %src, ptr noalias %dst, ptr noalias %tbl, i
 ; CHECK-LABEL: define void @urem_lookup(
 ; CHECK-SAME: ptr noalias [[SRC:%.*]], ptr noalias [[DST:%.*]], ptr noalias [[TBL:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; CHECK-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 2
@@ -39,6 +40,23 @@ define void @urem_lookup(ptr noalias %src, ptr noalias %dst, ptr noalias %tbl, i
 ; CHECK-NEXT:    br i1 [[TMP11]], label %[[EXIT:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    br label %[[EXIT1:.*]]
+; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br label %[[LOOP1:.*]]
+; CHECK:       [[LOOP1]]:
+; CHECK-NEXT:    [[IV1:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP1]] ]
+; CHECK-NEXT:    [[GEP_SRC1:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[IV1]]
+; CHECK-NEXT:    [[X:%.*]] = load float, ptr [[GEP_SRC1]], align 4
+; CHECK-NEXT:    [[CLAMPED:%.*]] = urem i64 [[IV1]], 4
+; CHECK-NEXT:    [[GEP_TBL:%.*]] = getelementptr inbounds float, ptr [[TBL]], i64 [[CLAMPED]]
+; CHECK-NEXT:    [[T:%.*]] = load float, ptr [[GEP_TBL]], align 4
+; CHECK-NEXT:    [[M1:%.*]] = fmul float [[X]], [[T]]
+; CHECK-NEXT:    [[M2:%.*]] = fadd float [[M1]], [[X]]
+; CHECK-NEXT:    [[M3:%.*]] = fmul float [[M2]], [[T]]
+; CHECK-NEXT:    [[GEP_DST1:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[IV1]]
+; CHECK-NEXT:    store float [[M3]], ptr [[GEP_DST1]], align 4
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV1]], 1
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[EXIT1]], label %[[LOOP1]], !llvm.loop [[LOOP3:![0-9]+]]
 ; CHECK:       [[EXIT1]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -70,7 +88,8 @@ define void @over_conservative_merge(ptr noalias %A, ptr noalias %B, i64 %N) #0 
 ; CHECK-LABEL: define void @over_conservative_merge(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; CHECK-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 2
@@ -98,9 +117,26 @@ define void @over_conservative_merge(ptr noalias %A, ptr noalias %B, i64 %N) #0 
 ; CHECK-NEXT:    [[TMP8:%.*]] = xor i1 [[TMP7]], true
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <vscale x 4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP1]]
-; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[CLAMPED:%.*]] = urem i64 [[IV]], 4
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr float, ptr [[A]], i64 [[CLAMPED]]
+; CHECK-NEXT:    [[LA:%.*]] = load float, ptr [[GEP_A]], align 4
+; CHECK-NEXT:    [[M1:%.*]] = fmul float [[LA]], [[LA]]
+; CHECK-NEXT:    [[IDX0:%.*]] = shl nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[GEP_B0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[IDX0]]
+; CHECK-NEXT:    store float [[M1]], ptr [[GEP_B0]], align 4
+; CHECK-NEXT:    [[IDX1:%.*]] = add nuw nsw i64 [[IDX0]], 1
+; CHECK-NEXT:    [[GEP_B1:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[IDX1]]
+; CHECK-NEXT:    store float [[M1]], ptr [[GEP_B1]], align 4
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;

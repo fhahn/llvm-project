@@ -54,7 +54,8 @@ define i32 @select_partial_reduce_cond_after_add(ptr %a, ptr %b, i64 %n) {
 ; TF-LABEL: define i32 @select_partial_reduce_cond_after_add(
 ; TF-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; TF-NEXT:  [[ENTRY:.*:]]
-; TF-NEXT:    br label %[[VECTOR_PH:.*]]
+; TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; TF-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; TF:       [[VECTOR_PH]]:
 ; TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; TF-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 4
@@ -83,9 +84,8 @@ define i32 @select_partial_reduce_cond_after_add(ptr %a, ptr %b, i64 %n) {
 ; TF-NEXT:    br i1 [[TMP12]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; TF:       [[MIDDLE_BLOCK]]:
 ; TF-NEXT:    [[TMP13:%.*]] = call i32 @llvm.vector.reduce.add.nxv16i32(<vscale x 16 x i32> [[TMP10]])
-; TF-NEXT:    br label %[[EXIT:.*]]
-; TF:       [[EXIT]]:
-; TF-NEXT:    ret i32 [[TMP13]]
+; TF-NEXT:    br [[EXIT:label %.*]]
+; TF:       [[SCALAR_PH]]:
 ;
 entry:
   br label %loop
@@ -164,7 +164,8 @@ define i32 @blend_partial_reduce_mask_after_add(ptr %a, ptr %b, ptr %c, i64 %n) 
 ; TF-LABEL: define i32 @blend_partial_reduce_mask_after_add(
 ; TF-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[C:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; TF-NEXT:  [[ENTRY:.*:]]
-; TF-NEXT:    br label %[[VECTOR_PH:.*]]
+; TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; TF-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; TF:       [[VECTOR_PH]]:
 ; TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; TF-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 4
@@ -192,12 +193,11 @@ define i32 @blend_partial_reduce_mask_after_add(ptr %a, ptr %b, ptr %c, i64 %n) 
 ; TF-NEXT:    [[TMP11:%.*]] = extractelement <vscale x 16 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
 ; TF-NEXT:    [[TMP12:%.*]] = xor i1 [[TMP11]], true
 ; TF-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP1]]
-; TF-NEXT:    br i1 [[TMP12]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
+; TF-NEXT:    br i1 [[TMP12]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; TF:       [[MIDDLE_BLOCK]]:
 ; TF-NEXT:    [[TMP13:%.*]] = call i32 @llvm.vector.reduce.add.nxv4i32(<vscale x 4 x i32> [[PARTIAL_REDUCE]])
-; TF-NEXT:    br label %[[EXIT:.*]]
-; TF:       [[EXIT]]:
-; TF-NEXT:    ret i32 [[TMP13]]
+; TF-NEXT:    br [[EXIT:label %.*]]
+; TF:       [[SCALAR_PH]]:
 ;
 entry:
   br label %loop

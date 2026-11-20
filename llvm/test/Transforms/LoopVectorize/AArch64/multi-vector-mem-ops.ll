@@ -521,7 +521,8 @@ define i64 @find_last_i64_scaled_load(i64 %n, ptr noalias %data, i64 %threshold)
 ; CHECK-UF2-TF-LABEL: define i64 @find_last_i64_scaled_load(
 ; CHECK-UF2-TF-SAME: i64 [[N:%.*]], ptr noalias [[DATA:%.*]], i64 [[THRESHOLD:%.*]]) #[[ATTR0]] {
 ; CHECK-UF2-TF-NEXT:  [[ENTRY:.*:]]
-; CHECK-UF2-TF-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-UF2-TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; CHECK-UF2-TF-NEXT:    br i1 [[TC_WRAPPED]], [[SCALAR_PH:label %.*]], label %[[VECTOR_PH:.*]]
 ; CHECK-UF2-TF:       [[VECTOR_PH]]:
 ; CHECK-UF2-TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-UF2-TF-NEXT:    [[TMP2:%.*]] = shl nuw i64 [[TMP0]], 2
@@ -632,7 +633,8 @@ define void @extending_load(ptr noalias %dst, ptr %src, i64 %n) {
 ; CHECK-UF2-TF-LABEL: define void @extending_load(
 ; CHECK-UF2-TF-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-UF2-TF-NEXT:  [[ENTRY:.*:]]
-; CHECK-UF2-TF-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-UF2-TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; CHECK-UF2-TF-NEXT:    br i1 [[TC_WRAPPED]], [[SCALAR_PH:label %.*]], label %[[VECTOR_PH:.*]]
 ; CHECK-UF2-TF:       [[VECTOR_PH]]:
 ; CHECK-UF2-TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-UF2-TF-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 1
@@ -661,7 +663,7 @@ define void @extending_load(ptr noalias %dst, ptr %src, i64 %n) {
 ; CHECK-UF2-TF-NEXT:    [[TMP21:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
 ; CHECK-UF2-TF-NEXT:    [[TMP22:%.*]] = xor i1 [[TMP21]], true
 ; CHECK-UF2-TF-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP2]]
-; CHECK-UF2-TF-NEXT:    br i1 [[TMP22]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP16:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    br i1 [[TMP22]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP17:![0-9]+]]
 ; CHECK-UF2-TF:       [[MIDDLE_BLOCK]]:
 ;
 entry:
@@ -756,7 +758,8 @@ define void @reverse_stride(ptr noalias %c, ptr noalias  %a, ptr noalias %b, i64
 ; CHECK-UF2-TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.smin.i64(i64 [[N]], i64 0)
 ; CHECK-UF2-TF-NEXT:    [[TMP1:%.*]] = add i64 [[N]], 1
 ; CHECK-UF2-TF-NEXT:    [[TMP2:%.*]] = sub i64 [[TMP1]], [[TMP0]]
-; CHECK-UF2-TF-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-UF2-TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[TMP2]], 0
+; CHECK-UF2-TF-NEXT:    br i1 [[TC_WRAPPED]], [[SCALAR_PH:label %.*]], label %[[VECTOR_PH:.*]]
 ; CHECK-UF2-TF:       [[VECTOR_PH]]:
 ; CHECK-UF2-TF-NEXT:    [[TMP3:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-UF2-TF-NEXT:    [[TMP4:%.*]] = shl nuw i64 [[TMP3]], 2
@@ -799,7 +802,7 @@ define void @reverse_stride(ptr noalias %c, ptr noalias  %a, ptr noalias %b, i64
 ; CHECK-UF2-TF-NEXT:    [[TMP33:%.*]] = extractelement <vscale x 4 x i1> [[EXTRACT_NEXT_ALM_PART]], i64 0
 ; CHECK-UF2-TF-NEXT:    [[TMP34:%.*]] = xor i1 [[TMP33]], true
 ; CHECK-UF2-TF-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP5]]
-; CHECK-UF2-TF-NEXT:    br i1 [[TMP34]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP17:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    br i1 [[TMP34]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP19:![0-9]+]]
 ; CHECK-UF2-TF:       [[MIDDLE_BLOCK]]:
 ;
 entry:
@@ -885,7 +888,8 @@ define void @gather_nxv4i32_stride2(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-UF2-TF-LABEL: define void @gather_nxv4i32_stride2(
 ; CHECK-UF2-TF-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-UF2-TF-NEXT:  [[ENTRY:.*:]]
-; CHECK-UF2-TF-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-UF2-TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; CHECK-UF2-TF-NEXT:    br i1 [[TC_WRAPPED]], [[SCALAR_PH:label %.*]], label %[[VECTOR_PH:.*]]
 ; CHECK-UF2-TF:       [[VECTOR_PH]]:
 ; CHECK-UF2-TF-NEXT:    [[TMP0:%.*]] = icmp ult i64 0, [[N]]
 ; CHECK-UF2-TF-NEXT:    [[TMP1:%.*]] = icmp ult i64 1, [[N]]
@@ -919,7 +923,7 @@ define void @gather_nxv4i32_stride2(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-UF2-TF-NEXT:    [[TMP13]] = icmp ult i64 [[TMP12]], [[TRIP_COUNT_MINUS_VF]]
 ; CHECK-UF2-TF-NEXT:    [[TMP14:%.*]] = xor i1 [[TMP27]], true
 ; CHECK-UF2-TF-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], 2
-; CHECK-UF2-TF-NEXT:    br i1 [[TMP14]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP18:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    br i1 [[TMP14]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP21:![0-9]+]]
 ; CHECK-UF2-TF:       [[MIDDLE_BLOCK]]:
 ;
 entry:
@@ -990,27 +994,27 @@ define void @store_address(ptr noalias %x, ptr noalias %y, i64 %n) {
 ; CHECK-UF2-TF-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP2]], i64 0
 ; CHECK-UF2-TF-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[BROADCAST_SPLATINSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
 ; CHECK-UF2-TF-NEXT:    [[TMP3:%.*]] = shl nuw i64 [[TMP1]], 2
-; CHECK-UF2-TF-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 0, i64 [[TMP0]]), !dbg [[DBG19:![0-9]+]]
-; CHECK-UF2-TF-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[TMP0]], i64 [[TMP3]]), !dbg [[DBG19]]
+; CHECK-UF2-TF-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 0, i64 [[TMP0]]), !dbg [[DBG23:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[TMP0]], i64 [[TMP3]]), !dbg [[DBG23]]
 ; CHECK-UF2-TF-NEXT:    [[TMP4:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 ; CHECK-UF2-TF-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-UF2-TF:       [[VECTOR_BODY]]:
-; CHECK-UF2-TF-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ], !dbg [[DBG19]]
+; CHECK-UF2-TF-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ], !dbg [[DBG23]]
 ; CHECK-UF2-TF-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-UF2-TF-NEXT:    [[VEC_IND:%.*]] = phi <vscale x 2 x i64> [ [[TMP4]], %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ], !dbg [[DBG19]]
-; CHECK-UF2-TF-NEXT:    [[STEP_ADD:%.*]] = add nuw <vscale x 2 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]], !dbg [[DBG19]]
-; CHECK-UF2-TF-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[X]], <vscale x 2 x i64> [[VEC_IND]], !dbg [[DBG23:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    [[VEC_IND:%.*]] = phi <vscale x 2 x i64> [ [[TMP4]], %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ], !dbg [[DBG23]]
+; CHECK-UF2-TF-NEXT:    [[STEP_ADD:%.*]] = add nuw <vscale x 2 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]], !dbg [[DBG23]]
+; CHECK-UF2-TF-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[X]], <vscale x 2 x i64> [[VEC_IND]], !dbg [[DBG27:![0-9]+]]
 ; CHECK-UF2-TF-NEXT:    [[TMP5:%.*]] = extractelement <vscale x 2 x ptr> [[WIDE_GEP]], i64 0
-; CHECK-UF2-TF-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds [8 x i8], ptr [[X]], <vscale x 2 x i64> [[STEP_ADD]], !dbg [[DBG23]]
-; CHECK-UF2-TF-NEXT:    [[TMP6:%.*]] = call <vscale x 4 x ptr> @llvm.vector.insert.nxv4p0.nxv2p0(<vscale x 4 x ptr> poison, <vscale x 2 x ptr> [[WIDE_GEP]], i64 0), !dbg [[DBG24:![0-9]+]]
-; CHECK-UF2-TF-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x ptr> @llvm.vector.insert.nxv4p0.nxv2p0(<vscale x 4 x ptr> [[TMP6]], <vscale x 2 x ptr> [[WIDE_GEP1]], i64 2), !dbg [[DBG24]]
-; CHECK-UF2-TF-NEXT:    call void @llvm.masked.store.nxv4p0.p0(<vscale x 4 x ptr> [[TMP7]], ptr align 8 [[TMP5]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]]), !dbg [[DBG24]]
-; CHECK-UF2-TF-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]]), !dbg [[DBG19]]
-; CHECK-UF2-TF-NEXT:    [[TMP8:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0, !dbg [[DBG19]]
-; CHECK-UF2-TF-NEXT:    [[TMP9:%.*]] = xor i1 [[TMP8]], true, !dbg [[DBG19]]
-; CHECK-UF2-TF-NEXT:    [[VEC_IND_NEXT]] = add nuw <vscale x 2 x i64> [[STEP_ADD]], [[BROADCAST_SPLAT]], !dbg [[DBG19]]
-; CHECK-UF2-TF-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP3]], !dbg [[DBG19]]
-; CHECK-UF2-TF-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !dbg [[DBG19]], !llvm.loop [[LOOP25:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds [8 x i8], ptr [[X]], <vscale x 2 x i64> [[STEP_ADD]], !dbg [[DBG27]]
+; CHECK-UF2-TF-NEXT:    [[TMP6:%.*]] = call <vscale x 4 x ptr> @llvm.vector.insert.nxv4p0.nxv2p0(<vscale x 4 x ptr> poison, <vscale x 2 x ptr> [[WIDE_GEP]], i64 0), !dbg [[DBG28:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x ptr> @llvm.vector.insert.nxv4p0.nxv2p0(<vscale x 4 x ptr> [[TMP6]], <vscale x 2 x ptr> [[WIDE_GEP1]], i64 2), !dbg [[DBG28]]
+; CHECK-UF2-TF-NEXT:    call void @llvm.masked.store.nxv4p0.p0(<vscale x 4 x ptr> [[TMP7]], ptr align 8 [[TMP5]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]]), !dbg [[DBG28]]
+; CHECK-UF2-TF-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]]), !dbg [[DBG23]]
+; CHECK-UF2-TF-NEXT:    [[TMP8:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0, !dbg [[DBG23]]
+; CHECK-UF2-TF-NEXT:    [[TMP9:%.*]] = xor i1 [[TMP8]], true, !dbg [[DBG23]]
+; CHECK-UF2-TF-NEXT:    [[VEC_IND_NEXT]] = add nuw <vscale x 2 x i64> [[STEP_ADD]], [[BROADCAST_SPLAT]], !dbg [[DBG23]]
+; CHECK-UF2-TF-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP3]], !dbg [[DBG23]]
+; CHECK-UF2-TF-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !dbg [[DBG23]], !llvm.loop [[LOOP29:![0-9]+]]
 ; CHECK-UF2-TF:       [[MIDDLE_BLOCK]]:
 ;
 entry:
@@ -1151,7 +1155,7 @@ define void @i32_fold_wide_active_lane_mask(ptr noalias %x) vscale_range(1, 2) {
 ; CHECK-UF2-TF-NEXT:    store <vscale x 8 x i32> [[TMP9]], ptr [[TMP2]], align 4
 ; CHECK-UF2-TF-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; CHECK-UF2-TF-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], 16
-; CHECK-UF2-TF-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP26:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP30:![0-9]+]]
 ; CHECK-UF2-TF:       [[MIDDLE_BLOCK]]:
 ;
 entry:
@@ -1234,7 +1238,7 @@ define void @wide_active_lane_mask_all_true_incoming(ptr noalias %p) vscale_rang
 ; CHECK-UF2-TF-NEXT:    [[TMP8:%.*]] = extractelement <vscale x 8 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
 ; CHECK-UF2-TF-NEXT:    [[TMP9:%.*]] = xor i1 [[TMP8]], true
 ; CHECK-UF2-TF-NEXT:    [[VEC_IND_NEXT]] = add <vscale x 4 x i32> [[STEP_ADD]], [[TMP3]]
-; CHECK-UF2-TF-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP27:![0-9]+]]
+; CHECK-UF2-TF-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP31:![0-9]+]]
 ; CHECK-UF2-TF:       [[MIDDLE_BLOCK]]:
 ;
 entry:

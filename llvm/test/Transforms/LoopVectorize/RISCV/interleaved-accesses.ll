@@ -1633,12 +1633,13 @@ exit:
 define void @load_factor3_lut(ptr noalias %a, ptr noalias %lut, ptr noalias %out, i64 %n) vscale_range(2, 1024) {
 ; CHECK-LABEL: @load_factor3_lut(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
+; CHECK-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N:%.*]], 0
+; CHECK-NEXT:    br i1 [[TC_WRAPPED]], label [[SCALAR_PH:%.*]], label [[VECTOR_BODY:%.*]]
 ; CHECK:       vector.ph:
 ; CHECK-NEXT:    br label [[VECTOR_BODY1:%.*]]
 ; CHECK:       vector.body:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_BODY]] ], [ [[CURRENT_ITERATION_NEXT:%.*]], [[VECTOR_BODY1]] ]
-; CHECK-NEXT:    [[AVL:%.*]] = phi i64 [ [[N:%.*]], [[VECTOR_BODY]] ], [ [[AVL_NEXT:%.*]], [[VECTOR_BODY1]] ]
+; CHECK-NEXT:    [[AVL:%.*]] = phi i64 [ [[N]], [[VECTOR_BODY]] ], [ [[AVL_NEXT:%.*]], [[VECTOR_BODY1]] ]
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[AVL]], i32 2, i1 true)
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [3 x i8], ptr [[A:%.*]], i64 [[INDEX]], i32 0
 ; CHECK-NEXT:    [[INTERLEAVE_EVL:%.*]] = mul nuw nsw i32 [[TMP0]], 3
@@ -1667,6 +1668,32 @@ define void @load_factor3_lut(ptr noalias %a, ptr noalias %lut, ptr noalias %out
 ; CHECK-NEXT:    br i1 [[TMP12]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY1]], !llvm.loop [[LOOP13:![0-9]+]]
 ; CHECK:       middle.block:
 ; CHECK-NEXT:    br label [[EXIT:%.*]]
+; CHECK:       scalar.ph:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [3 x i8], ptr [[A]], i64 [[IV]], i32 0
+; CHECK-NEXT:    [[X0:%.*]] = load i8, ptr [[P0]], align 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds [3 x i8], ptr [[A]], i64 [[IV]], i32 1
+; CHECK-NEXT:    [[X1:%.*]] = load i8, ptr [[P1]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds [3 x i8], ptr [[A]], i64 [[IV]], i32 2
+; CHECK-NEXT:    [[X2:%.*]] = load i8, ptr [[P2]], align 1
+; CHECK-NEXT:    [[Z0:%.*]] = zext i8 [[X0]] to i64
+; CHECK-NEXT:    [[T0:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z0]]
+; CHECK-NEXT:    [[L0:%.*]] = load i64, ptr [[T0]], align 8
+; CHECK-NEXT:    [[Z1:%.*]] = zext i8 [[X1]] to i64
+; CHECK-NEXT:    [[T1:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z1]]
+; CHECK-NEXT:    [[L1:%.*]] = load i64, ptr [[T1]], align 8
+; CHECK-NEXT:    [[Z2:%.*]] = zext i8 [[X2]] to i64
+; CHECK-NEXT:    [[T2:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z2]]
+; CHECK-NEXT:    [[L2:%.*]] = load i64, ptr [[T2]], align 8
+; CHECK-NEXT:    [[ADD0:%.*]] = add i64 [[L0]], [[L1]]
+; CHECK-NEXT:    [[ADD1:%.*]] = add i64 [[ADD0]], [[L2]]
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 [[IV]]
+; CHECK-NEXT:    store i64 [[ADD1]], ptr [[Q]], align 8
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP14:![0-9]+]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
@@ -1736,12 +1763,13 @@ define void @load_factor3_lut(ptr noalias %a, ptr noalias %lut, ptr noalias %out
 ;
 ; SCALABLE-LABEL: @load_factor3_lut(
 ; SCALABLE-NEXT:  entry:
-; SCALABLE-NEXT:    br label [[VECTOR_BODY:%.*]]
+; SCALABLE-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N:%.*]], 0
+; SCALABLE-NEXT:    br i1 [[TC_WRAPPED]], label [[SCALAR_PH:%.*]], label [[VECTOR_BODY:%.*]]
 ; SCALABLE:       vector.ph:
 ; SCALABLE-NEXT:    br label [[VECTOR_BODY1:%.*]]
 ; SCALABLE:       vector.body:
 ; SCALABLE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_BODY]] ], [ [[CURRENT_ITERATION_NEXT:%.*]], [[VECTOR_BODY1]] ]
-; SCALABLE-NEXT:    [[AVL:%.*]] = phi i64 [ [[N:%.*]], [[VECTOR_BODY]] ], [ [[AVL_NEXT:%.*]], [[VECTOR_BODY1]] ]
+; SCALABLE-NEXT:    [[AVL:%.*]] = phi i64 [ [[N]], [[VECTOR_BODY]] ], [ [[AVL_NEXT:%.*]], [[VECTOR_BODY1]] ]
 ; SCALABLE-NEXT:    [[TMP0:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[AVL]], i32 2, i1 true)
 ; SCALABLE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [3 x i8], ptr [[A:%.*]], i64 [[INDEX]], i32 0
 ; SCALABLE-NEXT:    [[INTERLEAVE_EVL:%.*]] = mul nuw nsw i32 [[TMP0]], 3
@@ -1770,6 +1798,32 @@ define void @load_factor3_lut(ptr noalias %a, ptr noalias %lut, ptr noalias %out
 ; SCALABLE-NEXT:    br i1 [[TMP12]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY1]], !llvm.loop [[LOOP13:![0-9]+]]
 ; SCALABLE:       middle.block:
 ; SCALABLE-NEXT:    br label [[EXIT:%.*]]
+; SCALABLE:       scalar.ph:
+; SCALABLE-NEXT:    br label [[LOOP:%.*]]
+; SCALABLE:       loop:
+; SCALABLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; SCALABLE-NEXT:    [[P0:%.*]] = getelementptr inbounds [3 x i8], ptr [[A]], i64 [[IV]], i32 0
+; SCALABLE-NEXT:    [[X0:%.*]] = load i8, ptr [[P0]], align 1
+; SCALABLE-NEXT:    [[P1:%.*]] = getelementptr inbounds [3 x i8], ptr [[A]], i64 [[IV]], i32 1
+; SCALABLE-NEXT:    [[X1:%.*]] = load i8, ptr [[P1]], align 1
+; SCALABLE-NEXT:    [[P2:%.*]] = getelementptr inbounds [3 x i8], ptr [[A]], i64 [[IV]], i32 2
+; SCALABLE-NEXT:    [[X2:%.*]] = load i8, ptr [[P2]], align 1
+; SCALABLE-NEXT:    [[Z0:%.*]] = zext i8 [[X0]] to i64
+; SCALABLE-NEXT:    [[T0:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z0]]
+; SCALABLE-NEXT:    [[L0:%.*]] = load i64, ptr [[T0]], align 8
+; SCALABLE-NEXT:    [[Z1:%.*]] = zext i8 [[X1]] to i64
+; SCALABLE-NEXT:    [[T1:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z1]]
+; SCALABLE-NEXT:    [[L1:%.*]] = load i64, ptr [[T1]], align 8
+; SCALABLE-NEXT:    [[Z2:%.*]] = zext i8 [[X2]] to i64
+; SCALABLE-NEXT:    [[T2:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z2]]
+; SCALABLE-NEXT:    [[L2:%.*]] = load i64, ptr [[T2]], align 8
+; SCALABLE-NEXT:    [[ADD0:%.*]] = add i64 [[L0]], [[L1]]
+; SCALABLE-NEXT:    [[ADD1:%.*]] = add i64 [[ADD0]], [[L2]]
+; SCALABLE-NEXT:    [[Q:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 [[IV]]
+; SCALABLE-NEXT:    store i64 [[ADD1]], ptr [[Q]], align 8
+; SCALABLE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; SCALABLE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; SCALABLE-NEXT:    br i1 [[EC]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP14:![0-9]+]]
 ; SCALABLE:       exit:
 ; SCALABLE-NEXT:    ret void
 ;
@@ -1808,12 +1862,13 @@ exit:
 define void @load_factor4_lut(ptr noalias %a, ptr noalias %lut, ptr noalias %out, i64 %n) vscale_range(2, 1024) {
 ; CHECK-LABEL: @load_factor4_lut(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
+; CHECK-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N:%.*]], 0
+; CHECK-NEXT:    br i1 [[TC_WRAPPED]], label [[SCALAR_PH:%.*]], label [[VECTOR_BODY:%.*]]
 ; CHECK:       vector.ph:
 ; CHECK-NEXT:    br label [[VECTOR_BODY1:%.*]]
 ; CHECK:       vector.body:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_BODY]] ], [ [[CURRENT_ITERATION_NEXT:%.*]], [[VECTOR_BODY1]] ]
-; CHECK-NEXT:    [[AVL:%.*]] = phi i64 [ [[N:%.*]], [[VECTOR_BODY]] ], [ [[AVL_NEXT:%.*]], [[VECTOR_BODY1]] ]
+; CHECK-NEXT:    [[AVL:%.*]] = phi i64 [ [[N]], [[VECTOR_BODY]] ], [ [[AVL_NEXT:%.*]], [[VECTOR_BODY1]] ]
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[AVL]], i32 2, i1 true)
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[INDEX]], i32 0
 ; CHECK-NEXT:    [[INTERLEAVE_EVL:%.*]] = mul nuw nsw i32 [[TMP0]], 4
@@ -1844,9 +1899,41 @@ define void @load_factor4_lut(ptr noalias %a, ptr noalias %lut, ptr noalias %out
 ; CHECK-NEXT:    [[CURRENT_ITERATION_NEXT]] = add i64 [[TMP14]], [[INDEX]]
 ; CHECK-NEXT:    [[AVL_NEXT]] = sub nuw i64 [[AVL]], [[TMP14]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[AVL_NEXT]], 0
-; CHECK-NEXT:    br i1 [[TMP15]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY1]], !llvm.loop [[LOOP14:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP15]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY1]], !llvm.loop [[LOOP15:![0-9]+]]
 ; CHECK:       middle.block:
 ; CHECK-NEXT:    br label [[EXIT:%.*]]
+; CHECK:       scalar.ph:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]], i32 0
+; CHECK-NEXT:    [[X0:%.*]] = load i8, ptr [[P0]], align 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]], i32 1
+; CHECK-NEXT:    [[X1:%.*]] = load i8, ptr [[P1]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]], i32 2
+; CHECK-NEXT:    [[X2:%.*]] = load i8, ptr [[P2]], align 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]], i32 3
+; CHECK-NEXT:    [[X3:%.*]] = load i8, ptr [[P3]], align 1
+; CHECK-NEXT:    [[Z0:%.*]] = zext i8 [[X0]] to i64
+; CHECK-NEXT:    [[T0:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z0]]
+; CHECK-NEXT:    [[L0:%.*]] = load i64, ptr [[T0]], align 8
+; CHECK-NEXT:    [[Z1:%.*]] = zext i8 [[X1]] to i64
+; CHECK-NEXT:    [[T1:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z1]]
+; CHECK-NEXT:    [[L1:%.*]] = load i64, ptr [[T1]], align 8
+; CHECK-NEXT:    [[Z2:%.*]] = zext i8 [[X2]] to i64
+; CHECK-NEXT:    [[T2:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z2]]
+; CHECK-NEXT:    [[L2:%.*]] = load i64, ptr [[T2]], align 8
+; CHECK-NEXT:    [[Z3:%.*]] = zext i8 [[X3]] to i64
+; CHECK-NEXT:    [[T3:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z3]]
+; CHECK-NEXT:    [[L3:%.*]] = load i64, ptr [[T3]], align 8
+; CHECK-NEXT:    [[ADD0:%.*]] = add i64 [[L0]], [[L1]]
+; CHECK-NEXT:    [[ADD1:%.*]] = add i64 [[ADD0]], [[L2]]
+; CHECK-NEXT:    [[ADD2:%.*]] = add i64 [[ADD1]], [[L3]]
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 [[IV]]
+; CHECK-NEXT:    store i64 [[ADD2]], ptr [[Q]], align 8
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP16:![0-9]+]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
@@ -1927,12 +2014,13 @@ define void @load_factor4_lut(ptr noalias %a, ptr noalias %lut, ptr noalias %out
 ;
 ; SCALABLE-LABEL: @load_factor4_lut(
 ; SCALABLE-NEXT:  entry:
-; SCALABLE-NEXT:    br label [[VECTOR_BODY:%.*]]
+; SCALABLE-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N:%.*]], 0
+; SCALABLE-NEXT:    br i1 [[TC_WRAPPED]], label [[SCALAR_PH:%.*]], label [[VECTOR_BODY:%.*]]
 ; SCALABLE:       vector.ph:
 ; SCALABLE-NEXT:    br label [[VECTOR_BODY1:%.*]]
 ; SCALABLE:       vector.body:
 ; SCALABLE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_BODY]] ], [ [[CURRENT_ITERATION_NEXT:%.*]], [[VECTOR_BODY1]] ]
-; SCALABLE-NEXT:    [[AVL:%.*]] = phi i64 [ [[N:%.*]], [[VECTOR_BODY]] ], [ [[AVL_NEXT:%.*]], [[VECTOR_BODY1]] ]
+; SCALABLE-NEXT:    [[AVL:%.*]] = phi i64 [ [[N]], [[VECTOR_BODY]] ], [ [[AVL_NEXT:%.*]], [[VECTOR_BODY1]] ]
 ; SCALABLE-NEXT:    [[TMP0:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[AVL]], i32 2, i1 true)
 ; SCALABLE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[INDEX]], i32 0
 ; SCALABLE-NEXT:    [[INTERLEAVE_EVL:%.*]] = mul nuw nsw i32 [[TMP0]], 4
@@ -1963,9 +2051,41 @@ define void @load_factor4_lut(ptr noalias %a, ptr noalias %lut, ptr noalias %out
 ; SCALABLE-NEXT:    [[CURRENT_ITERATION_NEXT]] = add i64 [[TMP14]], [[INDEX]]
 ; SCALABLE-NEXT:    [[AVL_NEXT]] = sub nuw i64 [[AVL]], [[TMP14]]
 ; SCALABLE-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[AVL_NEXT]], 0
-; SCALABLE-NEXT:    br i1 [[TMP15]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY1]], !llvm.loop [[LOOP14:![0-9]+]]
+; SCALABLE-NEXT:    br i1 [[TMP15]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY1]], !llvm.loop [[LOOP15:![0-9]+]]
 ; SCALABLE:       middle.block:
 ; SCALABLE-NEXT:    br label [[EXIT:%.*]]
+; SCALABLE:       scalar.ph:
+; SCALABLE-NEXT:    br label [[LOOP:%.*]]
+; SCALABLE:       loop:
+; SCALABLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; SCALABLE-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]], i32 0
+; SCALABLE-NEXT:    [[X0:%.*]] = load i8, ptr [[P0]], align 1
+; SCALABLE-NEXT:    [[P1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]], i32 1
+; SCALABLE-NEXT:    [[X1:%.*]] = load i8, ptr [[P1]], align 1
+; SCALABLE-NEXT:    [[P2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]], i32 2
+; SCALABLE-NEXT:    [[X2:%.*]] = load i8, ptr [[P2]], align 1
+; SCALABLE-NEXT:    [[P3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]], i32 3
+; SCALABLE-NEXT:    [[X3:%.*]] = load i8, ptr [[P3]], align 1
+; SCALABLE-NEXT:    [[Z0:%.*]] = zext i8 [[X0]] to i64
+; SCALABLE-NEXT:    [[T0:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z0]]
+; SCALABLE-NEXT:    [[L0:%.*]] = load i64, ptr [[T0]], align 8
+; SCALABLE-NEXT:    [[Z1:%.*]] = zext i8 [[X1]] to i64
+; SCALABLE-NEXT:    [[T1:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z1]]
+; SCALABLE-NEXT:    [[L1:%.*]] = load i64, ptr [[T1]], align 8
+; SCALABLE-NEXT:    [[Z2:%.*]] = zext i8 [[X2]] to i64
+; SCALABLE-NEXT:    [[T2:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z2]]
+; SCALABLE-NEXT:    [[L2:%.*]] = load i64, ptr [[T2]], align 8
+; SCALABLE-NEXT:    [[Z3:%.*]] = zext i8 [[X3]] to i64
+; SCALABLE-NEXT:    [[T3:%.*]] = getelementptr inbounds i64, ptr [[LUT]], i64 [[Z3]]
+; SCALABLE-NEXT:    [[L3:%.*]] = load i64, ptr [[T3]], align 8
+; SCALABLE-NEXT:    [[ADD0:%.*]] = add i64 [[L0]], [[L1]]
+; SCALABLE-NEXT:    [[ADD1:%.*]] = add i64 [[ADD0]], [[L2]]
+; SCALABLE-NEXT:    [[ADD2:%.*]] = add i64 [[ADD1]], [[L3]]
+; SCALABLE-NEXT:    [[Q:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 [[IV]]
+; SCALABLE-NEXT:    store i64 [[ADD2]], ptr [[Q]], align 8
+; SCALABLE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; SCALABLE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; SCALABLE-NEXT:    br i1 [[EC]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP16:![0-9]+]]
 ; SCALABLE:       exit:
 ; SCALABLE-NEXT:    ret void
 ;

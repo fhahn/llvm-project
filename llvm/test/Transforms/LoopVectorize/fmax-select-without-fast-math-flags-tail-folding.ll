@@ -6,8 +6,9 @@
 define float @fmax_ogt_with_select(ptr %src, i64 %n) {
 ; DATA-LABEL: define float @fmax_ogt_with_select(
 ; DATA-SAME: ptr [[SRC:%.*]], i64 [[N:%.*]]) {
-; DATA-NEXT:  [[ENTRY:.*:]]
-; DATA-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA-NEXT:  [[ENTRY:.*]]:
+; DATA-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; DATA-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA:       [[VECTOR_PH]]:
 ; DATA-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 3
 ; DATA-NEXT:    [[TMP0:%.*]] = and i64 [[N_RND_UP]], 3
@@ -37,12 +38,14 @@ define float @fmax_ogt_with_select(ptr %src, i64 %n) {
 ; DATA-NEXT:    [[TMP14:%.*]] = select i1 [[TMP9]], i64 [[INDEX]], i64 [[N]]
 ; DATA-NEXT:    [[TMP15:%.*]] = call nnan float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[TMP13]])
 ; DATA-NEXT:    [[TMP16:%.*]] = xor i1 [[TMP9]], true
-; DATA-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; DATA-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; DATA:       [[SCALAR_PH]]:
+; DATA-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[TMP14]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; DATA-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP15]], %[[MIDDLE_BLOCK]] ], [ -1.000000e+07, %[[ENTRY]] ]
 ; DATA-NEXT:    br label %[[LOOP:.*]]
 ; DATA:       [[LOOP]]:
-; DATA-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP14]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; DATA-NEXT:    [[MAX:%.*]] = phi float [ [[TMP15]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
+; DATA-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; DATA-NEXT:    [[MAX:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
 ; DATA-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw float, ptr [[SRC]], i64 [[IV]]
 ; DATA-NEXT:    [[L:%.*]] = load float, ptr [[GEP_SRC]], align 4
 ; DATA-NEXT:    [[CMP:%.*]] = fcmp ogt float [[MAX]], [[L]]
@@ -56,8 +59,9 @@ define float @fmax_ogt_with_select(ptr %src, i64 %n) {
 ;
 ; DATA-AND-CONTROL-LABEL: define float @fmax_ogt_with_select(
 ; DATA-AND-CONTROL-SAME: ptr [[SRC:%.*]], i64 [[N:%.*]]) {
-; DATA-AND-CONTROL-NEXT:  [[ENTRY:.*:]]
-; DATA-AND-CONTROL-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA-AND-CONTROL-NEXT:  [[ENTRY:.*]]:
+; DATA-AND-CONTROL-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; DATA-AND-CONTROL-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA-AND-CONTROL:       [[VECTOR_PH]]:
 ; DATA-AND-CONTROL-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <4 x i1> @llvm.get.active.lane.mask.v4i1.i64(i64 0, i64 [[N]])
 ; DATA-AND-CONTROL-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 4)
@@ -88,12 +92,14 @@ define float @fmax_ogt_with_select(ptr %src, i64 %n) {
 ; DATA-AND-CONTROL-NEXT:    [[TMP14:%.*]] = select i1 [[TMP8]], i64 [[INDEX]], i64 [[N]]
 ; DATA-AND-CONTROL-NEXT:    [[TMP15:%.*]] = call nnan float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[TMP13]])
 ; DATA-AND-CONTROL-NEXT:    [[TMP16:%.*]] = xor i1 [[TMP8]], true
-; DATA-AND-CONTROL-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; DATA-AND-CONTROL-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; DATA-AND-CONTROL:       [[SCALAR_PH]]:
+; DATA-AND-CONTROL-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[TMP14]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; DATA-AND-CONTROL-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP15]], %[[MIDDLE_BLOCK]] ], [ -1.000000e+07, %[[ENTRY]] ]
 ; DATA-AND-CONTROL-NEXT:    br label %[[LOOP:.*]]
 ; DATA-AND-CONTROL:       [[LOOP]]:
-; DATA-AND-CONTROL-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP14]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; DATA-AND-CONTROL-NEXT:    [[MAX:%.*]] = phi float [ [[TMP15]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
+; DATA-AND-CONTROL-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; DATA-AND-CONTROL-NEXT:    [[MAX:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
 ; DATA-AND-CONTROL-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw float, ptr [[SRC]], i64 [[IV]]
 ; DATA-AND-CONTROL-NEXT:    [[L:%.*]] = load float, ptr [[GEP_SRC]], align 4
 ; DATA-AND-CONTROL-NEXT:    [[CMP:%.*]] = fcmp ogt float [[MAX]], [[L]]
@@ -127,8 +133,9 @@ exit:
 define float @fmax_ogt_with_select_ninf_inf_start(ptr %src, i64 %n) {
 ; DATA-LABEL: define float @fmax_ogt_with_select_ninf_inf_start(
 ; DATA-SAME: ptr [[SRC:%.*]], i64 [[N:%.*]]) {
-; DATA-NEXT:  [[ENTRY:.*:]]
-; DATA-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA-NEXT:  [[ENTRY:.*]]:
+; DATA-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; DATA-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA:       [[VECTOR_PH]]:
 ; DATA-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 3
 ; DATA-NEXT:    [[TMP0:%.*]] = and i64 [[N_RND_UP]], 3
@@ -158,12 +165,14 @@ define float @fmax_ogt_with_select_ninf_inf_start(ptr %src, i64 %n) {
 ; DATA-NEXT:    [[TMP14:%.*]] = select i1 [[TMP9]], i64 [[INDEX]], i64 [[N]]
 ; DATA-NEXT:    [[TMP15:%.*]] = call nnan float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[TMP13]])
 ; DATA-NEXT:    [[TMP16:%.*]] = xor i1 [[TMP9]], true
-; DATA-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; DATA-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; DATA:       [[SCALAR_PH]]:
+; DATA-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[TMP14]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; DATA-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP15]], %[[MIDDLE_BLOCK]] ], [ -inf, %[[ENTRY]] ]
 ; DATA-NEXT:    br label %[[LOOP:.*]]
 ; DATA:       [[LOOP]]:
-; DATA-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP14]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; DATA-NEXT:    [[MAX:%.*]] = phi float [ [[TMP15]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
+; DATA-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; DATA-NEXT:    [[MAX:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
 ; DATA-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw float, ptr [[SRC]], i64 [[IV]]
 ; DATA-NEXT:    [[L:%.*]] = load float, ptr [[GEP_SRC]], align 4
 ; DATA-NEXT:    [[CMP:%.*]] = fcmp ogt float [[MAX]], [[L]]
@@ -177,8 +186,9 @@ define float @fmax_ogt_with_select_ninf_inf_start(ptr %src, i64 %n) {
 ;
 ; DATA-AND-CONTROL-LABEL: define float @fmax_ogt_with_select_ninf_inf_start(
 ; DATA-AND-CONTROL-SAME: ptr [[SRC:%.*]], i64 [[N:%.*]]) {
-; DATA-AND-CONTROL-NEXT:  [[ENTRY:.*:]]
-; DATA-AND-CONTROL-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA-AND-CONTROL-NEXT:  [[ENTRY:.*]]:
+; DATA-AND-CONTROL-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; DATA-AND-CONTROL-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA-AND-CONTROL:       [[VECTOR_PH]]:
 ; DATA-AND-CONTROL-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <4 x i1> @llvm.get.active.lane.mask.v4i1.i64(i64 0, i64 [[N]])
 ; DATA-AND-CONTROL-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 4)
@@ -209,12 +219,14 @@ define float @fmax_ogt_with_select_ninf_inf_start(ptr %src, i64 %n) {
 ; DATA-AND-CONTROL-NEXT:    [[TMP14:%.*]] = select i1 [[TMP8]], i64 [[INDEX]], i64 [[N]]
 ; DATA-AND-CONTROL-NEXT:    [[TMP15:%.*]] = call nnan float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[TMP13]])
 ; DATA-AND-CONTROL-NEXT:    [[TMP16:%.*]] = xor i1 [[TMP8]], true
-; DATA-AND-CONTROL-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; DATA-AND-CONTROL-NEXT:    br i1 [[TMP16]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; DATA-AND-CONTROL:       [[SCALAR_PH]]:
+; DATA-AND-CONTROL-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[TMP14]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; DATA-AND-CONTROL-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP15]], %[[MIDDLE_BLOCK]] ], [ -inf, %[[ENTRY]] ]
 ; DATA-AND-CONTROL-NEXT:    br label %[[LOOP:.*]]
 ; DATA-AND-CONTROL:       [[LOOP]]:
-; DATA-AND-CONTROL-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP14]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; DATA-AND-CONTROL-NEXT:    [[MAX:%.*]] = phi float [ [[TMP15]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
+; DATA-AND-CONTROL-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; DATA-AND-CONTROL-NEXT:    [[MAX:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[MAX_NEXT:%.*]], %[[LOOP]] ]
 ; DATA-AND-CONTROL-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw float, ptr [[SRC]], i64 [[IV]]
 ; DATA-AND-CONTROL-NEXT:    [[L:%.*]] = load float, ptr [[GEP_SRC]], align 4
 ; DATA-AND-CONTROL-NEXT:    [[CMP:%.*]] = fcmp ogt float [[MAX]], [[L]]

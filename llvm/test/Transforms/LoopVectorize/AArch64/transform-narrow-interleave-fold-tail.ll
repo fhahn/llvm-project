@@ -61,7 +61,8 @@ define void @load_store_interleave_group(ptr noalias %data, i64 %n) vscale_range
 ; SVE-LABEL: define void @load_store_interleave_group(
 ; SVE-SAME: ptr noalias [[DATA:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; SVE-NEXT:  [[ENTRY:.*:]]
-; SVE-NEXT:    br label %[[VECTOR_PH:.*]]
+; SVE-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; SVE-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; SVE:       [[VECTOR_PH]]:
 ; SVE-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; SVE-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 1
@@ -87,9 +88,8 @@ define void @load_store_interleave_group(ptr noalias %data, i64 %n) vscale_range
 ; SVE-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP1]]
 ; SVE-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; SVE:       [[MIDDLE_BLOCK]]:
-; SVE-NEXT:    br label %[[EXIT:.*]]
-; SVE:       [[EXIT]]:
-; SVE-NEXT:    ret void
+; SVE-NEXT:    br [[EXIT:label %.*]]
+; SVE:       [[SCALAR_PH]]:
 ;
 entry:
   br label %loop

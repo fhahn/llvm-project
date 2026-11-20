@@ -12,7 +12,9 @@ define void @alias_mask(ptr noalias %a, ptr %b, ptr %c, i64 %n) {
 ; FINAL-NEXT:  ir-bb<entry>:
 ; FINAL-NEXT:    IR   %c2 = ptrtoaddr ptr %c to i64
 ; FINAL-NEXT:    IR   %b1 = ptrtoaddr ptr %b to i64
-; FINAL-NEXT:  Successor(s): vector.clamped.vf.check
+; FINAL-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; FINAL-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; FINAL-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.clamped.vf.check
 ; FINAL-EMPTY:
 ; FINAL-NEXT:  vector.clamped.vf.check:
 ; FINAL-NEXT:    WIDEN-INTRINSIC vp<[[VP4:%[0-9]+]]> = call llvm.loop.dependence.war.mask(ir<%b1>, ir<%c2>, ir<1>)

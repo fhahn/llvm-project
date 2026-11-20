@@ -13,7 +13,9 @@ define void @cse_duplicate_load(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -60,7 +62,9 @@ define void @no_cse_across_store(ptr %a, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -110,7 +114,9 @@ define void @two_masked_same_mask(ptr noalias %a, ptr noalias %b, ptr noalias %c
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -171,7 +177,9 @@ define void @two_masked_diff_mask(ptr noalias %a, ptr noalias %b, ptr noalias %c
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -247,7 +255,9 @@ define void @cse_three_duplicate_loads(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -297,7 +307,9 @@ define void @two_dup_groups(ptr noalias %a, ptr noalias %b, ptr noalias %out, i6
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -353,7 +365,9 @@ define void @cse_stronger_align_first(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -400,7 +414,9 @@ define void @no_cse_weaker_align_first(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -448,7 +464,9 @@ define void @no_cse_across_noalias_store(ptr noalias %a, ptr noalias %b, i64 %n)
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body
@@ -498,7 +516,9 @@ define void @dup_gather(ptr noalias %a, ptr noalias %idx, ptr noalias %out, i64 
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:  Successor(s): vector.ph
+; CHECK-NEXT:    EMIT vp<%tc.wrapped> = icmp eq ir<%n>, ir<0>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%tc.wrapped>
+; CHECK-NEXT:  Successor(s): ir-bb<scalar.ph>, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:  Successor(s): vector.body

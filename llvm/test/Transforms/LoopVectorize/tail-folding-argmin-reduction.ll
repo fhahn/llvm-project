@@ -8,7 +8,8 @@ define i64 @argmin_first_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA-LABEL: define i64 @argmin_first_index(
 ; DATA-SAME: ptr [[ARR:%.*]], i64 [[N:%.*]], i64 [[START:%.*]]) {
 ; DATA-NEXT:  [[ENTRY:.*:]]
-; DATA-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; DATA-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA:       [[VECTOR_PH]]:
 ; DATA-NEXT:    [[TMP4:%.*]] = call i64 @llvm.vscale.i64()
 ; DATA-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP4]], 1
@@ -49,8 +50,23 @@ define i64 @argmin_first_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA-NEXT:    [[TMP34:%.*]] = icmp eq i64 [[TMP30]], [[START]]
 ; DATA-NEXT:    [[TMP35:%.*]] = select i1 [[TMP34]], i64 0, i64 [[TMP33]]
 ; DATA-NEXT:    br label %[[FOR_END:.*]]
+; DATA:       [[SCALAR_PH]]:
+; DATA-NEXT:    br label %[[FOR_BODY:.*]]
+; DATA:       [[FOR_BODY]]:
+; DATA-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; DATA-NEXT:    [[RDX:%.*]] = phi i64 [ [[START]], %[[SCALAR_PH]] ], [ [[MIN:%.*]], %[[FOR_BODY]] ]
+; DATA-NEXT:    [[RDX2:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[SELECT:%.*]], %[[FOR_BODY]] ]
+; DATA-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARR]], i64 [[IV]]
+; DATA-NEXT:    [[TMP17:%.*]] = load i64, ptr [[ARRAYIDX]], align 4
+; DATA-NEXT:    [[CMP:%.*]] = icmp slt i64 [[TMP17]], [[RDX]]
+; DATA-NEXT:    [[SELECT]] = select i1 [[CMP]], i64 [[IV]], i64 [[RDX2]]
+; DATA-NEXT:    [[MIN]] = tail call i64 @llvm.smin.i64(i64 [[TMP17]], i64 [[RDX]])
+; DATA-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; DATA-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; DATA-NEXT:    br i1 [[EXITCOND_NOT]], label %[[FOR_END]], label %[[FOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
 ; DATA:       [[FOR_END]]:
-; DATA-NEXT:    ret i64 [[TMP35]]
+; DATA-NEXT:    [[SELECT_LCSSA:%.*]] = phi i64 [ [[SELECT]], %[[FOR_BODY]] ], [ [[TMP35]], %[[MIDDLE_BLOCK]] ]
+; DATA-NEXT:    ret i64 [[SELECT_LCSSA]]
 ;
 ; DATA_NO_LANEMASK-LABEL: define i64 @argmin_first_index(
 ; DATA_NO_LANEMASK-SAME: ptr [[ARR:%.*]], i64 [[N:%.*]], i64 [[START:%.*]]) {
@@ -105,7 +121,8 @@ define i64 @argmin_first_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA_AND_CONTROL-LABEL: define i64 @argmin_first_index(
 ; DATA_AND_CONTROL-SAME: ptr [[ARR:%.*]], i64 [[N:%.*]], i64 [[START:%.*]]) {
 ; DATA_AND_CONTROL-NEXT:  [[ENTRY:.*:]]
-; DATA_AND_CONTROL-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA_AND_CONTROL-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; DATA_AND_CONTROL-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA_AND_CONTROL:       [[VECTOR_PH]]:
 ; DATA_AND_CONTROL-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; DATA_AND_CONTROL-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 1
@@ -146,8 +163,23 @@ define i64 @argmin_first_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA_AND_CONTROL-NEXT:    [[TMP34:%.*]] = icmp eq i64 [[TMP30]], [[START]]
 ; DATA_AND_CONTROL-NEXT:    [[TMP35:%.*]] = select i1 [[TMP34]], i64 0, i64 [[TMP33]]
 ; DATA_AND_CONTROL-NEXT:    br label %[[FOR_END:.*]]
+; DATA_AND_CONTROL:       [[SCALAR_PH]]:
+; DATA_AND_CONTROL-NEXT:    br label %[[FOR_BODY:.*]]
+; DATA_AND_CONTROL:       [[FOR_BODY]]:
+; DATA_AND_CONTROL-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; DATA_AND_CONTROL-NEXT:    [[RDX:%.*]] = phi i64 [ [[START]], %[[SCALAR_PH]] ], [ [[MIN:%.*]], %[[FOR_BODY]] ]
+; DATA_AND_CONTROL-NEXT:    [[RDX2:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[SELECT:%.*]], %[[FOR_BODY]] ]
+; DATA_AND_CONTROL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARR]], i64 [[IV]]
+; DATA_AND_CONTROL-NEXT:    [[TMP17:%.*]] = load i64, ptr [[ARRAYIDX]], align 4
+; DATA_AND_CONTROL-NEXT:    [[CMP:%.*]] = icmp slt i64 [[TMP17]], [[RDX]]
+; DATA_AND_CONTROL-NEXT:    [[SELECT]] = select i1 [[CMP]], i64 [[IV]], i64 [[RDX2]]
+; DATA_AND_CONTROL-NEXT:    [[MIN]] = tail call i64 @llvm.smin.i64(i64 [[TMP17]], i64 [[RDX]])
+; DATA_AND_CONTROL-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; DATA_AND_CONTROL-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; DATA_AND_CONTROL-NEXT:    br i1 [[EXITCOND_NOT]], label %[[FOR_END]], label %[[FOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
 ; DATA_AND_CONTROL:       [[FOR_END]]:
-; DATA_AND_CONTROL-NEXT:    ret i64 [[TMP35]]
+; DATA_AND_CONTROL-NEXT:    [[SELECT_LCSSA:%.*]] = phi i64 [ [[SELECT]], %[[FOR_BODY]] ], [ [[TMP35]], %[[MIDDLE_BLOCK]] ]
+; DATA_AND_CONTROL-NEXT:    ret i64 [[SELECT_LCSSA]]
 ;
 entry:
   br label %for.body
@@ -174,7 +206,8 @@ define i64 @argmin_last_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA-LABEL: define i64 @argmin_last_index(
 ; DATA-SAME: ptr [[ARR:%.*]], i64 [[N:%.*]], i64 [[START:%.*]]) {
 ; DATA-NEXT:  [[ENTRY:.*:]]
-; DATA-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; DATA-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA:       [[VECTOR_PH]]:
 ; DATA-NEXT:    [[TMP4:%.*]] = call i64 @llvm.vscale.i64()
 ; DATA-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP4]], 1
@@ -204,7 +237,7 @@ define i64 @argmin_last_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP1]]
 ; DATA-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <vscale x 2 x i64> [[VEC_IND]], [[BROADCAST_SPLAT2]]
 ; DATA-NEXT:    [[TMP29:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; DATA-NEXT:    br i1 [[TMP29]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
+; DATA-NEXT:    br i1 [[TMP29]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; DATA:       [[MIDDLE_BLOCK]]:
 ; DATA-NEXT:    [[TMP11:%.*]] = call i64 @llvm.vector.reduce.smin.nxv2i64(<vscale x 2 x i64> [[TMP7]])
 ; DATA-NEXT:    [[BROADCAST_SPLATINSERT4:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP11]], i64 0
@@ -215,8 +248,23 @@ define i64 @argmin_last_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA-NEXT:    [[TMP34:%.*]] = icmp ne i64 [[TMP33]], -9223372036854775808
 ; DATA-NEXT:    [[TMP35:%.*]] = select i1 [[TMP34]], i64 [[TMP33]], i64 0
 ; DATA-NEXT:    br label %[[FOR_END:.*]]
+; DATA:       [[SCALAR_PH]]:
+; DATA-NEXT:    br label %[[FOR_BODY:.*]]
+; DATA:       [[FOR_BODY]]:
+; DATA-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; DATA-NEXT:    [[RDX:%.*]] = phi i64 [ [[START]], %[[SCALAR_PH]] ], [ [[MIN:%.*]], %[[FOR_BODY]] ]
+; DATA-NEXT:    [[RDX2:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[SELECT:%.*]], %[[FOR_BODY]] ]
+; DATA-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARR]], i64 [[IV]]
+; DATA-NEXT:    [[TMP17:%.*]] = load i64, ptr [[ARRAYIDX]], align 4
+; DATA-NEXT:    [[CMP:%.*]] = icmp sle i64 [[TMP17]], [[RDX]]
+; DATA-NEXT:    [[SELECT]] = select i1 [[CMP]], i64 [[IV]], i64 [[RDX2]]
+; DATA-NEXT:    [[MIN]] = tail call i64 @llvm.smin.i64(i64 [[TMP17]], i64 [[RDX]])
+; DATA-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; DATA-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; DATA-NEXT:    br i1 [[EXITCOND_NOT]], label %[[FOR_END]], label %[[FOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
 ; DATA:       [[FOR_END]]:
-; DATA-NEXT:    ret i64 [[TMP35]]
+; DATA-NEXT:    [[SELECT_LCSSA:%.*]] = phi i64 [ [[SELECT]], %[[FOR_BODY]] ], [ [[TMP35]], %[[MIDDLE_BLOCK]] ]
+; DATA-NEXT:    ret i64 [[SELECT_LCSSA]]
 ;
 ; DATA_NO_LANEMASK-LABEL: define i64 @argmin_last_index(
 ; DATA_NO_LANEMASK-SAME: ptr [[ARR:%.*]], i64 [[N:%.*]], i64 [[START:%.*]]) {
@@ -271,7 +319,8 @@ define i64 @argmin_last_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA_AND_CONTROL-LABEL: define i64 @argmin_last_index(
 ; DATA_AND_CONTROL-SAME: ptr [[ARR:%.*]], i64 [[N:%.*]], i64 [[START:%.*]]) {
 ; DATA_AND_CONTROL-NEXT:  [[ENTRY:.*:]]
-; DATA_AND_CONTROL-NEXT:    br label %[[VECTOR_PH:.*]]
+; DATA_AND_CONTROL-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N]], 0
+; DATA_AND_CONTROL-NEXT:    br i1 [[TC_WRAPPED]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; DATA_AND_CONTROL:       [[VECTOR_PH]]:
 ; DATA_AND_CONTROL-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; DATA_AND_CONTROL-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 1
@@ -301,7 +350,7 @@ define i64 @argmin_last_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA_AND_CONTROL-NEXT:    [[TMP29:%.*]] = xor i1 [[TMP28]], true
 ; DATA_AND_CONTROL-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <vscale x 2 x i64> [[VEC_IND]], [[BROADCAST_SPLAT2]]
 ; DATA_AND_CONTROL-NEXT:    [[INDEX_NEXT]] = add i64 [[TMP18]], [[TMP1]]
-; DATA_AND_CONTROL-NEXT:    br i1 [[TMP29]], label %[[MIDDLE_BLOCK:.*]], label %[[PRED_LOAD_CONTINUE5]], !llvm.loop [[LOOP3:![0-9]+]]
+; DATA_AND_CONTROL-NEXT:    br i1 [[TMP29]], label %[[MIDDLE_BLOCK:.*]], label %[[PRED_LOAD_CONTINUE5]], !llvm.loop [[LOOP4:![0-9]+]]
 ; DATA_AND_CONTROL:       [[MIDDLE_BLOCK]]:
 ; DATA_AND_CONTROL-NEXT:    [[TMP11:%.*]] = call i64 @llvm.vector.reduce.smin.nxv2i64(<vscale x 2 x i64> [[TMP6]])
 ; DATA_AND_CONTROL-NEXT:    [[BROADCAST_SPLATINSERT4:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP11]], i64 0
@@ -312,8 +361,23 @@ define i64 @argmin_last_index(ptr %arr, i64 %n, i64 %start) {
 ; DATA_AND_CONTROL-NEXT:    [[TMP34:%.*]] = icmp ne i64 [[TMP33]], -9223372036854775808
 ; DATA_AND_CONTROL-NEXT:    [[TMP35:%.*]] = select i1 [[TMP34]], i64 [[TMP33]], i64 0
 ; DATA_AND_CONTROL-NEXT:    br label %[[FOR_END:.*]]
+; DATA_AND_CONTROL:       [[SCALAR_PH]]:
+; DATA_AND_CONTROL-NEXT:    br label %[[FOR_BODY:.*]]
+; DATA_AND_CONTROL:       [[FOR_BODY]]:
+; DATA_AND_CONTROL-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; DATA_AND_CONTROL-NEXT:    [[RDX:%.*]] = phi i64 [ [[START]], %[[SCALAR_PH]] ], [ [[MIN:%.*]], %[[FOR_BODY]] ]
+; DATA_AND_CONTROL-NEXT:    [[RDX2:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[SELECT:%.*]], %[[FOR_BODY]] ]
+; DATA_AND_CONTROL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARR]], i64 [[IV]]
+; DATA_AND_CONTROL-NEXT:    [[TMP17:%.*]] = load i64, ptr [[ARRAYIDX]], align 4
+; DATA_AND_CONTROL-NEXT:    [[CMP:%.*]] = icmp sle i64 [[TMP17]], [[RDX]]
+; DATA_AND_CONTROL-NEXT:    [[SELECT]] = select i1 [[CMP]], i64 [[IV]], i64 [[RDX2]]
+; DATA_AND_CONTROL-NEXT:    [[MIN]] = tail call i64 @llvm.smin.i64(i64 [[TMP17]], i64 [[RDX]])
+; DATA_AND_CONTROL-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; DATA_AND_CONTROL-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; DATA_AND_CONTROL-NEXT:    br i1 [[EXITCOND_NOT]], label %[[FOR_END]], label %[[FOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
 ; DATA_AND_CONTROL:       [[FOR_END]]:
-; DATA_AND_CONTROL-NEXT:    ret i64 [[TMP35]]
+; DATA_AND_CONTROL-NEXT:    [[SELECT_LCSSA:%.*]] = phi i64 [ [[SELECT]], %[[FOR_BODY]] ], [ [[TMP35]], %[[MIDDLE_BLOCK]] ]
+; DATA_AND_CONTROL-NEXT:    ret i64 [[SELECT_LCSSA]]
 ;
 entry:
   br label %for.body

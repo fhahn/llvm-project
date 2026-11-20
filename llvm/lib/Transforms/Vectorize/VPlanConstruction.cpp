@@ -1761,8 +1761,9 @@ void VPlanTransforms::attachMemoryChecks(
 void VPlanTransforms::addMinimumIterationCheck(
     VPlan &Plan, ElementCount VF, unsigned UF,
     ElementCount MinProfitableTripCount, bool RequiresScalarEpilogue,
-    bool TailFolded, Loop *OrigLoop, const uint32_t *MinItersBypassWeights,
-    DebugLoc DL, PredicatedScalarEvolution &PSE, VPBasicBlock *CheckBlock) {
+    const VPlan *TailFoldedPlan, Loop *OrigLoop,
+    const uint32_t *MinItersBypassWeights, DebugLoc DL,
+    PredicatedScalarEvolution &PSE, VPBasicBlock *CheckBlock) {
   // Generate code to check if the loop's trip count is less than VF * UF, or
   // equal to it in case a scalar epilogue is required; this implies that the
   // vector trip count is zero. This check also covers the case where adding one
@@ -1792,9 +1793,23 @@ void VPlanTransforms::addMinimumIterationCheck(
   VPBuilder Builder(CheckBlock);
   VPValue *TripCountCheck = Plan.getFalse();
   const SCEV *Step = GetMinTripCount();
-  // TripCountCheck = false, folding tail implies positive vector trip
-  // count.
-  if (!TailFolded) {
+  if (TailFoldedPlan) {
+    // The tail-folded vector loop handles all iterations, except if the trip
+    // count wrapped to 0 (2^N iterations) and the active lanes are computed
+    // from the trip count via active-lane-mask or EVL (AVL phi).
+    if (any_of(TailFoldedPlan->getTripCount()->users(),
+               [](VPUser *U) {
+                 return isa<VPPhi>(U) ||
+                        match(U, m_CombineOr(
+                                     m_VPInstruction<
+                                         VPInstruction::ActiveLaneMask>(),
+                                     m_WideActiveLaneMask()));
+               }) &&
+        !SE.isKnownNonZero(SE.applyLoopGuards(TripCount, OrigLoop)))
+      TripCountCheck =
+          Builder.createICmp(ICmpInst::ICMP_EQ, TripCountVPV,
+                             Plan.getZero(TripCountTy), DL, "tc.wrapped");
+  } else {
     // TODO: Emit unconditional branch to vector preheader instead of
     // conditional branch with known condition.
     TripCount = SE.applyLoopGuards(TripCount, OrigLoop);
@@ -1830,7 +1845,7 @@ void VPlanTransforms::addIterationCountCheckBlock(
   auto *CheckBlock = Plan.createVPBasicBlock("vector.main.loop.iter.check");
   insertCheckBlockBeforeVectorLoop(Plan, CheckBlock);
   addMinimumIterationCheck(Plan, VF, UF, ElementCount::getFixed(0),
-                           RequiresScalarEpilogue, /*TailFolded=*/false,
+                           RequiresScalarEpilogue, /*TailFoldedPlan=*/nullptr,
                            OrigLoop, MinItersBypassWeights, DL, PSE,
                            CheckBlock);
 }

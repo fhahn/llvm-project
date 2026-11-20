@@ -484,7 +484,8 @@ define void @tc_16_or_17_range_lost_by_loop_guards(ptr noalias %dst, ptr noalias
 ; TF-NEXT:    br i1 [[GUARD]], label %[[EXIT:.*]], label %[[ITER_CHECK:.*]]
 ; TF:       [[ITER_CHECK]]:
 ; TF-NEXT:    [[TC:%.*]] = zext i32 [[SEL]] to i64
-; TF-NEXT:    br i1 false, label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; TF-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[TC]], 0
+; TF-NEXT:    br i1 [[TC_WRAPPED]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
 ; TF:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
 ; TF-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TC]], 16
 ; TF-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]

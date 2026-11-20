@@ -164,11 +164,12 @@ for.end:
 define i64 @scalable_wide_lane_mask_outside_load_use(ptr noalias %dst, ptr readonly %src, i64 %n) #0 {
 ; CHECK-UF1-LABEL: @scalable_wide_lane_mask_outside_load_use(
 ; CHECK-UF1-NEXT:  entry:
-; CHECK-UF1-NEXT:    br label [[VECTOR_PH:%.*]]
+; CHECK-UF1-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N:%.*]], 0
+; CHECK-UF1-NEXT:    br i1 [[TC_WRAPPED]], label [[SCALAR_PH:%.*]], label [[VECTOR_PH:%.*]]
 ; CHECK-UF1:       vector.ph:
 ; CHECK-UF1-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-UF1-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 1
-; CHECK-UF1-NEXT:    [[TRIP_COUNT_MINUS_1:%.*]] = sub i64 [[N:%.*]], 1
+; CHECK-UF1-NEXT:    [[TRIP_COUNT_MINUS_1:%.*]] = sub i64 [[N]], 1
 ; CHECK-UF1-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <vscale x 2 x i1> @llvm.get.active.lane.mask.nxv2i1.i64(i64 0, i64 [[N]])
 ; CHECK-UF1-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 [[TMP1]])
 ; CHECK-UF1-NEXT:    br label [[VECTOR_BODY:%.*]]
@@ -188,17 +189,30 @@ define i64 @scalable_wide_lane_mask_outside_load_use(ptr noalias %dst, ptr reado
 ; CHECK-UF1-NEXT:    [[TMP6:%.*]] = sub i64 [[TRIP_COUNT_MINUS_1]], [[INDEX]]
 ; CHECK-UF1-NEXT:    [[RES:%.*]] = extractelement <vscale x 2 x i64> [[WIDE_MASKED_LOAD]], i64 [[TMP6]]
 ; CHECK-UF1-NEXT:    br label [[FOR_END:%.*]]
+; CHECK-UF1:       scalar.ph:
+; CHECK-UF1-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK-UF1:       for.body:
+; CHECK-UF1-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECK-UF1-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV]]
+; CHECK-UF1-NEXT:    [[LOAD:%.*]] = load i64, ptr [[ARRAYIDX1]], align 8
+; CHECK-UF1-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV]]
+; CHECK-UF1-NEXT:    store i64 [[LOAD]], ptr [[ARRAYIDX2]], align 8
+; CHECK-UF1-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-UF1-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-UF1-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_END]], label [[FOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; CHECK-UF1:       for.end:
-; CHECK-UF1-NEXT:    ret i64 [[RES]]
+; CHECK-UF1-NEXT:    [[LOAD_LCSSA:%.*]] = phi i64 [ [[LOAD]], [[FOR_BODY]] ], [ [[RES]], [[MIDDLE_BLOCK]] ]
+; CHECK-UF1-NEXT:    ret i64 [[LOAD_LCSSA]]
 ;
 ; CHECK-UF4-LABEL: @scalable_wide_lane_mask_outside_load_use(
 ; CHECK-UF4-NEXT:  entry:
-; CHECK-UF4-NEXT:    br label [[VECTOR_PH:%.*]]
+; CHECK-UF4-NEXT:    [[TC_WRAPPED:%.*]] = icmp eq i64 [[N:%.*]], 0
+; CHECK-UF4-NEXT:    br i1 [[TC_WRAPPED]], label [[SCALAR_PH:%.*]], label [[VECTOR_PH:%.*]]
 ; CHECK-UF4:       vector.ph:
 ; CHECK-UF4-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-UF4-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 1
 ; CHECK-UF4-NEXT:    [[TMP2:%.*]] = shl nuw i64 [[TMP0]], 3
-; CHECK-UF4-NEXT:    [[TRIP_COUNT_MINUS_1:%.*]] = sub i64 [[N:%.*]], 1
+; CHECK-UF4-NEXT:    [[TRIP_COUNT_MINUS_1:%.*]] = sub i64 [[N]], 1
 ; CHECK-UF4-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <vscale x 8 x i1> @llvm.get.active.lane.mask.nxv8i1.i64(i64 0, i64 [[N]])
 ; CHECK-UF4-NEXT:    [[EXTRACT_ENTRY_ALM_PART:%.*]] = call <vscale x 2 x i1> @llvm.vector.extract.nxv2i1.nxv8i1(<vscale x 8 x i1> [[ACTIVE_LANE_MASK_ENTRY]], i64 0)
 ; CHECK-UF4-NEXT:    [[EXTRACT_ENTRY_ALM_PART1:%.*]] = call <vscale x 2 x i1> @llvm.vector.extract.nxv2i1.nxv8i1(<vscale x 8 x i1> [[ACTIVE_LANE_MASK_ENTRY]], i64 2)
@@ -261,8 +275,20 @@ define i64 @scalable_wide_lane_mask_outside_load_use(ptr noalias %dst, ptr reado
 ; CHECK-UF4-NEXT:    [[TMP63:%.*]] = icmp uge i64 [[TMP15]], [[TMP60]]
 ; CHECK-UF4-NEXT:    [[TMP64:%.*]] = select i1 [[TMP63]], i64 [[TMP62]], i64 [[TMP59]]
 ; CHECK-UF4-NEXT:    br label [[FOR_END:%.*]]
+; CHECK-UF4:       scalar.ph:
+; CHECK-UF4-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK-UF4:       for.body:
+; CHECK-UF4-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECK-UF4-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV]]
+; CHECK-UF4-NEXT:    [[LOAD:%.*]] = load i64, ptr [[ARRAYIDX1]], align 8
+; CHECK-UF4-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV]]
+; CHECK-UF4-NEXT:    store i64 [[LOAD]], ptr [[ARRAYIDX2]], align 8
+; CHECK-UF4-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-UF4-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-UF4-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_END]], label [[FOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; CHECK-UF4:       for.end:
-; CHECK-UF4-NEXT:    ret i64 [[TMP64]]
+; CHECK-UF4-NEXT:    [[LOAD_LCSSA:%.*]] = phi i64 [ [[LOAD]], [[FOR_BODY]] ], [ [[TMP64]], [[MIDDLE_BLOCK]] ]
+; CHECK-UF4-NEXT:    ret i64 [[LOAD_LCSSA]]
 ;
 entry:
   br label %for.body
