@@ -2903,66 +2903,68 @@ void VPlanTransforms::replaceSymbolicStrides(
   }
 }
 
+/// Drop poison-generating flags from the recipes in the backward slice of
+/// \p Root, skipping recipes in \p Visited.
+static void dropPoisonGeneratingFlagsInBackwardSlice(
+    VPRecipeBase *Root, SmallPtrSetImpl<VPRecipeBase *> &Visited) {
+  SmallVector<VPRecipeBase *, 16> Worklist;
+  Worklist.push_back(Root);
+
+  // Traverse the backward slice of Root through its use-def chain.
+  while (!Worklist.empty()) {
+    VPRecipeBase *CurRec = Worklist.pop_back_val();
+
+    if (!Visited.insert(CurRec).second)
+      continue;
+
+    // Prune search if we find another recipe generating a widen memory
+    // instruction. Widen memory instructions involved in address computation
+    // will lead to gather/scatter instructions, which don't need to be
+    // handled.
+    if (isa<VPWidenMemoryRecipe, VPInterleaveRecipe, VPScalarIVStepsRecipe,
+            VPHeaderPHIRecipe>(CurRec))
+      continue;
+
+    // This recipe contributes to the address computation of a widen
+    // load/store. If the underlying instruction has poison-generating flags,
+    // drop them directly.
+    if (auto *RecWithFlags = dyn_cast<VPRecipeWithIRFlags>(CurRec)) {
+      VPValue *A, *B;
+      // Dropping disjoint from an OR may yield incorrect results, as some
+      // analysis may have converted it to an Add implicitly (e.g. SCEV used
+      // for dependence analysis). Instead, replace it with an equivalent Add.
+      // This is possible as all users of the disjoint OR only access lanes
+      // where the operands are disjoint or poison otherwise.
+      if (match(RecWithFlags, m_BinaryOr(m_VPValue(A), m_VPValue(B))) &&
+          RecWithFlags->isDisjoint()) {
+        VPBuilder Builder(RecWithFlags);
+        VPInstruction *New =
+            Builder.createAdd(A, B, RecWithFlags->getDebugLoc());
+        New->setUnderlyingValue(RecWithFlags->getUnderlyingValue());
+        RecWithFlags->replaceAllUsesWith(New);
+        RecWithFlags->eraseFromParent();
+        CurRec = New;
+      } else
+        RecWithFlags->dropPoisonGeneratingFlags();
+    } else {
+      Instruction *Instr = dyn_cast_or_null<Instruction>(
+          CurRec->getVPSingleValue()->getUnderlyingValue());
+      (void)Instr;
+      assert((!Instr || !Instr->hasPoisonGeneratingFlags()) &&
+             "found instruction with poison generating flags not covered by "
+             "VPRecipeWithIRFlags");
+    }
+
+    // Add new definitions to the worklist.
+    for (VPValue *Operand : CurRec->operands())
+      if (VPRecipeBase *OpDef = Operand->getDefiningRecipe())
+        Worklist.push_back(OpDef);
+  }
+}
+
 void VPlanTransforms::dropPoisonGeneratingRecipes(
     VPlan &Plan, function_ref<bool(BasicBlock *)> BlockNeedsPredication) {
-  // Collect recipes in the backward slice of `Root` that may generate a poison
-  // value that is used after vectorization.
   SmallPtrSet<VPRecipeBase *, 16> Visited;
-  auto CollectPoisonGeneratingInstrsInBackwardSlice([&](VPRecipeBase *Root) {
-    SmallVector<VPRecipeBase *, 16> Worklist;
-    Worklist.push_back(Root);
-
-    // Traverse the backward slice of Root through its use-def chain.
-    while (!Worklist.empty()) {
-      VPRecipeBase *CurRec = Worklist.pop_back_val();
-
-      if (!Visited.insert(CurRec).second)
-        continue;
-
-      // Prune search if we find another recipe generating a widen memory
-      // instruction. Widen memory instructions involved in address computation
-      // will lead to gather/scatter instructions, which don't need to be
-      // handled.
-      if (isa<VPWidenMemoryRecipe, VPInterleaveRecipe, VPScalarIVStepsRecipe,
-              VPHeaderPHIRecipe>(CurRec))
-        continue;
-
-      // This recipe contributes to the address computation of a widen
-      // load/store. If the underlying instruction has poison-generating flags,
-      // drop them directly.
-      if (auto *RecWithFlags = dyn_cast<VPRecipeWithIRFlags>(CurRec)) {
-        VPValue *A, *B;
-        // Dropping disjoint from an OR may yield incorrect results, as some
-        // analysis may have converted it to an Add implicitly (e.g. SCEV used
-        // for dependence analysis). Instead, replace it with an equivalent Add.
-        // This is possible as all users of the disjoint OR only access lanes
-        // where the operands are disjoint or poison otherwise.
-        if (match(RecWithFlags, m_BinaryOr(m_VPValue(A), m_VPValue(B))) &&
-            RecWithFlags->isDisjoint()) {
-          VPBuilder Builder(RecWithFlags);
-          VPInstruction *New =
-              Builder.createAdd(A, B, RecWithFlags->getDebugLoc());
-          New->setUnderlyingValue(RecWithFlags->getUnderlyingValue());
-          RecWithFlags->replaceAllUsesWith(New);
-          RecWithFlags->eraseFromParent();
-          CurRec = New;
-        } else
-          RecWithFlags->dropPoisonGeneratingFlags();
-      } else {
-        Instruction *Instr = dyn_cast_or_null<Instruction>(
-            CurRec->getVPSingleValue()->getUnderlyingValue());
-        (void)Instr;
-        assert((!Instr || !Instr->hasPoisonGeneratingFlags()) &&
-               "found instruction with poison generating flags not covered by "
-               "VPRecipeWithIRFlags");
-      }
-
-      // Add new definitions to the worklist.
-      for (VPValue *Operand : CurRec->operands())
-        if (VPRecipeBase *OpDef = Operand->getDefiningRecipe())
-          Worklist.push_back(OpDef);
-    }
-  });
 
   // We want to exclude the tail folding case, as we don't need to drop flags
   // for operations computing the first lane in this case: the first lane of the
@@ -2993,7 +2995,7 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(
             ((WidenRec->isConsecutive() && Mask &&
               match(Mask, m_UnlessHdrMask)) ||
              (!Mask && IsSpeculated(&WidenRec->getIngredient()))))
-          CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
+          dropPoisonGeneratingFlagsInBackwardSlice(AddrDef, Visited);
       } else if (auto *InterleaveRec = dyn_cast<VPInterleaveRecipe>(&Recipe)) {
         VPRecipeBase *AddrDef = InterleaveRec->getAddr()->getDefiningRecipe();
         VPValue *Mask = InterleaveRec->getMask();
@@ -3001,13 +3003,13 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(
             ((Mask && match(Mask, m_UnlessHdrMask)) ||
              (!Mask && any_of(InterleaveRec->getInterleaveGroup()->members(),
                               IsSpeculated))))
-          CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
+          dropPoisonGeneratingFlagsInBackwardSlice(AddrDef, Visited);
       } else if (auto *RepR = dyn_cast<VPReplicateRecipe>(&Recipe)) {
         if (RepR->getOpcode() != Instruction::Load || RepR->isPredicated() ||
             !IsSpeculated(RepR->getUnderlyingInstr()))
           continue;
         if (VPRecipeBase *AddrDef = RepR->getOperand(0)->getDefiningRecipe())
-          CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
+          dropPoisonGeneratingFlagsInBackwardSlice(AddrDef, Visited);
       }
     }
   }
@@ -4232,6 +4234,36 @@ collectComplementaryPredicatedMemOps(VPlan &Plan,
   return AllGroups;
 }
 
+/// The unpredicated access replacing \p Group uses \p Addr for all lanes, but
+/// poison-generating flags in its computation may only hold under the mask of
+/// the member it was taken from. Keep only flags common to all members if their
+/// addresses are computed by equivalent recipes, otherwise drop all flags in
+/// the backward slice of \p Addr.
+static void dropAddrFlagsForMergedAccess(ArrayRef<VPReplicateRecipe *> Group,
+                                         VPValue *Addr) {
+  auto *AddrDef = dyn_cast_or_null<VPSingleDefRecipe>(Addr->getDefiningRecipe());
+  if (!AddrDef)
+    return;
+  auto *AddrFlags = dyn_cast<VPRecipeWithIRFlags>(AddrDef);
+  for (VPReplicateRecipe *R : Group) {
+    VPValue *MemberAddr =
+        R->getOperand(R->getOpcode() == Instruction::Load ? 0 : 1);
+    if (MemberAddr == Addr)
+      continue;
+    auto *MemberDef =
+        dyn_cast_or_null<VPSingleDefRecipe>(MemberAddr->getDefiningRecipe());
+    if (AddrFlags && MemberDef && VPCSEDenseMapInfo::canHandle(AddrDef) &&
+        VPCSEDenseMapInfo::canHandle(MemberDef) &&
+        VPCSEDenseMapInfo::isEqual(AddrDef, MemberDef)) {
+      AddrFlags->intersectFlags(*cast<VPRecipeWithIRFlags>(MemberDef));
+      continue;
+    }
+    SmallPtrSet<VPRecipeBase *, 16> Visited;
+    dropPoisonGeneratingFlagsInBackwardSlice(AddrDef, Visited);
+    return;
+  }
+}
+
 // Find the recipe with minimum alignment in the group.
 template <typename InstType>
 static VPReplicateRecipe *
@@ -4275,19 +4307,7 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                   }) &&
            "all members in group must agree on IsSingleScalar");
 
-    // The address is used for the lanes of all loads in the group, so only
-    // keep flags valid for all their addresses.
-    if (auto *AddrR =
-            dyn_cast<VPRecipeWithIRFlags>(EarliestLoad->getOperand(0))) {
-      for (VPReplicateRecipe *Load : drop_begin(Group)) {
-        auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(Load->getOperand(0));
-        if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
-            vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
-          AddrR->intersectFlags(*OtherR);
-        else
-          AddrR->dropPoisonGeneratingFlags();
-      }
-    }
+    dropAddrFlagsForMergedAccess(Group, EarliestLoad->getOperand(0));
 
     // Create an unpredicated version of the earliest load with common
     // metadata.
@@ -4357,6 +4377,8 @@ void VPlanTransforms::sinkPredicatedStores(VPlan &Plan,
 
     // Find the store with minimum alignment to use.
     auto *StoreWithMinAlign = findRecipeWithMinAlign<StoreInst>(Group);
+
+    dropAddrFlagsForMergedAccess(Group, LastStore->getOperand(1));
 
     // Create unconditional store with selected value and common metadata.
     auto *UnpredicatedStore = new VPReplicateRecipe(

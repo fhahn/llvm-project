@@ -1713,9 +1713,9 @@ define void @sink_store_address_flags_only_valid_under_mask(ptr %dst, ptr %src, 
 ; CHECK-NEXT:    [[TMP11:%.*]] = add <2 x i32> [[WIDE_LOAD10]], splat (i32 1)
 ; CHECK-NEXT:    [[TMP12:%.*]] = shl <2 x i64> [[TMP10]], splat (i64 2)
 ; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <2 x i64> [[TMP12]], i64 0
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr nuw i8, ptr [[DST]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP13]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = extractelement <2 x i64> [[TMP12]], i64 1
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr nuw i8, ptr [[DST]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP15]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = select <2 x i1> [[TMP8]], <2 x i32> [[TMP11]], <2 x i32> [[WIDE_LOAD10]]
 ; CHECK-NEXT:    [[TMP18:%.*]] = extractelement <2 x i32> [[TMP17]], i64 0
 ; CHECK-NEXT:    store i32 [[TMP18]], ptr [[TMP14]], align 4, !alias.scope [[META134:![0-9]+]], !noalias [[META136:![0-9]+]]
