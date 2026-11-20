@@ -574,6 +574,29 @@ static bool canVectorizeOperandBundles(Instruction &I,
   return false;
 }
 
+/// Scalar operands of widened intrinsics are taken from the first lane, so they
+/// must be loop invariant.
+static bool canVectorizeIntrinsicScalarOperands(Instruction &I,
+                                                const TargetLibraryInfo *TLI,
+                                                const TargetTransformInfo *TTI,
+                                                OptimizationRemarkEmitter *ORE,
+                                                Loop *TheLoop) {
+  auto *CI = dyn_cast<CallInst>(&I);
+  if (!CI)
+    return true;
+  Intrinsic::ID IntrinID = getVectorIntrinsicIDForCall(CI, TLI);
+  for (unsigned Idx = 0; Idx < CI->arg_size(); ++Idx) {
+    if (!isVectorIntrinsicWithScalarOpAtArg(IntrinID, Idx, TTI) ||
+        TheLoop->isLoopInvariant(CI->getArgOperand(Idx)))
+      continue;
+    reportVectorizationFailure("Found unvectorizable intrinsic",
+                               "intrinsic instruction cannot be vectorized",
+                               "CantVectorizeIntrinsic", ORE, TheLoop, CI);
+    return false;
+  }
+  return true;
+}
+
 bool LoopVectorizationLegality::canVectorizeOuterLoop() {
   assert(!TheLoop->isInnermost() && "We are not vectorizing an outer loop.");
   // Store the result and return it at the end instead of exiting early, in case
@@ -585,11 +608,12 @@ bool LoopVectorizationLegality::canVectorizeOuterLoop() {
     // Instructions in the loop nest are widened, so the types they produce and
     // store must be widenable. Struct-returning calls are not supported yet.
     // Uses of swifterror values must remain scalar. Calls with operand bundles
-    // cannot be widened.
+    // cannot be widened. Scalar operands of intrinsics must be loop invariant.
     for (Instruction &I : *BB) {
       if (canWidenTypes(I, /*AllowStructCalls=*/false, ORE, TheLoop) &&
           canVectorizeSwiftErrorUses(I, ORE, TheLoop) &&
-          canVectorizeOperandBundles(I, ORE, TheLoop))
+          canVectorizeOperandBundles(I, ORE, TheLoop) &&
+          canVectorizeIntrinsicScalarOperands(I, TLI, TTI, ORE, TheLoop))
         continue;
       if (!DoExtraAnalysis)
         return false;
