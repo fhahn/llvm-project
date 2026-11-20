@@ -5373,12 +5373,14 @@ LoopVectorizationPlanner::computeBestVF() {
     return {VectorizationFactor(FirstPlan.getSingleVF(), 0, 0), &FirstPlan};
   }
 
-  if (hasPlanWithVF(UserVF) && hasForcedEpilogueVF() && VPlans.size() == 2) {
-    assert(VPlans[0]->getSingleVF() == UserVF &&
-           "expected second plan to be for the forced UserVF");
-    assert(VPlans[1]->getSingleVF() == EpilogueVectorizationForceVF &&
-           "expected first plan to be for the forced epilogue VF");
-    return {VectorizationFactor(UserVF, 0, 0), VPlans[0].get()};
+  // If UserVF was used, there are only VPlans for it and the forced epilogue
+  // VF. Otherwise there are VPlans for all candidate VFs, including VF 1.
+  ElementCount ScalarVF = ElementCount::getFixed(1);
+  if (!hasPlanWithVF(ScalarVF)) {
+    assert(VPlans.size() == 2 && hasPlanWithVF(UserVF) &&
+           hasPlanWithVF(EpilogueVectorizationForceVF) &&
+           "expected VPlans for the forced UserVF and epilogue VF only");
+    return {VectorizationFactor(UserVF, 0, 0), &getPlanFor(UserVF)};
   }
 
   LLVM_DEBUG(dbgs() << "LV: Computing best VF using cost kind: "
@@ -5391,7 +5393,6 @@ LoopVectorizationPlanner::computeBestVF() {
                             ? "Code Size and Latency\n"
                             : "Unknown\n"));
 
-  ElementCount ScalarVF = ElementCount::getFixed(1);
   assert(FirstPlan.hasVF(ScalarVF) &&
          "More than a single plan/VF w/o any plan having scalar VF");
 
