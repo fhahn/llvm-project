@@ -2252,6 +2252,17 @@ static bool simplifyBranchConditionForVFAndUF(VPlan &Plan, ElementCount BestVF,
     const SCEV *C = SE.getElementCount(VectorTripCount->getType(), NumElements);
     if (!SE.isKnownPredicate(CmpInst::ICMP_ULE, VectorTripCount, C))
       return false;
+    // With a folded tail, a trip count of 0 means it wrapped and the loop
+    // runs 2^N iterations. Otherwise the vector loop is not entered.
+    if (Plan.hasTailFolded()) {
+      const SCEV *One = SE.getOne(C->getType());
+      unsigned MaxTC = PSE.getSmallConstantMaxTripCount();
+      if (!SE.isKnownPredicate(CmpInst::ICMP_ULE,
+                               SE.getMinusSCEV(VectorTripCount, One),
+                               SE.getMinusSCEV(C, One)) &&
+          (MaxTC == 0 || MaxTC > NumElements.getKnownMinValue()))
+        return false;
+    }
   } else if (!Cond ||
              !isConditionTrueViaVFAndUF(Cond, Plan, BestVF, BestUF, PSE)) {
     return false;
