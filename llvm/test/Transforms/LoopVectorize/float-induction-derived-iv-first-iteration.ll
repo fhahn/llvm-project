@@ -17,6 +17,8 @@ define void @fadd_induction(ptr noalias %dst, float %start, float %step, i64 %n)
 ; CHECK-NEXT:    [[TMP1:%.*]] = uitofp i64 [[N_VEC]] to float
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul reassoc float [[STEP]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = fadd reassoc float [[START]], [[TMP2]]
+; CHECK-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[N_VEC]], 0
+; CHECK-NEXT:    [[TMP14:%.*]] = select i1 [[TMP13]], float [[START]], float [[TMP3]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -24,11 +26,13 @@ define void @fadd_induction(ptr noalias %dst, float %start, float %step, i64 %n)
 ; CHECK-NEXT:    [[TMP5:%.*]] = uitofp i64 [[INDEX]] to float
 ; CHECK-NEXT:    [[TMP6:%.*]] = fmul reassoc float [[STEP]], [[TMP5]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = fadd reassoc float [[START]], [[TMP6]]
+; CHECK-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[INDEX]], 0
+; CHECK-NEXT:    [[TMP16:%.*]] = select i1 [[TMP15]], float [[START]], float [[TMP7]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = fmul reassoc float 1.000000e+00, [[STEP]]
-; CHECK-NEXT:    [[TMP9:%.*]] = fadd reassoc float [[TMP7]], [[TMP8]]
+; CHECK-NEXT:    [[TMP9:%.*]] = fadd reassoc float [[TMP16]], [[TMP8]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP4]]
-; CHECK-NEXT:    store float [[TMP7]], ptr [[TMP10]], align 4
+; CHECK-NEXT:    store float [[TMP16]], ptr [[TMP10]], align 4
 ; CHECK-NEXT:    store float [[TMP9]], ptr [[TMP11]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -67,6 +71,8 @@ define void @fsub_induction(ptr noalias %dst, float %start, float %step, i64 %n)
 ; CHECK-NEXT:    [[TMP1:%.*]] = uitofp i64 [[N_VEC]] to float
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul reassoc float [[STEP]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = fsub reassoc float [[START]], [[TMP2]]
+; CHECK-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[N_VEC]], 0
+; CHECK-NEXT:    [[TMP14:%.*]] = select i1 [[TMP13]], float [[START]], float [[TMP3]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -74,11 +80,13 @@ define void @fsub_induction(ptr noalias %dst, float %start, float %step, i64 %n)
 ; CHECK-NEXT:    [[TMP5:%.*]] = uitofp i64 [[INDEX]] to float
 ; CHECK-NEXT:    [[TMP6:%.*]] = fmul reassoc float [[STEP]], [[TMP5]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = fsub reassoc float [[START]], [[TMP6]]
+; CHECK-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[INDEX]], 0
+; CHECK-NEXT:    [[TMP16:%.*]] = select i1 [[TMP15]], float [[START]], float [[TMP7]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = fmul reassoc float 1.000000e+00, [[STEP]]
-; CHECK-NEXT:    [[TMP9:%.*]] = fsub reassoc float [[TMP7]], [[TMP8]]
+; CHECK-NEXT:    [[TMP9:%.*]] = fsub reassoc float [[TMP16]], [[TMP8]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP4]]
-; CHECK-NEXT:    store float [[TMP7]], ptr [[TMP10]], align 4
+; CHECK-NEXT:    store float [[TMP16]], ptr [[TMP10]], align 4
 ; CHECK-NEXT:    store float [[TMP9]], ptr [[TMP11]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -145,9 +153,11 @@ define float @fadd_induction_early_exit(ptr dereferenceable(1024) align 4 %src, 
 ; CHECK-NEXT:    [[TMP20:%.*]] = uitofp i64 [[TMP19]] to float
 ; CHECK-NEXT:    [[TMP21:%.*]] = fmul reassoc float [[STEP]], [[TMP20]]
 ; CHECK-NEXT:    [[TMP22:%.*]] = fadd reassoc float [[START]], [[TMP21]]
+; CHECK-NEXT:    [[TMP23:%.*]] = icmp eq i64 [[TMP19]], 0
+; CHECK-NEXT:    [[TMP24:%.*]] = select i1 [[TMP23]], float [[START]], float [[TMP22]]
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[R:%.*]] = phi float [ [[TMP22]], %[[VECTOR_EARLY_EXIT]] ], [ 1.000000e+00, %[[MIDDLE_BLOCK]] ]
+; CHECK-NEXT:    [[R:%.*]] = phi float [ [[TMP24]], %[[VECTOR_EARLY_EXIT]] ], [ 1.000000e+00, %[[MIDDLE_BLOCK]] ]
 ; CHECK-NEXT:    ret float [[R]]
 ;
 entry:

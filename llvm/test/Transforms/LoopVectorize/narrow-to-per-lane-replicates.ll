@@ -268,6 +268,8 @@ define void @fp_iv_increment_only_scalar_users(ptr noalias %dst, ptr noalias %sr
 ; CHECK-NEXT:    [[TMP2:%.*]] = uitofp i64 [[N_VEC]] to float
 ; CHECK-NEXT:    [[TMP3:%.*]] = fmul fast float 1.000000e+00, [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = fsub fast float 1.000000e+03, [[TMP3]]
+; CHECK-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[N_VEC]], 0
+; CHECK-NEXT:    [[TMP17:%.*]] = select i1 [[TMP16]], float 1.000000e+03, float [[TMP4]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE2:.*]] ]
@@ -302,7 +304,7 @@ define void @fp_iv_increment_only_scalar_users(ptr noalias %dst, ptr noalias %sr
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; CHECK:       [[SCALAR_PH]]:
 ; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[BC_RESUME_VAL3:%.*]] = phi float [ [[TMP4]], %[[MIDDLE_BLOCK]] ], [ 1.000000e+03, %[[ENTRY]] ]
+; CHECK-NEXT:    [[BC_RESUME_VAL3:%.*]] = phi float [ [[TMP17]], %[[MIDDLE_BLOCK]] ], [ 1.000000e+03, %[[ENTRY]] ]
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]

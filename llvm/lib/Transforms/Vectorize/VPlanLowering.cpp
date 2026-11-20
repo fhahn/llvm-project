@@ -513,8 +513,15 @@ static void expandVPDerivedIV(VPDerivedIVRecipe *R) {
            "Original BinOp should be defined for FP induction");
     FastMathFlags FMF = FPBinOp->getFastMathFlags();
     VPValue *FMul = Builder.createNaryOp(Instruction::FMul, {Step, Index}, FMF);
-    return R->replaceAllUsesWith(
-        Builder.createNaryOp(FPBinOp->getOpcode(), {Start, FMul}, FMF));
+    VPValue *Res =
+        Builder.createNaryOp(FPBinOp->getOpcode(), {Start, FMul}, FMF);
+    // For index 0, start + 0.0 * step is not start, e.g. for start = -0.0 or
+    // an infinite step. Use start directly.
+    VPValue *IntIndex = R->getIndex();
+    VPValue *IsZero = Builder.createICmp(
+        CmpInst::ICMP_EQ, IntIndex,
+        R->getParent()->getPlan()->getZero(IntIndex->getScalarType()));
+    return R->replaceAllUsesWith(Builder.createSelect(IsZero, Start, Res));
   }
   case InductionDescriptor::IK_NoInduction:
     return;

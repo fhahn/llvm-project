@@ -16,6 +16,8 @@ define void @fadd_induction(ptr noalias %dst, float %start, float %step, i64 %n)
 ; CHECK-NEXT:    [[TMP1:%.*]] = uitofp i64 [[N_VEC]] to float
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul reassoc float [[STEP]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = fadd reassoc float [[START]], [[TMP2]]
+; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[N_VEC]], 0
+; CHECK-NEXT:    [[TMP9:%.*]] = select i1 [[TMP8]], float [[START]], float [[TMP3]]
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x float> poison, float [[START]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x float> [[BROADCAST_SPLATINSERT]], <4 x float> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x float> poison, float [[STEP]], i64 0
@@ -70,6 +72,8 @@ define void @fsub_induction(ptr noalias %dst, float %start, float %step, i64 %n)
 ; CHECK-NEXT:    [[TMP1:%.*]] = uitofp i64 [[N_VEC]] to float
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul reassoc float [[STEP]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = fsub reassoc float [[START]], [[TMP2]]
+; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[N_VEC]], 0
+; CHECK-NEXT:    [[TMP9:%.*]] = select i1 [[TMP8]], float [[START]], float [[TMP3]]
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x float> poison, float [[START]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x float> [[BROADCAST_SPLATINSERT]], <4 x float> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x float> poison, float [[STEP]], i64 0
