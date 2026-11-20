@@ -16,12 +16,29 @@ define void @call_in_predicated_block(ptr noalias %src, ptr noalias %dst, i64 %n
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
-; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_CALL_CONTINUE2:.*]] ]
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP1]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <2 x i32> [[WIDE_LOAD]], zeroinitializer
-; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i32> @fn_vec(<2 x i32> [[WIDE_LOAD]])
-; CHECK-NEXT:    [[PREDPHI:%.*]] = select <2 x i1> [[TMP2]], <2 x i32> zeroinitializer, <2 x i32> [[TMP3]]
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne <2 x i32> [[WIDE_LOAD]], zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x i1> [[TMP2]], i64 0
+; CHECK-NEXT:    br i1 [[TMP3]], label %[[PRED_CALL_IF:.*]], label %[[PRED_CALL_CONTINUE:.*]]
+; CHECK:       [[PRED_CALL_IF]]:
+; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <2 x i32> [[WIDE_LOAD]], i64 0
+; CHECK-NEXT:    [[TMP14:%.*]] = call i32 @fn(i32 [[TMP13]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <2 x i32> poison, i32 [[TMP14]], i64 0
+; CHECK-NEXT:    br label %[[PRED_CALL_CONTINUE]]
+; CHECK:       [[PRED_CALL_CONTINUE]]:
+; CHECK-NEXT:    [[TMP7:%.*]] = phi <2 x i32> [ poison, %[[VECTOR_BODY]] ], [ [[TMP6]], %[[PRED_CALL_IF]] ]
+; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <2 x i1> [[TMP2]], i64 1
+; CHECK-NEXT:    br i1 [[TMP8]], label %[[PRED_CALL_IF1:.*]], label %[[PRED_CALL_CONTINUE2]]
+; CHECK:       [[PRED_CALL_IF1]]:
+; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <2 x i32> [[WIDE_LOAD]], i64 1
+; CHECK-NEXT:    [[TMP10:%.*]] = call i32 @fn(i32 [[TMP9]]) #[[ATTR1]]
+; CHECK-NEXT:    [[TMP11:%.*]] = insertelement <2 x i32> [[TMP7]], i32 [[TMP10]], i64 1
+; CHECK-NEXT:    br label %[[PRED_CALL_CONTINUE2]]
+; CHECK:       [[PRED_CALL_CONTINUE2]]:
+; CHECK-NEXT:    [[TMP12:%.*]] = phi <2 x i32> [ [[TMP7]], %[[PRED_CALL_CONTINUE]] ], [ [[TMP11]], %[[PRED_CALL_IF1]] ]
+; CHECK-NEXT:    [[PREDPHI:%.*]] = select <2 x i1> [[TMP2]], <2 x i32> [[TMP12]], <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <2 x i32> [[PREDPHI]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
@@ -40,7 +57,7 @@ define void @call_in_predicated_block(ptr noalias %src, ptr noalias %dst, i64 %n
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[X]], 0
 ; CHECK-NEXT:    br i1 [[C]], label %[[LATCH]], label %[[THEN:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[R:%.*]] = call i32 @fn(i32 [[X]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:    [[R:%.*]] = call i32 @fn(i32 [[X]]) #[[ATTR1]]
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[P:%.*]] = phi i32 [ [[R]], %[[THEN]] ], [ 0, %[[LOOP]] ]
@@ -87,9 +104,27 @@ define void @call_in_predicated_block(ptr noalias %src, ptr noalias %dst, i64 %n
 ; TAILFOLD-NEXT:    br label %[[PRED_LOAD_CONTINUE2]]
 ; TAILFOLD:       [[PRED_LOAD_CONTINUE2]]:
 ; TAILFOLD-NEXT:    [[TMP12:%.*]] = phi <2 x i32> [ [[TMP7]], %[[PRED_LOAD_CONTINUE]] ], [ [[TMP11]], %[[PRED_LOAD_IF1]] ]
-; TAILFOLD-NEXT:    [[TMP13:%.*]] = icmp eq <2 x i32> [[TMP12]], zeroinitializer
-; TAILFOLD-NEXT:    [[TMP14:%.*]] = call <2 x i32> @fn_vec(<2 x i32> [[TMP12]])
-; TAILFOLD-NEXT:    [[PREDPHI:%.*]] = select <2 x i1> [[TMP13]], <2 x i32> zeroinitializer, <2 x i32> [[TMP14]]
+; TAILFOLD-NEXT:    [[TMP13:%.*]] = icmp ne <2 x i32> [[TMP12]], zeroinitializer
+; TAILFOLD-NEXT:    [[TMP14:%.*]] = select <2 x i1> [[TMP1]], <2 x i1> [[TMP13]], <2 x i1> zeroinitializer
+; TAILFOLD-NEXT:    [[TMP25:%.*]] = extractelement <2 x i1> [[TMP14]], i64 0
+; TAILFOLD-NEXT:    br i1 [[TMP25]], label %[[PRED_CALL_IF:.*]], label %[[PRED_CALL_CONTINUE:.*]]
+; TAILFOLD:       [[PRED_CALL_IF]]:
+; TAILFOLD-NEXT:    [[TMP26:%.*]] = extractelement <2 x i32> [[TMP12]], i64 0
+; TAILFOLD-NEXT:    [[TMP27:%.*]] = call i32 @fn(i32 [[TMP26]]) #[[ATTR1:[0-9]+]]
+; TAILFOLD-NEXT:    [[TMP28:%.*]] = insertelement <2 x i32> poison, i32 [[TMP27]], i64 0
+; TAILFOLD-NEXT:    br label %[[PRED_CALL_CONTINUE]]
+; TAILFOLD:       [[PRED_CALL_CONTINUE]]:
+; TAILFOLD-NEXT:    [[TMP29:%.*]] = phi <2 x i32> [ poison, %[[PRED_LOAD_CONTINUE2]] ], [ [[TMP28]], %[[PRED_CALL_IF]] ]
+; TAILFOLD-NEXT:    [[TMP20:%.*]] = extractelement <2 x i1> [[TMP14]], i64 1
+; TAILFOLD-NEXT:    br i1 [[TMP20]], label %[[PRED_CALL_IF3:.*]], label %[[PRED_CALL_CONTINUE4:.*]]
+; TAILFOLD:       [[PRED_CALL_IF3]]:
+; TAILFOLD-NEXT:    [[TMP21:%.*]] = extractelement <2 x i32> [[TMP12]], i64 1
+; TAILFOLD-NEXT:    [[TMP22:%.*]] = call i32 @fn(i32 [[TMP21]]) #[[ATTR1]]
+; TAILFOLD-NEXT:    [[TMP23:%.*]] = insertelement <2 x i32> [[TMP29]], i32 [[TMP22]], i64 1
+; TAILFOLD-NEXT:    br label %[[PRED_CALL_CONTINUE4]]
+; TAILFOLD:       [[PRED_CALL_CONTINUE4]]:
+; TAILFOLD-NEXT:    [[TMP24:%.*]] = phi <2 x i32> [ [[TMP29]], %[[PRED_CALL_CONTINUE]] ], [ [[TMP23]], %[[PRED_CALL_IF3]] ]
+; TAILFOLD-NEXT:    [[PREDPHI:%.*]] = select <2 x i1> [[TMP13]], <2 x i32> [[TMP24]], <2 x i32> zeroinitializer
 ; TAILFOLD-NEXT:    br i1 [[TMP3]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; TAILFOLD:       [[PRED_STORE_IF]]:
 ; TAILFOLD-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
@@ -203,21 +238,22 @@ define i32 @call_in_folded_tail(ptr noalias %src, i64 %n) {
 ; TAILFOLD:       [[PRED_LOAD_IF]]:
 ; TAILFOLD-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
 ; TAILFOLD-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
-; TAILFOLD-NEXT:    [[TMP5:%.*]] = insertelement <2 x i32> poison, i32 [[TMP4]], i64 0
+; TAILFOLD-NEXT:    [[TMP5:%.*]] = call i32 @fn(i32 [[TMP4]]) #[[ATTR1]]
+; TAILFOLD-NEXT:    [[TMP6:%.*]] = insertelement <2 x i32> poison, i32 [[TMP5]], i64 0
 ; TAILFOLD-NEXT:    br label %[[PRED_LOAD_CONTINUE]]
 ; TAILFOLD:       [[PRED_LOAD_CONTINUE]]:
-; TAILFOLD-NEXT:    [[TMP6:%.*]] = phi <2 x i32> [ poison, %[[VECTOR_BODY]] ], [ [[TMP5]], %[[PRED_LOAD_IF]] ]
+; TAILFOLD-NEXT:    [[TMP11:%.*]] = phi <2 x i32> [ poison, %[[VECTOR_BODY]] ], [ [[TMP6]], %[[PRED_LOAD_IF]] ]
 ; TAILFOLD-NEXT:    [[TMP7:%.*]] = extractelement <2 x i1> [[TMP1]], i64 1
 ; TAILFOLD-NEXT:    br i1 [[TMP7]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2]]
 ; TAILFOLD:       [[PRED_LOAD_IF1]]:
 ; TAILFOLD-NEXT:    [[TMP8:%.*]] = add i64 [[INDEX]], 1
 ; TAILFOLD-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP8]]
 ; TAILFOLD-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP9]], align 4
-; TAILFOLD-NEXT:    [[TMP11:%.*]] = insertelement <2 x i32> [[TMP6]], i32 [[TMP10]], i64 1
+; TAILFOLD-NEXT:    [[TMP12:%.*]] = call i32 @fn(i32 [[TMP10]]) #[[ATTR1]]
+; TAILFOLD-NEXT:    [[TMP18:%.*]] = insertelement <2 x i32> [[TMP11]], i32 [[TMP12]], i64 1
 ; TAILFOLD-NEXT:    br label %[[PRED_LOAD_CONTINUE2]]
 ; TAILFOLD:       [[PRED_LOAD_CONTINUE2]]:
-; TAILFOLD-NEXT:    [[TMP12:%.*]] = phi <2 x i32> [ [[TMP6]], %[[PRED_LOAD_CONTINUE]] ], [ [[TMP11]], %[[PRED_LOAD_IF1]] ]
-; TAILFOLD-NEXT:    [[TMP13:%.*]] = call <2 x i32> @fn_vec(<2 x i32> [[TMP12]])
+; TAILFOLD-NEXT:    [[TMP13:%.*]] = phi <2 x i32> [ [[TMP11]], %[[PRED_LOAD_CONTINUE]] ], [ [[TMP18]], %[[PRED_LOAD_IF1]] ]
 ; TAILFOLD-NEXT:    [[TMP14]] = add <2 x i32> [[VEC_PHI]], [[TMP13]]
 ; TAILFOLD-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], 2
 ; TAILFOLD-NEXT:    [[VEC_IND_NEXT]] = add nuw <2 x i64> [[VEC_IND]], splat (i64 2)

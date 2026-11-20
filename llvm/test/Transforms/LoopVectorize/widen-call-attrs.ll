@@ -25,6 +25,9 @@ declare <2 x i32> @vec_fn_uniform_ptr_variant_attrs(ptr align 32) #6
 declare float @scalar_fn_fp_variant_attrs(float) #7
 declare <2 x float> @vec_fn_fp_variant_attrs(<2 x float> nofpclass(nan inf)) #7
 
+declare i32 @scalar_fn_uniform_ptr_speculatable(ptr) #8
+declare <2 x i32> @vec_fn_uniform_ptr_speculatable(ptr) #8
+
 define void @combined_stripped_uniform_ptr(ptr noalias %p, ptr noalias %out) {
 ; CHECK-LABEL: define void @combined_stripped_uniform_ptr(
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[OUT:%.*]]) {
@@ -301,8 +304,8 @@ exit:
   ret void
 }
 
-; The call is only conditionally executed (if-converted) and its only
-; available variant is unmasked, so the widened call executes unconditionally
+; The speculatable call is only conditionally executed (if-converted) and its
+; only available variant is unmasked, so the widened call executes unconditionally
 ; on every lane. nonnull must not be propagated to the widened call's
 ; argument in that case: doing so would assert nonnull for lanes whose
 ; scalar call never ran. The return attribute is kept, as the results for
@@ -313,7 +316,7 @@ define void @nonnull_dropped_for_if_converted_call(ptr noalias %p, ptr noalias %
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[TMP2:%.*]] = call range(i32 0, 10) <2 x i32> @vec_fn_uniform_ptr(ptr [[P]])
+; CHECK-NEXT:    [[TMP2:%.*]] = call range(i32 0, 10) <2 x i32> @vec_fn_uniform_ptr_speculatable(ptr [[P]])
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -342,7 +345,7 @@ loop:
   br i1 %c, label %then, label %latch
 
 then:
-  %r = call range(i32 0, 10) i32 @scalar_fn_uniform_ptr(ptr nonnull %p)
+  %r = call range(i32 0, 10) i32 @scalar_fn_uniform_ptr_speculatable(ptr nonnull %p)
   br label %latch
 
 latch:
@@ -693,3 +696,4 @@ attributes #4 = { nounwind willreturn memory(none) "vector-function-abi-variant"
 attributes #5 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2v_scalar_fn_int_variant_attrs(vec_fn_int_variant_attrs)" }
 attributes #6 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2u_scalar_fn_uniform_ptr_variant_attrs(vec_fn_uniform_ptr_variant_attrs)" }
 attributes #7 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2v_scalar_fn_fp_variant_attrs(vec_fn_fp_variant_attrs)" }
+attributes #8 = { nounwind willreturn memory(none) speculatable "vector-function-abi-variant"="_ZGVnN2u_scalar_fn_uniform_ptr_speculatable(vec_fn_uniform_ptr_speculatable)" }

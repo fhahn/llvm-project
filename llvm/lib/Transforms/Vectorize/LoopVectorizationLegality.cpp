@@ -1468,6 +1468,10 @@ bool LoopVectorizationLegality::blockCanBePredicated(
 
     if (I.mayReadFromMemory() || I.mayWriteToMemory() || I.mayThrow())
       return false;
+
+    // Calls that are not safe to speculate must not execute in inactive lanes.
+    if (isa<CallInst>(&I) && !isSafeToSpeculativelyExecute(&I))
+      MaskedOp.insert(&I);
   }
 
   return true;
