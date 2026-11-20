@@ -353,7 +353,9 @@ expandVPWidenIntOrFpInduction(VPWidenIntOrFpInductionRecipe *WidenIVR) {
   // Construct the initial value of the vector IV in the vector loop preheader.
   Type *IVIntTy =
       IntegerType::get(Plan->getContext(), StepTy->getScalarSizeInBits());
-  VPValue *Init = Builder.createNaryOp(VPInstruction::StepVector, {}, IVIntTy);
+  VPValue *StepVector =
+      Builder.createNaryOp(VPInstruction::StepVector, {}, IVIntTy);
+  VPValue *Init = StepVector;
   if (StepTy->isFloatingPointTy())
     Init = Builder.createWidenCast(Instruction::UIToFP, Init, StepTy);
 
@@ -361,8 +363,18 @@ expandVPWidenIntOrFpInduction(VPWidenIntOrFpInductionRecipe *WidenIVR) {
   VPValue *SplatStep = Builder.createNaryOp(VPInstruction::Broadcast, Step);
 
   Init = Builder.createNaryOp(MulOp, {Init, SplatStep}, Flags);
-  Init = Builder.createNaryOp(AddOp, {SplatStart, Init}, Flags,
-                              DebugLoc::getUnknown(), "induction");
+  if (StepTy->isFloatingPointTy()) {
+    // For FP, start + 0.0 * step is not start in the first lane, e.g. for
+    // start = -0.0 or an infinite step. Use start directly.
+    Init = Builder.createNaryOp(AddOp, {SplatStart, Init}, Flags);
+    VPValue *IsFirstLane = Builder.createICmp(CmpInst::ICMP_EQ, StepVector,
+                                              Plan->getZero(IVIntTy));
+    Init = Builder.createSelect(IsFirstLane, SplatStart, Init,
+                                DebugLoc::getUnknown(), "induction");
+  } else {
+    Init = Builder.createNaryOp(AddOp, {SplatStart, Init}, Flags,
+                                DebugLoc::getUnknown(), "induction");
+  }
 
   // Create the widened phi of the vector IV.
   auto *WidePHI = VPBuilder(WidenIVR).createWidenPhi(
