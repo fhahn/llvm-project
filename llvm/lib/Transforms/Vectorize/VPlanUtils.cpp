@@ -782,23 +782,43 @@ VPBasicBlock *VPBlockUtils::getPlainCFGMiddleBlock(const VPlan &Plan) {
   return cast<VPBasicBlock>(Plan.getScalarPreheader()->getPredecessors()[0]);
 }
 
+/// NSW on the increment only bounds the scalar values start + k * step, not the
+/// offsets k * step a wide induction computes per lane. The offsets do not
+/// overflow if NUW holds as well, or if start and step have the same sign.
+static bool areLaneOffsetsNSW(const InductionDescriptor &ID, bool HasNUW,
+                              ScalarEvolution &SE) {
+  if (HasNUW)
+    return true;
+  const SCEV *Start = SE.getSCEV(ID.getStartValue());
+  const SCEV *Step = ID.getStep();
+  return (SE.isKnownNonNegative(Start) && SE.isKnownNonNegative(Step)) ||
+         (SE.isKnownNonPositive(Start) && SE.isKnownNonPositive(Step));
+}
+
 VPIRFlags vputils::getFlagsForInduction(const InductionDescriptor &ID,
-                                        const VPPhi *PhiR) {
+                                        const VPPhi *PhiR,
+                                        ScalarEvolution &SE) {
   if (ID.getKind() == InductionDescriptor::IK_FpInduction)
     return ID.getInductionBinOp()->getFastMathFlags();
 
   // The flags only bound the induction values if the increment directly
   // updates PhiR.
   VPValue *Inc = PhiR->getOperand(1);
-  if (match(Inc, m_c_Add(m_Specific(PhiR), m_VPValue())))
-    return cast<VPInstruction>(Inc)->getNoWrapFlagsOrNone();
+  if (match(Inc, m_c_Add(m_Specific(PhiR), m_VPValue()))) {
+    VPIRFlags::WrapFlagsTy Flags =
+        cast<VPInstruction>(Inc)->getNoWrapFlagsOrNone();
+    if (Flags.HasNSW && !areLaneOffsetsNSW(ID, Flags.HasNUW, SE))
+      Flags = Flags.withoutNoSignedWrap();
+    return Flags;
+  }
 
   if (match(Inc, m_Sub(m_Specific(PhiR), m_VPValue()))) {
     // The step of a sub induction is negated, so NUW cannot be preserved. NSW
     // can, if the step is not the signed minimum.
     std::optional<APInt> Step = ID.getConstStepValue();
     bool NSW = cast<VPInstruction>(Inc)->getNoWrapFlagsOrNone().HasNSW &&
-               Step && !Step->isMinSignedValue();
+               Step && !Step->isMinSignedValue() &&
+               areLaneOffsetsNSW(ID, /*HasNUW=*/false, SE);
     return VPIRFlags::WrapFlagsTy(/*NUW*/ false, NSW);
   }
 
