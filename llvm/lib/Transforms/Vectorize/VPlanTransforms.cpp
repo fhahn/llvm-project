@@ -4679,8 +4679,11 @@ static VPValue *narrowInterleaveGroupOp(ArrayRef<VPValue *> Members,
   VPRecipeBase *R = V->getDefiningRecipe();
   if (isa<VPWidenRecipe, VPWidenCastRecipe>(R)) {
     auto *WideMember0 = cast<VPRecipeWithIRFlags>(R);
-    for (VPValue *Member : Members.drop_front())
+    for (VPValue *Member : Members.drop_front()) {
       WideMember0->intersectFlags(*cast<VPRecipeWithIRFlags>(Member));
+      cast<VPIRMetadata>(R)->intersect(
+          *cast<VPIRMetadata>(Member->getDefiningRecipe()));
+    }
     for (unsigned Idx = 0, E = WideMember0->getNumOperands(); Idx != E; ++Idx) {
       SmallVector<VPValue *> OpsI;
       for (VPValue *Member : Members)

@@ -106,12 +106,12 @@ define void @wide_op_with_fpmath_on_first_member(ptr noalias %src, ptr noalias %
 ; VF2-NEXT:    [[TMP0:%.*]] = shl nsw i64 [[INDEX]], 1
 ; VF2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP0]]
 ; VF2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x double>, ptr [[TMP1]], align 8
-; VF2-NEXT:    [[TMP2:%.*]] = fdiv <2 x double> [[WIDE_LOAD]], [[BROADCAST_SPLAT]], !fpmath [[META8:![0-9]+]]
+; VF2-NEXT:    [[TMP2:%.*]] = fdiv <2 x double> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
 ; VF2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 [[TMP0]]
 ; VF2-NEXT:    store <2 x double> [[TMP2]], ptr [[TMP3]], align 8
 ; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
 ; VF2-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
-; VF2-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
+; VF2-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
 ; VF2:       [[MIDDLE_BLOCK]]:
 ; VF2-NEXT:    br label %[[EXIT:.*]]
 ; VF2:       [[EXIT]]:
@@ -161,6 +161,5 @@ exit:
 ; VF2: [[META5]] = !{!"omnipotent char", [[META6:![0-9]+]], i64 0}
 ; VF2: [[META6]] = !{!"Simple C/C++ TBAA"}
 ; VF2: [[LOOP7]] = distinct !{[[LOOP7]], [[META1]], [[META2]]}
-; VF2: [[META8]] = !{float 2.500000e+00}
-; VF2: [[LOOP9]] = distinct !{[[LOOP9]], [[META1]], [[META2]]}
+; VF2: [[LOOP8]] = distinct !{[[LOOP8]], [[META1]], [[META2]]}
 ;.
