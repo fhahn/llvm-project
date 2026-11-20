@@ -2903,7 +2903,8 @@ void VPlanTransforms::replaceSymbolicStrides(
   }
 }
 
-void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
+void VPlanTransforms::dropPoisonGeneratingRecipes(
+    VPlan &Plan, function_ref<bool(BasicBlock *)> BlockNeedsPredication) {
   // Collect recipes in the backward slice of `Root` that may generate a poison
   // value that is used after vectorization.
   SmallPtrSet<VPRecipeBase *, 16> Visited;
@@ -2972,22 +2973,40 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
   auto m_UnlessHdrMask = m_Unless( // NOLINT
       m_CombineOr(m_HeaderMask(), m_Reverse(m_HeaderMask())));
 
+  // Loads from blocks needing predication that are executed unmasked use their
+  // addresses for all lanes, including inactive ones.
+  auto IsSpeculated = [&](Instruction *I) {
+    return BlockNeedsPredication(I->getParent());
+  };
+
   // Traverse all the recipes in the VPlan and collect the poison-generating
-  // recipes in the backward slice starting at the address of a VPWidenRecipe or
-  // VPInterleaveRecipe.
+  // recipes in the backward slice starting at the address of a VPWidenRecipe,
+  // VPInterleaveRecipe or speculated VPReplicateRecipe load.
   auto Iter =
       vp_depth_first_shallow(Plan.getVectorLoopRegion()->getEntryBasicBlock());
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(Iter)) {
     for (VPRecipeBase &Recipe : *VPBB) {
       if (auto *WidenRec = dyn_cast<VPWidenMemoryRecipe>(&Recipe)) {
         VPRecipeBase *AddrDef = WidenRec->getAddr()->getDefiningRecipe();
-        if (AddrDef && WidenRec->isConsecutive() && WidenRec->getMask() &&
-            match(WidenRec->getMask(), m_UnlessHdrMask))
+        VPValue *Mask = WidenRec->getMask();
+        if (AddrDef &&
+            ((WidenRec->isConsecutive() && Mask &&
+              match(Mask, m_UnlessHdrMask)) ||
+             (!Mask && IsSpeculated(&WidenRec->getIngredient()))))
           CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
       } else if (auto *InterleaveRec = dyn_cast<VPInterleaveRecipe>(&Recipe)) {
         VPRecipeBase *AddrDef = InterleaveRec->getAddr()->getDefiningRecipe();
-        if (AddrDef && InterleaveRec->getMask() &&
-            match(InterleaveRec->getMask(), m_UnlessHdrMask))
+        VPValue *Mask = InterleaveRec->getMask();
+        if (AddrDef &&
+            ((Mask && match(Mask, m_UnlessHdrMask)) ||
+             (!Mask && any_of(InterleaveRec->getInterleaveGroup()->members(),
+                              IsSpeculated))))
+          CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
+      } else if (auto *RepR = dyn_cast<VPReplicateRecipe>(&Recipe)) {
+        if (RepR->getOpcode() != Instruction::Load || RepR->isPredicated() ||
+            !IsSpeculated(RepR->getUnderlyingInstr()))
+          continue;
+        if (VPRecipeBase *AddrDef = RepR->getOperand(0)->getDefiningRecipe())
           CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
       }
     }

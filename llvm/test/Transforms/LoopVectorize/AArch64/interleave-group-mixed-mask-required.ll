@@ -129,8 +129,8 @@ define void @mixed_mask_required_reverse(ptr noalias %c, ptr noalias %out) #0 {
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x i32>, ptr [[TMP7]], align 4
 ; CHECK-NEXT:    [[REVERSE:%.*]] = call <vscale x 4 x i32> @llvm.vector.reverse.nxv4i32(<vscale x 4 x i32> [[WIDE_LOAD]])
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp ne <vscale x 4 x i32> [[REVERSE]], zeroinitializer
-; CHECK-NEXT:    [[TMP12:%.*]] = shl nuw nsw <vscale x 4 x i64> [[VEC_IND]], splat (i64 1)
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr @A, <vscale x 4 x i64> [[TMP12]]
+; CHECK-NEXT:    [[TMP12:%.*]] = shl <vscale x 4 x i64> [[VEC_IND]], splat (i64 1)
+; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr [4 x i8], ptr @A, <vscale x 4 x i64> [[TMP12]]
 ; CHECK-NEXT:    [[REVERSE1:%.*]] = call <vscale x 4 x i32> @llvm.masked.gather.nxv4i32.nxv4p0(<vscale x 4 x ptr> align 4 [[WIDE_GEP]], <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i32> poison)
 ; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint <vscale x 4 x i64> [[TMP12]], splat (i64 1)
 ; CHECK-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds [4 x i8], ptr @A, <vscale x 4 x i64> [[TMP13]]
