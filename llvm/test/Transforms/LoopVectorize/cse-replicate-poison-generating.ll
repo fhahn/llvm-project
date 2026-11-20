@@ -226,11 +226,91 @@ exit:
   ret void
 }
 
+; Replicated calls differ only in a noalias return attribute, which is kept on
+; replicated calls; the merged call must not have it.
+define void @call_noalias_ret_attr(ptr noalias %src, ptr noalias %dst.1, ptr noalias %dst.2, i64 %n) {
+; CHECK-LABEL: define void @call_noalias_ret_attr(
+; CHECK-SAME: ptr noalias [[SRC:%.*]], ptr noalias [[DST_1:%.*]], ptr noalias [[DST_2:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], <4 x i64> [[VEC_IND]]
+; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <4 x ptr> [[WIDE_GEP]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = call noalias ptr @h(ptr [[TMP1]]) #[[ATTR2:[0-9]+]]
+; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x ptr> [[WIDE_GEP]], i64 1
+; CHECK-NEXT:    [[TMP4:%.*]] = call noalias ptr @h(ptr [[TMP3]]) #[[ATTR2]]
+; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x ptr> [[WIDE_GEP]], i64 2
+; CHECK-NEXT:    [[TMP6:%.*]] = call noalias ptr @h(ptr [[TMP5]]) #[[ATTR2]]
+; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <4 x ptr> [[WIDE_GEP]], i64 3
+; CHECK-NEXT:    [[TMP8:%.*]] = call noalias ptr @h(ptr [[TMP7]]) #[[ATTR2]]
+; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <4 x ptr> poison, ptr [[TMP2]], i64 0
+; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <4 x ptr> [[TMP9]], ptr [[TMP4]], i64 1
+; CHECK-NEXT:    [[TMP11:%.*]] = insertelement <4 x ptr> [[TMP10]], ptr [[TMP6]], i64 2
+; CHECK-NEXT:    [[TMP12:%.*]] = insertelement <4 x ptr> [[TMP11]], ptr [[TMP8]], i64 3
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds ptr, ptr [[DST_1]], i64 [[INDEX]]
+; CHECK-NEXT:    store <4 x ptr> [[TMP12]], ptr [[TMP13]], align 8
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds ptr, ptr [[DST_2]], i64 [[INDEX]]
+; CHECK-NEXT:    store <4 x ptr> [[TMP12]], ptr [[TMP14]], align 8
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
+; CHECK-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP15]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[C_1:%.*]] = call noalias ptr @h(ptr [[GEP_SRC]]) #[[ATTR2]]
+; CHECK-NEXT:    [[GEP_DST_1:%.*]] = getelementptr inbounds ptr, ptr [[DST_1]], i64 [[IV]]
+; CHECK-NEXT:    store ptr [[C_1]], ptr [[GEP_DST_1]], align 8
+; CHECK-NEXT:    [[C_2:%.*]] = call ptr @h(ptr [[GEP_SRC]]) #[[ATTR2]]
+; CHECK-NEXT:    [[GEP_DST_2:%.*]] = getelementptr inbounds ptr, ptr [[DST_2]], i64 [[IV]]
+; CHECK-NEXT:    store ptr [[C_2]], ptr [[GEP_DST_2]], align 8
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP10:![0-9]+]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+  %c.1 = call noalias ptr @h(ptr %gep.src) #2
+  %gep.dst.1 = getelementptr inbounds ptr, ptr %dst.1, i64 %iv
+  store ptr %c.1, ptr %gep.dst.1, align 8
+  %c.2 = call ptr @h(ptr %gep.src) #2
+  %gep.dst.2 = getelementptr inbounds ptr, ptr %dst.2, i64 %iv
+  store ptr %c.2, ptr %gep.dst.2, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 declare i32 @g(i32) #1
 declare <2 x i32> @g_vec2(<2 x i32>) #1
+declare ptr @h(ptr) #1
+declare <2 x ptr> @h_vec2(<2 x ptr>) #1
 
 attributes #0 = { "vector-function-abi-variant"="_ZGV_LLVM_N2v_g(g_vec2)" }
 attributes #1 = { nounwind willreturn memory(none) }
+attributes #2 = { "vector-function-abi-variant"="_ZGV_LLVM_N2v_h(h_vec2)" }
 
 !0 = !{i32 0, i32 10}
 ;.
@@ -243,4 +323,6 @@ attributes #1 = { nounwind willreturn memory(none) }
 ; CHECK: [[LOOP7]] = distinct !{[[LOOP7]], [[META1]], [[META2]]}
 ; CHECK: [[RNG6]] = !{i32 0, i32 10}
 ; CHECK: [[LOOP8]] = distinct !{[[LOOP8]], [[META2]], [[META1]]}
+; CHECK: [[LOOP9]] = distinct !{[[LOOP9]], [[META1]], [[META2]]}
+; CHECK: [[LOOP10]] = distinct !{[[LOOP10]], [[META2]], [[META1]]}
 ;.
