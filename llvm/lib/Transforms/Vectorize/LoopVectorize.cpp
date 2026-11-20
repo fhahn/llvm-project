@@ -2150,6 +2150,13 @@ bool LoopVectorizationCostModel::interleavedAccessCanBeWidened(
   if (hasIrregularType(ScalarTy, DL))
     return false;
 
+  // The address of the group is computed from the first lane of a member's
+  // pointer, which must be valid even if the first lane is masked off.
+  if (any_of(Group->members(), [this](Instruction *Member) {
+        return dependsOnPredicatedInst(getLoadStorePointerOperand(Member));
+      }))
+    return false;
+
   // For scalable vectors, the interleave factors must be <= 8 since we require
   // the (de)interleaveN intrinsics instead of shufflevectors.
   if (VF.isScalable() && InterleaveFactor > 8)
