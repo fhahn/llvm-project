@@ -3096,8 +3096,17 @@ void VPWidenRecipe::execute(VPTransformState &State) {
     break;
   }
   case Instruction::Freeze: {
-    Value *Op = State.get(getOperand(0));
-    Value *Freeze = Builder.CreateFreeze(Op);
+    // Freeze a single-scalar operand once, to be broadcast on demand: lanes of
+    // a vector freeze are frozen independently and may differ, but users of a
+    // single-scalar freeze may only read its first lane.
+    VPValue *Op = getOperand(0);
+    if (vputils::isSingleScalar(Op)) {
+      Value *Freeze =
+          Builder.CreateFreeze(State.get(Op, /*NeedsSingleScalar=*/true));
+      State.set(this, Freeze, /*IsScalar=*/true);
+      break;
+    }
+    Value *Freeze = Builder.CreateFreeze(State.get(Op));
     State.set(this, Freeze);
     break;
   }
