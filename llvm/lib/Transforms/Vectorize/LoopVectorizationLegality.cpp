@@ -1317,7 +1317,8 @@ bool LoopVectorizationLegality::canVectorizeMemory() {
       return false;
     }
 
-    return canVectorizeIndirectUnsafeDependences();
+    if (!canVectorizeIndirectUnsafeDependences())
+      return false;
   }
 
   if (LAI->hasLoadStoreDependenceInvolvingLoopInvariantAddress()) {
