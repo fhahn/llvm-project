@@ -93,7 +93,7 @@ define void @alias_mask(ptr noalias %a, ptr %b, ptr %c, i64 %n) {
 ; FINAL-NEXT:    CLONE ir<%ptr.c> = getelementptr inbounds ir<%c>, vp<%index>
 ; FINAL-NEXT:    WIDEN store ir<%ptr.c>, ir<%add>, vp<[[VP14]]>
 ; FINAL-NEXT:    EMIT vp<%index.next> = add vp<%index>, vp<%num.active.lanes>
-; FINAL-NEXT:    EMIT vp<%vec.ind.next> = add nuw vp<[[VP12]]>, vp<[[VP11]]>
+; FINAL-NEXT:    EMIT vp<%vec.ind.next> = add vp<[[VP12]]>, vp<[[VP11]]>
 ; FINAL-NEXT:    EMIT vp<[[VP15:%[0-9]+]]> = icmp eq vp<%index.next>, vp<%n.vec>
 ; FINAL-NEXT:    EMIT branch-on-cond vp<[[VP15]]>
 ; FINAL-NEXT:  Successor(s): middle.block, vector.body

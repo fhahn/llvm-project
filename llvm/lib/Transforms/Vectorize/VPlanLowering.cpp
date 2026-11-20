@@ -263,9 +263,12 @@ void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
 
   VPBasicBlock *Header = LoopRegion->getEntryBasicBlock();
   VPBuilder Builder(Header->getFirstNonPhi());
+  // Lanes are below the vector trip count, unless the IV steps by a VF clamped
+  // by an alias mask; then lanes past the clamped VF may wrap.
+  bool HasNUW = !vputils::findIncomingAliasMask(Plan);
   auto *WideCanonicalIV = Builder.insert(new VPWidenCanonicalIVRecipe(
       LoopRegion->getCanonicalIV(),
-      VPIRFlags::WrapFlagsTy(/*HasNUW=*/true, /*HasNSW=*/false)));
+      VPIRFlags::WrapFlagsTy(HasNUW, /*HasNSW=*/false)));
   VPValue *Mask;
   if (UseActiveLaneMask) {
     Mask = Builder.createNaryOp(VPInstruction::ActiveLaneMask,
