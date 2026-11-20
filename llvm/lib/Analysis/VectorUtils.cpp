@@ -1390,7 +1390,11 @@ InterleavedAccessInfo::InterleavedAccessInfo(PredicatedScalarEvolution &PSE,
                                              const LoopAccessInfo *LAI,
                                              bool OptForSize)
     : Opts(getAnalysisOptions(*L)), PSE(PSE), TheLoop(L), DT(DT), LI(LI),
-      LAI(LAI), OptForSize(OptForSize) {}
+      LAI(LAI), OptForSize(OptForSize),
+      // LoopAccessInfo does not check the dependences in loops annotated as
+      // parallel, but the annotation only rules out loop-carried ones.
+      DependencesValid(LAI && LAI->getDepChecker().getDependences() &&
+                       !L->isAnnotatedParallel()) {}
 
 bool InterleavedAccessInfo::isStrided(int Stride) const {
   unsigned Factor = std::abs(Stride);

@@ -777,6 +777,9 @@ private:
   const LoopAccessInfo *LAI;
   bool OptForSize;
 
+  /// True if LoopAccessInfo can be used for dependence queries.
+  bool DependencesValid;
+
   /// True if the loop may contain non-reversed interleaved groups with
   /// out-of-bounds accesses. We ensure we don't speculatively access memory
   /// out-of-bounds by executing at least one scalar epilogue iteration.
@@ -861,7 +864,7 @@ private:
 
   /// Returns true if LoopAccessInfo can be used for dependence queries.
   bool areDependencesValid() const {
-    if (!LAI || !LAI->getDepChecker().getDependences())
+    if (!DependencesValid)
       return false;
     // Accesses without a dependence may still overlap if they are only
     // checked by diff checks, which allow forward dependences.
