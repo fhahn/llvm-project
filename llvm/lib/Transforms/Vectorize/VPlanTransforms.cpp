@@ -34,6 +34,7 @@
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/ScopedNoAliasAA.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
@@ -2327,6 +2328,20 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
         .Default([](auto *) { return nullptr; });
   }
 
+  /// Return the attributes of \p CB that VPReplicateRecipe::execute keeps.
+  static AttributeList getReplicatedCallAttrs(const CallBase *CB) {
+    LLVMContext &Ctx = CB->getContext();
+    AttributeList Attrs = CB->getAttributes();
+    for (const AttributeMask &AM :
+         {AttributeFuncs::getUBImplyingAttributes(),
+          AttributeFuncs::getPoisonGeneratingAttributes()}) {
+      Attrs = Attrs.removeRetAttributes(Ctx, AM);
+      for (unsigned I : seq(CB->arg_size()))
+        Attrs = Attrs.removeParamAttributes(Ctx, I, AM);
+    }
+    return Attrs;
+  }
+
   /// Returns true if recipe \p Def can be safely handed for CSE.
   static bool canHandle(const VPSingleDefRecipe *Def) {
     // We can extend the list of handled recipes in the future,
@@ -2400,6 +2415,14 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
     if (auto *LL = dyn_cast<VPWidenMemoryRecipe>(L))
       if (LL->isConsecutive() != cast<VPWidenMemoryRecipe>(R)->isConsecutive())
         return false;
+    // Replicated calls keep the attributes of their underlying call that are
+    // not dropped on execution, so those must match.
+    if (auto *LRep = dyn_cast<VPReplicateRecipe>(L))
+      if (auto *LCall = dyn_cast<CallBase>(LRep->getUnderlyingInstr()))
+        if (getReplicatedCallAttrs(LCall) !=
+            getReplicatedCallAttrs(cast<CallBase>(
+                cast<VPReplicateRecipe>(R)->getUnderlyingInstr())))
+          return false;
     // Whether to expand in IR is left out and handled by cse.
     if (auto *LExp = dyn_cast<VPExpandSCEVRecipe>(L))
       if (LExp->getSCEV() != cast<VPExpandSCEVRecipe>(R)->getSCEV())

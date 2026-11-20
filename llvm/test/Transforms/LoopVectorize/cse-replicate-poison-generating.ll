@@ -256,8 +256,16 @@ define void @call_noalias_ret_attr(ptr noalias %src, ptr noalias %dst.1, ptr noa
 ; CHECK-NEXT:    [[TMP12:%.*]] = insertelement <4 x ptr> [[TMP11]], ptr [[TMP8]], i64 3
 ; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds ptr, ptr [[DST_1]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x ptr> [[TMP12]], ptr [[TMP13]], align 8
+; CHECK-NEXT:    [[TMP22:%.*]] = call ptr @h(ptr [[TMP1]]) #[[ATTR2]]
+; CHECK-NEXT:    [[TMP23:%.*]] = call ptr @h(ptr [[TMP3]]) #[[ATTR2]]
+; CHECK-NEXT:    [[TMP16:%.*]] = call ptr @h(ptr [[TMP5]]) #[[ATTR2]]
+; CHECK-NEXT:    [[TMP17:%.*]] = call ptr @h(ptr [[TMP7]]) #[[ATTR2]]
+; CHECK-NEXT:    [[TMP18:%.*]] = insertelement <4 x ptr> poison, ptr [[TMP22]], i64 0
+; CHECK-NEXT:    [[TMP19:%.*]] = insertelement <4 x ptr> [[TMP18]], ptr [[TMP23]], i64 1
+; CHECK-NEXT:    [[TMP20:%.*]] = insertelement <4 x ptr> [[TMP19]], ptr [[TMP16]], i64 2
+; CHECK-NEXT:    [[TMP21:%.*]] = insertelement <4 x ptr> [[TMP20]], ptr [[TMP17]], i64 3
 ; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds ptr, ptr [[DST_2]], i64 [[INDEX]]
-; CHECK-NEXT:    store <4 x ptr> [[TMP12]], ptr [[TMP14]], align 8
+; CHECK-NEXT:    store <4 x ptr> [[TMP21]], ptr [[TMP14]], align 8
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
 ; CHECK-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
