@@ -15,22 +15,60 @@ define void @uniform_param_predicated_udiv(ptr noalias %c, ptr noalias %dst, i64
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[A]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x i64> poison, i64 [[B]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT1]], <4 x i64> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
-; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_CALL_CONTINUE8:.*]] ]
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[C]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne <4 x i8> [[WIDE_LOAD]], zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = call <4 x i64> @llvm.masked.udiv.v4i64(<4 x i64> [[BROADCAST_SPLAT]], <4 x i64> [[BROADCAST_SPLAT2]], <4 x i1> [[TMP2]])
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x i1> [[TMP2]], i64 0
-; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i64 [[B]], i64 1
-; CHECK-NEXT:    [[TMP5:%.*]] = udiv i64 [[A]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = call <4 x i64> @foo_vec(<4 x i64> [[VEC_IND]], i64 [[TMP5]], <4 x i1> [[TMP2]])
+; CHECK-NEXT:    br i1 [[TMP3]], label %[[PRED_CALL_IF:.*]], label %[[PRED_CALL_CONTINUE:.*]]
+; CHECK:       [[PRED_CALL_IF]]:
+; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x i64> [[TMP4]], i64 0
+; CHECK-NEXT:    [[TMP26:%.*]] = call i64 @foo(i64 [[INDEX]], i64 [[TMP5]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:    [[TMP27:%.*]] = insertelement <4 x i64> poison, i64 [[TMP26]], i64 0
+; CHECK-NEXT:    br label %[[PRED_CALL_CONTINUE]]
+; CHECK:       [[PRED_CALL_CONTINUE]]:
+; CHECK-NEXT:    [[TMP28:%.*]] = phi <4 x i64> [ poison, %[[VECTOR_BODY]] ], [ [[TMP27]], %[[PRED_CALL_IF]] ]
+; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <4 x i1> [[TMP2]], i64 1
+; CHECK-NEXT:    br i1 [[TMP9]], label %[[PRED_CALL_IF3:.*]], label %[[PRED_CALL_CONTINUE4:.*]]
+; CHECK:       [[PRED_CALL_IF3]]:
+; CHECK-NEXT:    [[TMP10:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i64> [[TMP4]], i64 1
+; CHECK-NEXT:    [[TMP12:%.*]] = call i64 @foo(i64 [[TMP10]], i64 [[TMP11]]) #[[ATTR1]]
+; CHECK-NEXT:    [[TMP13:%.*]] = insertelement <4 x i64> [[TMP28]], i64 [[TMP12]], i64 1
+; CHECK-NEXT:    br label %[[PRED_CALL_CONTINUE4]]
+; CHECK:       [[PRED_CALL_CONTINUE4]]:
+; CHECK-NEXT:    [[TMP14:%.*]] = phi <4 x i64> [ [[TMP28]], %[[PRED_CALL_CONTINUE]] ], [ [[TMP13]], %[[PRED_CALL_IF3]] ]
+; CHECK-NEXT:    [[TMP15:%.*]] = extractelement <4 x i1> [[TMP2]], i64 2
+; CHECK-NEXT:    br i1 [[TMP15]], label %[[PRED_CALL_IF5:.*]], label %[[PRED_CALL_CONTINUE6:.*]]
+; CHECK:       [[PRED_CALL_IF5]]:
+; CHECK-NEXT:    [[TMP16:%.*]] = add i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP17:%.*]] = extractelement <4 x i64> [[TMP4]], i64 2
+; CHECK-NEXT:    [[TMP18:%.*]] = call i64 @foo(i64 [[TMP16]], i64 [[TMP17]]) #[[ATTR1]]
+; CHECK-NEXT:    [[TMP19:%.*]] = insertelement <4 x i64> [[TMP14]], i64 [[TMP18]], i64 2
+; CHECK-NEXT:    br label %[[PRED_CALL_CONTINUE6]]
+; CHECK:       [[PRED_CALL_CONTINUE6]]:
+; CHECK-NEXT:    [[TMP20:%.*]] = phi <4 x i64> [ [[TMP14]], %[[PRED_CALL_CONTINUE4]] ], [ [[TMP19]], %[[PRED_CALL_IF5]] ]
+; CHECK-NEXT:    [[TMP21:%.*]] = extractelement <4 x i1> [[TMP2]], i64 3
+; CHECK-NEXT:    br i1 [[TMP21]], label %[[PRED_CALL_IF7:.*]], label %[[PRED_CALL_CONTINUE8]]
+; CHECK:       [[PRED_CALL_IF7]]:
+; CHECK-NEXT:    [[TMP22:%.*]] = add i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP23:%.*]] = extractelement <4 x i64> [[TMP4]], i64 3
+; CHECK-NEXT:    [[TMP24:%.*]] = call i64 @foo(i64 [[TMP22]], i64 [[TMP23]]) #[[ATTR1]]
+; CHECK-NEXT:    [[TMP25:%.*]] = insertelement <4 x i64> [[TMP20]], i64 [[TMP24]], i64 3
+; CHECK-NEXT:    br label %[[PRED_CALL_CONTINUE8]]
+; CHECK:       [[PRED_CALL_CONTINUE8]]:
+; CHECK-NEXT:    [[TMP6:%.*]] = phi <4 x i64> [ [[TMP20]], %[[PRED_CALL_CONTINUE6]] ], [ [[TMP25]], %[[PRED_CALL_IF7]] ]
 ; CHECK-NEXT:    [[PREDPHI:%.*]] = select <4 x i1> [[TMP2]], <4 x i64> [[TMP6]], <4 x i64> zeroinitializer
 ; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr i64, ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i64> [[PREDPHI]], ptr [[TMP7]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
-; CHECK-NEXT:    [[VEC_IND_NEXT]] = add <4 x i64> [[VEC_IND]], splat (i64 4)
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
@@ -47,7 +85,7 @@ define void @uniform_param_predicated_udiv(ptr noalias %c, ptr noalias %dst, i64
 ; CHECK-NEXT:    br i1 [[COND]], label %[[THEN:.*]], label %[[LATCH]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[E:%.*]] = udiv i64 [[A]], [[B]]
-; CHECK-NEXT:    [[P:%.*]] = call i64 @foo(i64 [[IV]], i64 [[E]]) #[[ATTR0:[0-9]+]]
+; CHECK-NEXT:    [[P:%.*]] = call i64 @foo(i64 [[IV]], i64 [[E]]) #[[ATTR1]]
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[RES:%.*]] = phi i64 [ [[P]], %[[THEN]] ], [ 0, %[[LOOP]] ]
@@ -124,7 +162,7 @@ define void @uniform_param_predicated_invariant_arg(ptr noalias %c, ptr noalias 
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ne i8 [[C_VAL]], 0
 ; CHECK-NEXT:    br i1 [[COND]], label %[[THEN:.*]], label %[[LATCH]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[P:%.*]] = call i64 @foo(i64 [[IV]], i64 [[E]]) #[[ATTR0]]
+; CHECK-NEXT:    [[P:%.*]] = call i64 @foo(i64 [[IV]], i64 [[E]]) #[[ATTR1]]
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[RES:%.*]] = phi i64 [ [[P]], %[[THEN]] ], [ 0, %[[LOOP]] ]
@@ -162,6 +200,89 @@ exit:
   ret void
 }
 
+; Under tail folding the first lane is active, so a uniform argument computed in
+; the loop can use the vector variant.
+define void @uniform_param_tail_folded_loop_arg(ptr noalias %dst, i64 %a, i64 %n) {
+; CHECK-LABEL: define void @uniform_param_tail_folded_loop_arg(
+; CHECK-SAME: ptr noalias [[DST:%.*]], i64 [[A:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 3
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N_RND_UP]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[TMP0]]
+; CHECK-NEXT:    [[TRIP_COUNT_MINUS_1:%.*]] = sub i64 [[N]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[A]], 1
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TRIP_COUNT_MINUS_1]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE6:.*]] ]
+; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[PRED_STORE_CONTINUE6]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp ule <4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
+; CHECK-NEXT:    [[TMP19:%.*]] = call <4 x i64> @foo_vec(<4 x i64> [[VEC_IND]], i64 [[TMP1]], <4 x i1> [[TMP2]])
+; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x i1> [[TMP2]], i64 0
+; CHECK-NEXT:    br i1 [[TMP3]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; CHECK:       [[PRED_STORE_IF]]:
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr i64, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x i64> [[TMP19]], i64 0
+; CHECK-NEXT:    store i64 [[TMP4]], ptr [[TMP5]], align 4
+; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE]]
+; CHECK:       [[PRED_STORE_CONTINUE]]:
+; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i1> [[TMP2]], i64 1
+; CHECK-NEXT:    br i1 [[TMP6]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
+; CHECK:       [[PRED_STORE_IF1]]:
+; CHECK-NEXT:    [[TMP7:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr i64, ptr [[DST]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <4 x i64> [[TMP19]], i64 1
+; CHECK-NEXT:    store i64 [[TMP8]], ptr [[TMP9]], align 4
+; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
+; CHECK:       [[PRED_STORE_CONTINUE2]]:
+; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <4 x i1> [[TMP2]], i64 2
+; CHECK-NEXT:    br i1 [[TMP10]], label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
+; CHECK:       [[PRED_STORE_IF3]]:
+; CHECK-NEXT:    [[TMP11:%.*]] = add i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr i64, ptr [[DST]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <4 x i64> [[TMP19]], i64 2
+; CHECK-NEXT:    store i64 [[TMP12]], ptr [[TMP13]], align 4
+; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
+; CHECK:       [[PRED_STORE_CONTINUE4]]:
+; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <4 x i1> [[TMP2]], i64 3
+; CHECK-NEXT:    br i1 [[TMP14]], label %[[PRED_STORE_IF5:.*]], label %[[PRED_STORE_CONTINUE6]]
+; CHECK:       [[PRED_STORE_IF5]]:
+; CHECK-NEXT:    [[TMP15:%.*]] = add i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr i64, ptr [[DST]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP16:%.*]] = extractelement <4 x i64> [[TMP19]], i64 3
+; CHECK-NEXT:    store i64 [[TMP16]], ptr [[TMP17]], align 4
+; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
+; CHECK:       [[PRED_STORE_CONTINUE6]]:
+; CHECK-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], 4
+; CHECK-NEXT:    [[VEC_IND_NEXT]] = add <4 x i64> [[VEC_IND]], splat (i64 4)
+; CHECK-NEXT:    [[TMP18:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP18]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %e = add i64 %a, 1
+  %p = call i64 @foo(i64 %iv, i64 %e) #0
+  %gep.dst = getelementptr i64, ptr %dst, i64 %iv
+  store i64 %p, ptr %gep.dst
+  %iv.next = add i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; FIXME: Linear parameters are still passed the possibly inactive first lane.
 define void @linear_param_predicated_udiv(ptr noalias %c, ptr noalias %dst, i64 %a, i64 %b, i64 %n) {
 ; CHECK-LABEL: define void @linear_param_predicated_udiv(
 ; CHECK-SAME: ptr noalias [[C:%.*]], ptr noalias [[DST:%.*]], i64 [[A:%.*]], i64 [[B:%.*]], i64 [[N:%.*]]) {
@@ -187,7 +308,7 @@ define void @linear_param_predicated_udiv(ptr noalias %c, ptr noalias %dst, i64 
 ; CHECK-NEXT:    store <4 x i64> [[PREDPHI]], ptr [[TMP8]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
@@ -203,7 +324,7 @@ define void @linear_param_predicated_udiv(ptr noalias %c, ptr noalias %dst, i64 
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[E:%.*]] = udiv i64 [[A]], [[B]]
 ; CHECK-NEXT:    [[L:%.*]] = add i64 [[IV]], [[E]]
-; CHECK-NEXT:    [[P:%.*]] = call i64 @bar(i64 [[L]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:    [[P:%.*]] = call i64 @bar(i64 [[L]]) #[[ATTR2:[0-9]+]]
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[RES:%.*]] = phi i64 [ [[P]], %[[THEN]] ], [ 0, %[[LOOP]] ]
@@ -211,7 +332,7 @@ define void @linear_param_predicated_udiv(ptr noalias %c, ptr noalias %dst, i64 
 ; CHECK-NEXT:    store i64 [[RES]], ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP7:![0-9]+]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP8:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -243,7 +364,7 @@ exit:
   ret void
 }
 
-; %l is poison for an inactive first lane with %iv == 0.
+; FIXME: %l is poison for an inactive first lane with %iv == 0.
 define void @linear_param_predicated_poison(ptr noalias %c, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: define void @linear_param_predicated_poison(
 ; CHECK-SAME: ptr noalias [[C:%.*]], ptr noalias [[DST:%.*]], i64 [[N:%.*]]) {
@@ -266,7 +387,7 @@ define void @linear_param_predicated_poison(ptr noalias %c, ptr noalias %dst, i6
 ; CHECK-NEXT:    store <4 x i64> [[PREDPHI]], ptr [[TMP5]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP6]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP6]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
@@ -281,7 +402,7 @@ define void @linear_param_predicated_poison(ptr noalias %c, ptr noalias %dst, i6
 ; CHECK-NEXT:    br i1 [[COND]], label %[[THEN:.*]], label %[[LATCH]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[L:%.*]] = sub nuw i64 [[IV]], 1
-; CHECK-NEXT:    [[P:%.*]] = call i64 @bar(i64 [[L]]) #[[ATTR1]]
+; CHECK-NEXT:    [[P:%.*]] = call i64 @bar(i64 [[L]]) #[[ATTR2]]
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[RES:%.*]] = phi i64 [ [[P]], %[[THEN]] ], [ 0, %[[LOOP]] ]
@@ -289,7 +410,7 @@ define void @linear_param_predicated_poison(ptr noalias %c, ptr noalias %dst, i6
 ; CHECK-NEXT:    store i64 [[RES]], ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP9:![0-9]+]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP10:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -327,6 +448,9 @@ declare <4 x i64> @bar_vec(i64, <4 x i1>)
 
 attributes #0 = { nounwind memory(none) "vector-function-abi-variant"="_ZGV_LLVM_M4vu_foo(foo_vec)" }
 attributes #1 = { nounwind memory(none) "vector-function-abi-variant"="_ZGV_LLVM_M4l_bar(bar_vec)" }
+
+!0 = distinct !{!0, !1}
+!1 = !{!"llvm.loop.vectorize.predicate.enable"}
 ;.
 ; CHECK: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; CHECK: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
@@ -335,7 +459,8 @@ attributes #1 = { nounwind memory(none) "vector-function-abi-variant"="_ZGV_LLVM
 ; CHECK: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
 ; CHECK: [[LOOP5]] = distinct !{[[LOOP5]], [[META2]], [[META1]]}
 ; CHECK: [[LOOP6]] = distinct !{[[LOOP6]], [[META1]], [[META2]]}
-; CHECK: [[LOOP7]] = distinct !{[[LOOP7]], [[META2]], [[META1]]}
-; CHECK: [[LOOP8]] = distinct !{[[LOOP8]], [[META1]], [[META2]]}
-; CHECK: [[LOOP9]] = distinct !{[[LOOP9]], [[META2]], [[META1]]}
+; CHECK: [[LOOP7]] = distinct !{[[LOOP7]], [[META1]], [[META2]]}
+; CHECK: [[LOOP8]] = distinct !{[[LOOP8]], [[META2]], [[META1]]}
+; CHECK: [[LOOP9]] = distinct !{[[LOOP9]], [[META1]], [[META2]]}
+; CHECK: [[LOOP10]] = distinct !{[[LOOP10]], [[META2]], [[META1]]}
 ;.

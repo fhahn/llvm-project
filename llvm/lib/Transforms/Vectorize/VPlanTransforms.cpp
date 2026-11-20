@@ -6235,17 +6235,26 @@ void VPlanTransforms::makeScalarizationDecisions(VPlan &Plan, VFRange &Range) {
   }
 }
 
-/// Returns true if \p Info's parameter kinds are compatible with \p Args.
+/// Returns true if \p Info's parameter kinds are compatible with \p Args of a
+/// call masked by \p Mask (nullptr if unmasked).
 static bool areVFParamsOk(const VFInfo &Info, ArrayRef<VPValue *> Args,
-                          PredicatedScalarEvolution &PSE, const Loop *L) {
+                          VPValue *Mask, PredicatedScalarEvolution &PSE,
+                          const Loop *L) {
   ScalarEvolution *SE = PSE.getSE();
+  bool FirstLaneActive = !Mask || match(Mask, m_HeaderMask());
   return all_of(Info.Shape.Parameters, [&](VFParameter Param) {
     switch (Param.ParamKind) {
     case VFParamKind::Vector:
     case VFParamKind::GlobalPredicate:
       return true;
     case VFParamKind::OMP_Uniform: {
-      if (!SE->isSCEVable(Args[Param.ParamPos]->getScalarType()))
+      // Uniform parameters are passed the value of the first lane. Unless the
+      // call is masked by the header mask only, the first lane may be inactive
+      // and an argument computed in the loop may differ there, e.g. a udiv
+      // with a safe divisor.
+      if (!SE->isSCEVable(Args[Param.ParamPos]->getScalarType()) ||
+          (!FirstLaneActive &&
+           !Args[Param.ParamPos]->isDefinedOutsideLoopRegions()))
         return false;
       // isLoopInvariant asserts on SCEVCouldNotCompute, which
       // getSCEVExprForVPValue returns e.g. for a widened load. Such a value is
@@ -6269,7 +6278,8 @@ static bool areVFParamsOk(const VFInfo &Info, ArrayRef<VPValue *> Args,
 /// Returns the variant function, or nullptr. Masked variants are assumed to
 /// take the mask as a trailing parameter.
 static Function *findVectorVariant(CallInst *CI, ArrayRef<VPValue *> Args,
-                                   ElementCount VF, bool MaskRequired,
+                                   VPValue *Mask, ElementCount VF,
+                                   bool MaskRequired,
                                    PredicatedScalarEvolution &PSE,
                                    const Loop *L) {
   if (CI->isNoBuiltin())
@@ -6277,7 +6287,7 @@ static Function *findVectorVariant(CallInst *CI, ArrayRef<VPValue *> Args,
   const Module *M = CI->getModule();
   for (const VFInfo &Info : VFDatabase::getMappings(*CI)) {
     if (Info.Shape.VF != VF || (MaskRequired && !Info.isMasked()) ||
-        !areVFParamsOk(Info, Args, PSE, L))
+        !areVFParamsOk(Info, Args, Mask, PSE, L))
       continue;
     // Skip variants whose declaration does not match the shape, e.g. a masked
     // variant without a trailing mask parameter.
@@ -6332,7 +6342,8 @@ static CallWideningDecision decideCallWidening(VPInstruction &VPI,
                                          /*IsSingleScalar=*/false, VF, CostCtx);
 
   Function *VecFunc =
-      findVectorVariant(CI, Ops, VF, MaskRequired, CostCtx.PSE, CostCtx.L);
+      findVectorVariant(CI, Ops, VPI.getMask(), VF, MaskRequired, CostCtx.PSE,
+                        CostCtx.L);
   InstructionCost VecCallCost = InstructionCost::getInvalid();
   if (VecFunc)
     VecCallCost = VPWidenCallRecipe::computeCallCost(VecFunc, CostCtx);
