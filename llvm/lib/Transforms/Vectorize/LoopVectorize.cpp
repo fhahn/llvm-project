@@ -5489,9 +5489,12 @@ LoopVectorizationPlanner::computeBestVF() {
     return {VectorizationFactor(FirstPlan.getSingleVF(), 0, 0), &FirstPlan};
   }
 
-  if (hasPlanWithVF(UserVF) && hasForcedEpilogueVF() && VPlans.size() == 2) {
-    assert(VPlans[0]->getSingleVF() == UserVF &&
-           "expected second plan to be for the forced UserVF");
+  // If UserVF has been used, there is a plan for it, followed by a plan for the
+  // forced epilogue VF. Otherwise, e.g. if UserVF had invalid costs, plans for
+  // all candidate VFs have been built.
+  if (hasForcedEpilogueVF() && VPlans.size() == 2 &&
+      llvm::size(FirstPlan.vectorFactors()) == 1 &&
+      FirstPlan.getSingleVF() == UserVF) {
     assert(VPlans[1]->getSingleVF() == EpilogueVectorizationForceVF &&
            "expected first plan to be for the forced epilogue VF");
     return {VectorizationFactor(UserVF, 0, 0), VPlans[0].get()};
