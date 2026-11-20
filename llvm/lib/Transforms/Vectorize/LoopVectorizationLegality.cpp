@@ -634,6 +634,19 @@ bool LoopVectorizationLegality::canVectorizeOuterLoop() {
         return false;
     }
 
+    // Allocas and va_args cannot be widened.
+    for (Instruction &I : *BB) {
+      if (!isa<AllocaInst, VAArgInst>(I))
+        continue;
+      reportVectorizationFailure("Unsupported instruction",
+                                 "instruction cannot be vectorized",
+                                 "CantVectorizeInstruction", ORE, TheLoop, &I);
+      if (DoExtraAnalysis)
+        Result = false;
+      else
+        return false;
+    }
+
     // Check whether the BB terminator is a branch. Any other terminator is
     // not supported yet.
     Instruction *Term = BB->getTerminator();

@@ -61,5 +61,62 @@ exit:
   ret void
 }
 
+; Allocas and va_args cannot be widened.
+define void @outer_loop_alloca(ptr noalias %dst, i64 %n) {
+; CHECK-LABEL: LV: Checking a loop in 'outer_loop_alloca'
+; CHECK: LV: Not vectorizing: Unsupported instruction
+entry:
+  br label %outer.header
+
+outer.header:
+  %outer.iv = phi i64 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+  %a = alloca i64, align 8
+  br label %inner
+
+inner:
+  %inner.iv = phi i64 [ 0, %outer.header ], [ %inner.iv.next, %inner ]
+  %inner.iv.next = add nuw nsw i64 %inner.iv, 1
+  %inner.ec = icmp eq i64 %inner.iv.next, 8
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %gep = getelementptr ptr, ptr %dst, i64 %outer.iv
+  store ptr %a, ptr %gep, align 8
+  %outer.iv.next = add nuw nsw i64 %outer.iv, 1
+  %outer.ec = icmp eq i64 %outer.iv.next, %n
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+define void @outer_loop_va_arg(ptr noalias %dst, ptr %ap, i64 %n) {
+; CHECK-LABEL: LV: Checking a loop in 'outer_loop_va_arg'
+; CHECK: LV: Not vectorizing: Unsupported instruction
+entry:
+  br label %outer.header
+
+outer.header:
+  %outer.iv = phi i64 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+  %v = va_arg ptr %ap, i64
+  br label %inner
+
+inner:
+  %inner.iv = phi i64 [ 0, %outer.header ], [ %inner.iv.next, %inner ]
+  %inner.iv.next = add nuw nsw i64 %inner.iv, 1
+  %inner.ec = icmp eq i64 %inner.iv.next, 8
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %gep = getelementptr i64, ptr %dst, i64 %outer.iv
+  store i64 %v, ptr %gep, align 8
+  %outer.iv.next = add nuw nsw i64 %outer.iv, 1
+  %outer.ec = icmp eq i64 %outer.iv.next, %n
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
 !0 = distinct !{!0, !1}
 !1 = !{!"llvm.loop.vectorize.enable"}
