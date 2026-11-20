@@ -861,7 +861,12 @@ private:
 
   /// Returns true if LoopAccessInfo can be used for dependence queries.
   bool areDependencesValid() const {
-    return LAI && LAI->getDepChecker().getDependences();
+    if (!LAI || !LAI->getDepChecker().getDependences())
+      return false;
+    // Accesses without a dependence may still overlap if they are only
+    // checked by diff checks, which allow forward dependences.
+    const RuntimePointerChecking *RtChecking = LAI->getRuntimePointerChecking();
+    return RtChecking->getChecks().empty() || !RtChecking->getDiffChecks();
   }
 
   /// Returns true if memory accesses \p A and \p B can be reordered, if

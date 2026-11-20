@@ -268,9 +268,9 @@ exit:
   ret void
 }
 
-; The load group {%x.lo, %x.hi} is hoisted above the store to %s.gep. All
-; checks are diff checks, which allow %s.gep to overlap %x.lo of a later
-; iteration (forward dependence), so the hoisted load can read stale values.
+; All checks are diff checks, which allow %s.gep to overlap %x.lo of a later
+; iteration (forward dependence), so {%x.lo, %x.hi} must not form a load group
+; hoisted above the store to %s.gep.
 define void @load_group_hoisted_above_store_with_diff_checks(ptr %q, ptr noalias %out, i64 %n, i64 %m, i64 %v) {
 ; CHECK-LABEL: define void @load_group_hoisted_above_store_with_diff_checks(
 ; CHECK-SAME: ptr [[Q:%.*]], ptr noalias [[OUT:%.*]], i64 [[N:%.*]], i64 [[M:%.*]], i64 [[V:%.*]]) {
@@ -300,24 +300,25 @@ define void @load_group_hoisted_above_store_with_diff_checks(ptr %q, ptr noalias
 ; CHECK-NEXT:    [[TMP6:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-NEXT:    [[TMP7:%.*]] = or disjoint i64 [[TMP6]], 4
 ; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 [[TMP7]]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i8, ptr [[TMP8]], i64 -4
-; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <8 x i32>, ptr [[TMP9]], align 4
+; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <8 x i32>, ptr [[TMP8]], align 4
 ; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
-; CHECK-NEXT:    [[STRIDED_VEC7:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i8, ptr [[Q_N]], i64 [[TMP6]]
 ; CHECK-NEXT:    store <4 x i64> [[BROADCAST_SPLAT]], ptr [[TMP10]], align 4
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 [[TMP6]]
+; CHECK-NEXT:    [[WIDE_VEC7:%.*]] = load <8 x i32>, ptr [[TMP17]], align 4
+; CHECK-NEXT:    [[STRIDED_VEC8:%.*]] = shufflevector <8 x i32> [[WIDE_VEC7]], <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
 ; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i8, ptr [[Q_M]], i64 [[TMP6]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP11]], align 4
 ; CHECK-NEXT:    [[TMP12:%.*]] = trunc <4 x i64> [[WIDE_LOAD]] to <4 x i32>
-; CHECK-NEXT:    [[TMP13:%.*]] = add <4 x i32> [[STRIDED_VEC7]], [[STRIDED_VEC]]
+; CHECK-NEXT:    [[TMP13:%.*]] = add <4 x i32> [[STRIDED_VEC]], [[STRIDED_VEC8]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = add <4 x i32> [[TMP13]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i32> [[TMP14]], ptr [[TMP15]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
-; CHECK-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; CHECK-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT]], 96
 ; CHECK-NEXT:    br i1 [[TMP16]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP24:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    br [[EXIT:label %.*]]
+; CHECK-NEXT:    br label %[[SCALAR_PH]]
 ; CHECK:       [[SCALAR_PH]]:
 ;
 entry:
