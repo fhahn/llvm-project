@@ -593,6 +593,12 @@ public:
   /// that passes the Instruction \p I and if we fold tail.
   bool isMaskRequired(Instruction *I) const;
 
+  /// Returns true if any member of \p Group requires a mask.
+  bool groupRequiresMask(const InterleaveGroup<Instruction> &Group) const {
+    return any_of(Group.members(),
+                  [this](Instruction *I) { return isMaskRequired(I); });
+  }
+
   /// Returns true if \p I is an instruction that needs to be predicated
   /// at runtime.  The result is independent of the predication mechanism.
   /// Superset of instructions that return true for isScalarWithPredication.
@@ -2184,7 +2190,8 @@ bool LoopVectorizationCostModel::interleavedAccessCanBeWidened(
   // (either a gap at the end of a load-access that may result in a speculative
   // load, or any gaps in a store-access).
   bool PredicatedAccessRequiresMasking =
-      blockNeedsPredicationForAnyReason(I->getParent()) && isMaskRequired(I);
+      blockNeedsPredicationForAnyReason(I->getParent()) &&
+      groupRequiresMask(*Group);
   bool LoadAccessWithGapsRequiresEpilogMasking =
       isa<LoadInst>(I) && Group->requiresScalarEpilogue() &&
       !isEpilogueAllowed();
@@ -5800,14 +5807,20 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
   if (!LoopVectorizationPlanner::getDecisionAndClampRange(WillWiden, Range))
     return nullptr;
 
+  LoopVectorizationCostModel::InstWidening Decision =
+      CM.getWideningDecision(I, Range.Start);
+
   // If a mask is not required, drop it - use unmasked version for safe loads.
+  // Members of an interleave group are masked if any member requires a mask.
   // TODO: Determine if mask is needed in VPlan.
-  VPValue *Mask = CM.isMaskRequired(I) ? VPI->getMask() : nullptr;
+  bool MaskRequired =
+      Decision == LoopVectorizationCostModel::CM_Interleave
+          ? CM.groupRequiresMask(*CM.getInterleavedAccessGroup(I))
+          : CM.isMaskRequired(I);
+  VPValue *Mask = MaskRequired ? VPI->getMask() : nullptr;
 
   // Determine if the pointer operand of the access is either consecutive or
   // reverse consecutive.
-  LoopVectorizationCostModel::InstWidening Decision =
-      CM.getWideningDecision(I, Range.Start);
   bool Reverse = Decision == LoopVectorizationCostModel::CM_Widen_Reverse;
   bool Consecutive =
       Reverse || Decision == LoopVectorizationCostModel::CM_Widen;
