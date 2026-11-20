@@ -90,6 +90,58 @@ exit:
   ret void
 }
 
+; Only the first member's fdiv has !fpmath. The narrowed fdiv computes both
+; members, so it must not carry it.
+define void @wide_op_with_fpmath_on_first_member(ptr noalias %src, ptr noalias %dst, double %x) {
+; VF2-LABEL: define void @wide_op_with_fpmath_on_first_member(
+; VF2-SAME: ptr noalias [[SRC:%.*]], ptr noalias [[DST:%.*]], double [[X:%.*]]) {
+; VF2-NEXT:  [[ENTRY:.*:]]
+; VF2-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF2:       [[VECTOR_PH]]:
+; VF2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x double> poison, double [[X]], i64 0
+; VF2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x double> [[BROADCAST_SPLATINSERT]], <2 x double> poison, <2 x i32> zeroinitializer
+; VF2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF2:       [[VECTOR_BODY]]:
+; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF2-NEXT:    [[TMP0:%.*]] = shl nsw i64 [[INDEX]], 1
+; VF2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP0]]
+; VF2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x double>, ptr [[TMP1]], align 8
+; VF2-NEXT:    [[TMP2:%.*]] = fdiv <2 x double> [[WIDE_LOAD]], [[BROADCAST_SPLAT]], !fpmath [[META8:![0-9]+]]
+; VF2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 [[TMP0]]
+; VF2-NEXT:    store <2 x double> [[TMP2]], ptr [[TMP3]], align 8
+; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
+; VF2-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; VF2-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
+; VF2:       [[MIDDLE_BLOCK]]:
+; VF2-NEXT:    br label %[[EXIT:.*]]
+; VF2:       [[EXIT]]:
+; VF2-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %mul.2 = shl nsw i64 %iv, 1
+  %add.1 = or disjoint i64 %mul.2, 1
+  %gep.src.0 = getelementptr inbounds double, ptr %src, i64 %mul.2
+  %l.0 = load double, ptr %gep.src.0, align 8
+  %gep.src.1 = getelementptr inbounds double, ptr %src, i64 %add.1
+  %l.1 = load double, ptr %gep.src.1, align 8
+  %div.0 = fdiv double %l.0, %x, !fpmath !8
+  %div.1 = fdiv double %l.1, %x
+  %gep.dst.0 = getelementptr inbounds double, ptr %dst, i64 %mul.2
+  store double %div.0, ptr %gep.dst.0, align 8
+  %gep.dst.1 = getelementptr inbounds double, ptr %dst, i64 %add.1
+  store double %div.1, ptr %gep.dst.1, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 100
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 !0 = !{!"Simple C/C++ TBAA"}
 !1 = !{!"omnipotent char", !0, i64 0}
 !2 = !{!6, !6, i64 0, i64 0}
@@ -98,6 +150,7 @@ exit:
 !5 = !{ i64 0, i64 2 }
 !6 = !{!"A", !1}
 !7 = !{!"B", !1}
+!8 = !{float 2.5}
 
 ;.
 ; VF2: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
@@ -108,4 +161,6 @@ exit:
 ; VF2: [[META5]] = !{!"omnipotent char", [[META6:![0-9]+]], i64 0}
 ; VF2: [[META6]] = !{!"Simple C/C++ TBAA"}
 ; VF2: [[LOOP7]] = distinct !{[[LOOP7]], [[META1]], [[META2]]}
+; VF2: [[META8]] = !{float 2.500000e+00}
+; VF2: [[LOOP9]] = distinct !{[[LOOP9]], [[META1]], [[META2]]}
 ;.
