@@ -507,6 +507,13 @@ inline auto m_FindIVResult(Op0_t ReducedIV, Op1_t Start) {
                   m_ComputeReductionResult(ReducedIV), Start);
 }
 
+/// Match the final result of an AnyOf reduction:
+///   select(freeze(ComputeReductionResult(...)), NewVal, Start).
+template <typename Op0_t> inline auto m_AnyOfResult(Op0_t Start) {
+  return m_Select(m_Freeze(m_ComputeReductionResult(m_VPValue())), m_VPValue(),
+                  Start);
+}
+
 template <typename Op0_t>
 inline VPInstruction_match<VPInstruction::Reverse, Op0_t>
 m_Reverse(const Op0_t &Op0) {
