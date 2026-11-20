@@ -78,6 +78,10 @@ class PlainCFGBuilder {
   // Hold phi node's that need to be fixed once the plain CFG has been built.
   SmallVector<PHINode *, 8> PhisToFix;
 
+  // Noalias scopes declared by llvm.experimental.noalias.scope.decl inside
+  // TheLoop.
+  SmallPtrSet<const Metadata *, 4> LoopDeclaredScopes;
+
   // Utility functions.
   void setVPBBPredsFromBB(VPBasicBlock *VPBB, BasicBlock *BB);
   void fixHeaderPhis();
@@ -273,6 +277,14 @@ void PlainCFGBuilder::createVPInstructionsForVPBB(VPBasicBlock *VPBB,
         if (NoAliasMD)
           MD.setMetadata(LLVMContext::MD_noalias, NoAliasMD);
       }
+      // A scope declared inside the loop only holds within a single iteration,
+      // but a vector iteration covers multiple. Drop !noalias referring to such
+      // scopes.
+      MDNode *NoAliasMD = MD.getMetadata(LLVMContext::MD_noalias);
+      if (NoAliasMD && any_of(NoAliasMD->operands(), [this](Metadata *Scope) {
+            return LoopDeclaredScopes.contains(Scope);
+          }))
+        MD.eraseMetadata(LLVMContext::MD_noalias);
 
       assert(!isa<InsertValueInst>(Inst) &&
              "legality must reject aggregate-producing insertvalue");
@@ -302,6 +314,11 @@ std::unique_ptr<VPlan> PlainCFGBuilder::buildPlainCFG() {
   BB2VPBB[Entry->getIRBasicBlock()] = Entry;
   for (VPIRBasicBlock *ExitVPBB : Plan->getExitBlocks())
     BB2VPBB[ExitVPBB->getIRBasicBlock()] = ExitVPBB;
+
+  for (BasicBlock *BB : TheLoop->blocks())
+    for (Instruction &I : *BB)
+      if (auto *Decl = dyn_cast<NoAliasScopeDeclInst>(&I))
+        LoopDeclaredScopes.insert_range(Decl->getScopeList()->operands());
 
   // 1. Scan the body of the loop in a topological order to visit each basic
   // block after having visited its predecessor basic blocks. Create a VPBB for
