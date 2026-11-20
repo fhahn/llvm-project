@@ -1986,6 +1986,25 @@ bool LoopVectorizationCostModel::isMaskRequired(Instruction *I) const {
   return Legal->isMaskRequired(I, foldTailByMasking());
 }
 
+/// Returns true if \p V is computed only from values defined outside \p L by
+/// instructions that execute unmasked, so it has the same value in all lanes,
+/// including masked-off ones. This does not hold for all values that are
+/// invariant by SCEV, e.g. (iv + k)<nuw> - iv is poison if iv + k wraps.
+static bool isInvariantInAllLanes(Value *V, const Loop *L) {
+  SmallVector<Value *> Worklist({V});
+  SmallPtrSet<Value *, 8> Visited;
+  while (!Worklist.empty()) {
+    auto *I = dyn_cast<Instruction>(Worklist.pop_back_val());
+    if (!I || !L->contains(I) || !Visited.insert(I).second)
+      continue;
+    if (isa<PHINode>(I) || I->mayReadFromMemory() ||
+        !isSafeToSpeculativelyExecute(I))
+      return false;
+    append_range(Worklist, I->operands());
+  }
+  return true;
+}
+
 // TODO: Fold into LoopVectorizationLegality::isMaskRequired.
 bool LoopVectorizationCostModel::isPredicatedInst(Instruction *I) const {
   // TODO: We can use the loop-preheader as context point here and get
@@ -2022,19 +2041,19 @@ bool LoopVectorizationCostModel::isPredicatedInst(Instruction *I) const {
     return true;
   case Instruction::Load:
     // If the address is loop invariant no predication is needed.
-    return !Legal->isInvariant(getLoadStorePointerOperand(I));
+    return !isInvariantInAllLanes(getLoadStorePointerOperand(I), TheLoop);
   case Instruction::Store: {
     // For stores, we need to prove both speculation safety (which follows from
     // the same argument as loads), but also must prove the value being stored
     // is correct.  The easiest form of the later is to require that all values
     // stored are the same.
-    return !(Legal->isInvariant(getLoadStorePointerOperand(I)) &&
+    return !(isInvariantInAllLanes(getLoadStorePointerOperand(I), TheLoop) &&
              TheLoop->isLoopInvariant(cast<StoreInst>(I)->getValueOperand()));
   }
   case Instruction::UDiv:
   case Instruction::URem:
     // If the divisor is loop-invariant no predication is needed.
-    return !Legal->isInvariant(I->getOperand(1));
+    return !isInvariantInAllLanes(I->getOperand(1), TheLoop);
   case Instruction::SDiv:
   case Instruction::SRem:
     // Conservative for now, since masked-off lanes may be poison and could
