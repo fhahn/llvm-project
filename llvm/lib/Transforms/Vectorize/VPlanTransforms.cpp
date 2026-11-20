@@ -2624,6 +2624,8 @@ void VPlanTransforms::truncateToMinimalBitwidths(
   // An operand may be shared by recipes narrowed to different widths, so the
   // truncates are keyed by operand and narrowed type.
   DenseMap<std::pair<VPValue *, Type *>, VPWidenCastRecipe *> ProcessedTruncs;
+  // The zexts re-extending narrowed recipes to their original type.
+  SmallPtrSet<VPValue *, 8> NarrowedExts;
   VPBasicBlock *PH = Plan.getVectorPreheader();
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getVectorLoopRegion()))) {
@@ -2642,8 +2644,23 @@ void VPlanTransforms::truncateToMinimalBitwidths(
       // type. Skip those here, after incrementing NumProcessedRecipes. Also
       // skip casts which do not need to be handled explicitly here, as
       // redundant casts will be removed during recipe simplification.
-      if (isa<VPReplicateRecipe, VPWidenCastRecipe>(&R))
+      if (isa<VPReplicateRecipe, VPWidenCastRecipe>(&R)) {
+        // R keeps its type, but an operand narrowed above is now the zext of
+        // the narrowed value, which may differ from the original value in the
+        // high bits, so R's poison-generating flags may no longer hold.
+        auto *VPW = dyn_cast<VPRecipeWithIRFlags>(&R);
+        if (VPW && any_of(R.operands(), [&](VPValue *Op) {
+              return NarrowedExts.contains(Op);
+            }))
+          VPW->dropPoisonGeneratingFlags();
         continue;
+      }
+
+      // Any wrapping introduced by shrinking this operation shouldn't be
+      // considered undefined behavior. So, we can't unconditionally copy
+      // arithmetic wrapping flags to VPW.
+      if (auto *VPW = dyn_cast<VPRecipeWithIRFlags>(&R))
+        VPW->dropPoisonGeneratingFlags();
 
       Type *OldResTy = ResultVPV->getScalarType();
       unsigned OldResSizeInBits = OldResTy->getScalarSizeInBits();
@@ -2651,12 +2668,6 @@ void VPlanTransforms::truncateToMinimalBitwidths(
       (void)OldResSizeInBits;
 
       auto *NewResTy = IntegerType::get(Plan.getContext(), NewResSizeInBits);
-
-      // Any wrapping introduced by shrinking this operation shouldn't be
-      // considered undefined behavior. So, we can't unconditionally copy
-      // arithmetic wrapping flags to VPW.
-      if (auto *VPW = dyn_cast<VPRecipeWithIRFlags>(&R))
-        VPW->dropPoisonGeneratingFlags();
 
       assert((OldResSizeInBits != NewResSizeInBits ||
               match(&R, m_ICmp(m_VPValue(), m_VPValue()))) &&
@@ -2698,11 +2709,13 @@ void VPlanTransforms::truncateToMinimalBitwidths(
       // users. Not needed for ICmps, whose result type is i1 irrespective of
       // the narrowing of their operands.
       VPValue *Replacement = NWR->getVPSingleValue();
-      if (Replacement->getScalarType() != OldResTy)
+      if (Replacement->getScalarType() != OldResTy) {
         Replacement =
             VPBuilder::getToInsertAfter(NWR)
                 .createWidenCast(Instruction::ZExt, Replacement, OldResTy)
                 ->getVPSingleValue();
+        NarrowedExts.insert(Replacement);
+      }
       ResultVPV->replaceAllUsesWith(Replacement);
       R.eraseFromParent();
     }

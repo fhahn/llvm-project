@@ -29,7 +29,7 @@ define void @replicate_with_narrowed_operand(ptr noalias %src, ptr noalias %c, p
 ; CHECK-NEXT:    br i1 [[TMP6]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; CHECK:       [[PRED_STORE_IF]]:
 ; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <2 x i32> [[TMP3]], i64 0
-; CHECK-NEXT:    [[TMP8:%.*]] = sub nuw i32 [[TMP7]], 1
+; CHECK-NEXT:    [[TMP8:%.*]] = sub i32 [[TMP7]], 1
 ; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = trunc i32 [[TMP8]] to i8
 ; CHECK-NEXT:    store i8 [[TMP10]], ptr [[TMP9]], align 1
@@ -40,7 +40,7 @@ define void @replicate_with_narrowed_operand(ptr noalias %src, ptr noalias %c, p
 ; CHECK:       [[PRED_STORE_IF2]]:
 ; CHECK-NEXT:    [[TMP12:%.*]] = add i64 [[INDEX]], 1
 ; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <2 x i32> [[TMP3]], i64 1
-; CHECK-NEXT:    [[TMP14:%.*]] = sub nuw i32 [[TMP13]], 1
+; CHECK-NEXT:    [[TMP14:%.*]] = sub i32 [[TMP13]], 1
 ; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 [[TMP12]]
 ; CHECK-NEXT:    [[TMP16:%.*]] = trunc i32 [[TMP14]] to i8
 ; CHECK-NEXT:    store i8 [[TMP16]], ptr [[TMP15]], align 1
