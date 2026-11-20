@@ -98,7 +98,37 @@ bool RecurrenceDescriptor::isSubRecurrenceKind(RecurKind Kind) {
 
 /// Compute the minimal bit width needed to represent a reduction whose exit
 /// instruction is given by Exit.
+/// Returns true if a transitive user of \p Exit outside \p TheLoop, reached
+/// through values whose bits are not all demanded, has poison-generating
+/// annotations. Those may depend on bits of \p Exit that are not demanded.
+static bool hasPoisonGeneratingUserOutsideLoop(Instruction *Exit,
+                                               Loop *TheLoop,
+                                               DemandedBits &DB) {
+  SmallPtrSet<Instruction *, 8> Visited;
+  SmallVector<Instruction *> Worklist;
+  for (User *U : Exit->users()) {
+    auto *I = cast<Instruction>(U);
+    if (!TheLoop->contains(I) && I->getType()->isIntOrIntVectorTy() &&
+        Visited.insert(I).second)
+      Worklist.push_back(I);
+  }
+  while (!Worklist.empty()) {
+    Instruction *I = Worklist.pop_back_val();
+    if (I->hasPoisonGeneratingAnnotations())
+      return true;
+    if (DB.getDemandedBits(I).isAllOnes())
+      continue;
+    for (User *U : I->users()) {
+      auto *UI = cast<Instruction>(U);
+      if (UI->getType()->isIntOrIntVectorTy() && Visited.insert(UI).second)
+        Worklist.push_back(UI);
+    }
+  }
+  return false;
+}
+
 static std::pair<Type *, bool> computeRecurrenceType(Instruction *Exit,
+                                                     Loop *TheLoop,
                                                      DemandedBits *DB,
                                                      AssumptionCache *AC,
                                                      DominatorTree *DT) {
@@ -111,9 +141,13 @@ static std::pair<Type *, bool> computeRecurrenceType(Instruction *Exit,
     // of the exit instruction, rounding up to the nearest power of two. If the
     // use of demanded bits results in a smaller bit width, we know the value
     // must be positive (i.e., IsSigned = false), because if this were not the
-    // case, the sign bit would have been demanded.
+    // case, the sign bit would have been demanded. The narrowed result only
+    // matches Exit in the demanded bits, so users outside the loop must not
+    // have poison-generating annotations depending on the other bits.
     auto Mask = DB->getDemandedBits(Exit);
-    MaxBitWidth = Mask.getBitWidth() - Mask.countl_zero();
+    if (Mask.isAllOnes() ||
+        !hasPoisonGeneratingUserOutsideLoop(Exit, TheLoop, *DB))
+      MaxBitWidth = Mask.getBitWidth() - Mask.countl_zero();
   }
 
   if (MaxBitWidth == DL.getTypeSizeInBits(Exit->getType()) && AC && DT) {
@@ -836,7 +870,7 @@ bool RecurrenceDescriptor::AddReductionVar(
     //       to begin with.
     Type *ComputedType;
     std::tie(ComputedType, IsSigned) =
-        computeRecurrenceType(ExitInstruction, DB, AC, DT);
+        computeRecurrenceType(ExitInstruction, TheLoop, DB, AC, DT);
     if (ComputedType != RecurrenceType)
       return false;
   }
