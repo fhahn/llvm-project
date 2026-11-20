@@ -14,6 +14,10 @@ define void @uniform_ptr_from_predicated_udiv(ptr noalias %p, ptr noalias %c, i6
 ; SAFE-DIV:       [[VECTOR_PH]]:
 ; SAFE-DIV-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 1
 ; SAFE-DIV-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; SAFE-DIV-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[A]], i64 0
+; SAFE-DIV-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
+; SAFE-DIV-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <2 x i64> poison, i64 [[B]], i64 0
+; SAFE-DIV-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT1]], <2 x i64> poison, <2 x i32> zeroinitializer
 ; SAFE-DIV-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; SAFE-DIV:       [[VECTOR_BODY]]:
 ; SAFE-DIV-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE2:.*]] ]
@@ -21,20 +25,22 @@ define void @uniform_ptr_from_predicated_udiv(ptr noalias %p, ptr noalias %c, i6
 ; SAFE-DIV-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[INDEX]]
 ; SAFE-DIV-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP2]], align 4
 ; SAFE-DIV-NEXT:    [[TMP3:%.*]] = icmp ne <2 x i32> [[WIDE_LOAD]], zeroinitializer
+; SAFE-DIV-NEXT:    [[TMP5:%.*]] = call <2 x i64> @llvm.masked.udiv.v2i64(<2 x i64> [[BROADCAST_SPLAT]], <2 x i64> [[BROADCAST_SPLAT2]], <2 x i1> [[TMP3]])
 ; SAFE-DIV-NEXT:    [[TMP4:%.*]] = extractelement <2 x i1> [[TMP3]], i64 0
-; SAFE-DIV-NEXT:    [[TMP5:%.*]] = select i1 [[TMP4]], i64 [[B]], i64 1
-; SAFE-DIV-NEXT:    [[TMP6:%.*]] = udiv i64 [[A]], [[TMP5]]
-; SAFE-DIV-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[TMP6]]
 ; SAFE-DIV-NEXT:    br i1 [[TMP4]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; SAFE-DIV:       [[PRED_STORE_IF]]:
+; SAFE-DIV-NEXT:    [[TMP6:%.*]] = extractelement <2 x i64> [[TMP5]], i64 0
+; SAFE-DIV-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[TMP6]]
 ; SAFE-DIV-NEXT:    store i32 [[TMP1]], ptr [[TMP7]], align 4
 ; SAFE-DIV-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; SAFE-DIV:       [[PRED_STORE_CONTINUE]]:
 ; SAFE-DIV-NEXT:    [[TMP8:%.*]] = extractelement <2 x i1> [[TMP3]], i64 1
 ; SAFE-DIV-NEXT:    br i1 [[TMP8]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2]]
 ; SAFE-DIV:       [[PRED_STORE_IF1]]:
+; SAFE-DIV-NEXT:    [[TMP11:%.*]] = extractelement <2 x i64> [[TMP5]], i64 1
+; SAFE-DIV-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[TMP11]]
 ; SAFE-DIV-NEXT:    [[TMP9:%.*]] = add i32 [[TMP1]], 1
-; SAFE-DIV-NEXT:    store i32 [[TMP9]], ptr [[TMP7]], align 4
+; SAFE-DIV-NEXT:    store i32 [[TMP9]], ptr [[TMP12]], align 4
 ; SAFE-DIV-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; SAFE-DIV:       [[PRED_STORE_CONTINUE2]]:
 ; SAFE-DIV-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
@@ -64,24 +70,17 @@ define void @uniform_ptr_from_predicated_udiv(ptr noalias %p, ptr noalias %c, i6
 ; SCALAR-DIV-NEXT:    br i1 [[TMP4]], label %[[PRED_UDIV_IF:.*]], label %[[PRED_UDIV_CONTINUE:.*]]
 ; SCALAR-DIV:       [[PRED_UDIV_IF]]:
 ; SCALAR-DIV-NEXT:    [[TMP5:%.*]] = udiv i64 [[A]], [[B]]
+; SCALAR-DIV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[TMP5]]
+; SCALAR-DIV-NEXT:    store i32 [[TMP1]], ptr [[TMP8]], align 4
 ; SCALAR-DIV-NEXT:    br label %[[PRED_UDIV_CONTINUE]]
 ; SCALAR-DIV:       [[PRED_UDIV_CONTINUE]]:
-; SCALAR-DIV-NEXT:    [[TMP6:%.*]] = phi i64 [ poison, %[[VECTOR_BODY]] ], [ [[TMP5]], %[[PRED_UDIV_IF]] ]
 ; SCALAR-DIV-NEXT:    [[TMP7:%.*]] = extractelement <2 x i1> [[TMP3]], i64 1
-; SCALAR-DIV-NEXT:    br i1 [[TMP7]], label %[[PRED_UDIV_IF1:.*]], label %[[PRED_UDIV_CONTINUE2:.*]]
-; SCALAR-DIV:       [[PRED_UDIV_IF1]]:
-; SCALAR-DIV-NEXT:    br label %[[PRED_UDIV_CONTINUE2]]
-; SCALAR-DIV:       [[PRED_UDIV_CONTINUE2]]:
-; SCALAR-DIV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[TMP6]]
-; SCALAR-DIV-NEXT:    br i1 [[TMP4]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
-; SCALAR-DIV:       [[PRED_STORE_IF]]:
-; SCALAR-DIV-NEXT:    store i32 [[TMP1]], ptr [[TMP8]], align 4
-; SCALAR-DIV-NEXT:    br label %[[PRED_STORE_CONTINUE]]
-; SCALAR-DIV:       [[PRED_STORE_CONTINUE]]:
 ; SCALAR-DIV-NEXT:    br i1 [[TMP7]], label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4]]
 ; SCALAR-DIV:       [[PRED_STORE_IF3]]:
+; SCALAR-DIV-NEXT:    [[TMP11:%.*]] = udiv i64 [[A]], [[B]]
+; SCALAR-DIV-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[TMP11]]
 ; SCALAR-DIV-NEXT:    [[TMP9:%.*]] = add i32 [[TMP1]], 1
-; SCALAR-DIV-NEXT:    store i32 [[TMP9]], ptr [[TMP8]], align 4
+; SCALAR-DIV-NEXT:    store i32 [[TMP9]], ptr [[TMP12]], align 4
 ; SCALAR-DIV-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
 ; SCALAR-DIV:       [[PRED_STORE_CONTINUE4]]:
 ; SCALAR-DIV-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2

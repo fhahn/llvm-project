@@ -2289,17 +2289,42 @@ void LoopVectorizationCostModel::collectLoopUniforms(ElementCount VF) {
   // Worklist containing uniform instructions demanding lane 0.
   SetVector<Instruction *> Worklist;
 
+  // Returns true if \p I depends on an instruction that requires predication
+  // in a conditional block. Lane 0 of such an instruction does not compute
+  // the value of the first iteration, if lane 0 is masked off.
+  auto DependsOnPredicatedInst = [&](Instruction *I) {
+    SmallVector<Instruction *> Worklist = {I};
+    SmallPtrSet<Instruction *, 8> Visited;
+    while (!Worklist.empty()) {
+      Instruction *Cur = Worklist.pop_back_val();
+      // Values of phis and of instructions in unconditional blocks are
+      // computed correctly for all lanes.
+      if (isa<PHINode>(Cur) || !TheLoop->contains(Cur) ||
+          !Legal->blockNeedsPredication(Cur->getParent()) ||
+          !Visited.insert(Cur).second)
+        continue;
+      if (Cur != I && isPredicatedInst(Cur))
+        return true;
+      for (Value *Op : Cur->operands())
+        if (auto *OpI = dyn_cast<Instruction>(Op))
+          Worklist.push_back(OpI);
+    }
+    return false;
+  };
+
   // Add uniform instructions demanding lane 0 to the worklist. Instructions
   // that require predication must not be considered uniform after
   // vectorization, because that would create an erroneous replicating region
-  // where only a single instance out of VF should be formed.
+  // where only a single instance out of VF should be formed. Instructions
+  // depending on such instructions must not be considered uniform either, as
+  // only lane 0 of their operands would be used.
   auto AddToWorklistIfAllowed = [&](Instruction *I) -> void {
     if (IsOutOfScope(I)) {
       LLVM_DEBUG(dbgs() << "LV: Found not uniform due to scope: "
                         << *I << "\n");
       return;
     }
-    if (isPredicatedInst(I)) {
+    if (isPredicatedInst(I) || DependsOnPredicatedInst(I)) {
       LLVM_DEBUG(
           dbgs() << "LV: Found not uniform due to requiring predication: " << *I
                  << "\n");
