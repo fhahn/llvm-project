@@ -2443,7 +2443,8 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
       bool IsLoad = vputils::getOpcode(Def) == Instruction::Load;
       auto [It, Inserted] =
           (IsLoad ? LoadCSEMap : CSEMap).try_emplace(Def, Def);
-      if (Inserted)
+      // Nothing to replace if Def is unused, e.g. a terminator.
+      if (Inserted || Def->user_empty())
         continue;
       VPSingleDefRecipe *V = It->second;
       // V must dominate Def for a valid replacement.
@@ -2456,8 +2457,6 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
           It->second = Def;
           continue;
         }
-        // Keep only metadata common to both loads on the survivor.
-        cast<VPIRMetadata>(V)->intersect(*cast<VPIRMetadata>(Def));
       }
       // Only expansions in IR can replace expansions in IR.
       auto *DefExp = dyn_cast<VPExpandSCEVRecipe>(Def);
@@ -2466,6 +2465,9 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
         It->second = Def;
         continue;
       }
+      // Only keep metadata present on both V and Def.
+      if (auto *MD = dyn_cast<VPIRMetadata>(V))
+        MD->intersect(*cast<VPIRMetadata>(Def));
       // Only keep flags present on both V and Def.
       if (auto *RFlags = dyn_cast<VPRecipeWithIRFlags>(V))
         RFlags->intersectFlags(*cast<VPRecipeWithIRFlags>(Def));
