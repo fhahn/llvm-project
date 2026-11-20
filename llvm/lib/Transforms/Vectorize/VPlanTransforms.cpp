@@ -2083,8 +2083,11 @@ static bool optimizeVectorInductionWidthForTCAndVFUF(VPlan &Plan,
     VPWidenIntOrFpInductionRecipe *WideIV;
     if (!match(&Phi, m_CanonicalWidenIV(WideIV)))
       continue;
+    // The bit width is only sufficient if the IV steps by VF * UF. With a
+    // clamped VF (alias masking), lanes may exceed the aligned trip count.
     if (WideIV->hasMoreThanOneUniqueUser() ||
-        NewIVTy == WideIV->getScalarType())
+        NewIVTy == WideIV->getScalarType() ||
+        WideIV->getVFValue() != &Plan.getVF())
       continue;
 
     // Currently only handle cases where the single user is a header-mask
