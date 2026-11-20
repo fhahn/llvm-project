@@ -1135,6 +1135,13 @@ static bool findHistogram(LoadInst *LI, StoreInst *HSt, Loop *TheLoop,
   if (!HIdx)
     return false;
 
+  // Buckets for different indices must not overlap, as the histogram intrinsic
+  // only combines updates to identical addresses.
+  const DataLayout &DL = HSt->getDataLayout();
+  if (!TypeSize::isKnownGE(DL.getTypeAllocSize(GEP->getResultElementType()),
+                           DL.getTypeStoreSize(HUpdateOp->getType())))
+    return false;
+
   // Check that the index is calculated by loading from another array. Ignore
   // any extensions.
   // FIXME: Support indices from other sources than a linear load from memory?
