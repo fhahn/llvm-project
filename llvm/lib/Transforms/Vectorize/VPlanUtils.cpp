@@ -172,6 +172,15 @@ GEPNoWrapFlags vputils::getGEPFlagsForPtr(VPValue *Ptr) {
   return GEPNoWrapFlags::none();
 }
 
+Align vputils::getConsecutiveAccessAlign(Align Alignment, Type *ScalarTy,
+                                         VPValue *Mask, bool Reverse,
+                                         const DataLayout &DL) {
+  if (!Mask || (!Reverse && match(Mask, m_HeaderMask())))
+    return Alignment;
+  return commonAlignment(Alignment,
+                         DL.getTypeAllocSize(ScalarTy).getFixedValue());
+}
+
 const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
                                            PredicatedScalarEvolution &PSE,
                                            const Loop *L) {

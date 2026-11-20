@@ -5873,10 +5873,13 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
 
   VPValue *Ptr = VPI->getOpcode() == Instruction::Load ? VPI->getOperand(0)
                                                        : VPI->getOperand(1);
+  Align Alignment = getLoadStoreAlignment(I);
   Builder.setInsertPoint(VPI);
   if (Consecutive) {
     Ptr = Builder.createConsecutiveVectorPointer(Ptr, getLoadStoreType(I),
                                                  Reverse, VPI->getDebugLoc());
+    Alignment = vputils::getConsecutiveAccessAlign(
+        Alignment, getLoadStoreType(I), Mask, Reverse, Plan.getDataLayout());
   }
 
   if (Reverse && Mask)
@@ -5885,8 +5888,8 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
   if (VPI->getOpcode() == Instruction::Load) {
     auto *Load = cast<LoadInst>(I);
     auto *LoadR =
-        Builder.createWidenLoad(*Load, Ptr, Mask, Consecutive, Load->getAlign(),
-                                *VPI, Load->getDebugLoc());
+        Builder.createWidenLoad(*Load, Ptr, Mask, Consecutive, Alignment, *VPI,
+                                Load->getDebugLoc());
     if (Reverse)
       return Builder.createNaryOp(VPInstruction::Reverse, LoadR,
                                   LoadR->getDebugLoc());
@@ -5899,8 +5902,7 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
     StoredVal = Builder.createNaryOp(VPInstruction::Reverse, StoredVal,
                                      Store->getDebugLoc());
   return Builder.createWidenStore(*Store, Ptr, StoredVal, Mask, Consecutive,
-                                  Store->getAlign(), *VPI,
-                                  Store->getDebugLoc());
+                                  Alignment, *VPI, Store->getDebugLoc());
 }
 
 bool VPRecipeBuilder::shouldWiden(Instruction *I, VFRange &Range) const {

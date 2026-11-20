@@ -6196,6 +6196,8 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
             Ptr, ScalarTy, Reverse, VPI->getDebugLoc());
 
         VPValue *Mask = IsPredicated ? VPI->getMask() : nullptr;
+        Alignment = vputils::getConsecutiveAccessAlign(
+            Alignment, ScalarTy, Mask, Reverse, Plan.getDataLayout());
         // Reverse the mask so it matches the reversed access order.
         if (Reverse && Mask)
           Mask = Builder.createNaryOp(VPInstruction::Reverse, Mask,

@@ -177,6 +177,15 @@ VPInstruction *findCanonicalIVIncrement(VPlan &Plan);
 /// mirroring Value::stripPointerCasts.
 GEPNoWrapFlags getGEPFlagsForPtr(VPValue *Ptr);
 
+/// Returns the alignment of a widened consecutive access to \p ScalarTy with
+/// mask \p Mask, where \p Alignment is the alignment of the original access.
+/// The widened access uses the address of its first lane (last lane if
+/// \p Reverse), for which \p Alignment only holds if the original loop accesses
+/// it. That is guaranteed unless the access is masked other than by the header
+/// mask alone, or is masked and reversed.
+Align getConsecutiveAccessAlign(Align Alignment, Type *ScalarTy, VPValue *Mask,
+                                bool Reverse, const DataLayout &DL);
+
 /// Returns true if \p V is used as part of the address of another load or
 /// store.
 bool isUsedByLoadStoreAddress(const VPValue *V);
