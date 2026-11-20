@@ -996,13 +996,14 @@ bool LoopVectorizationLegality::canVectorizeInstr(Instruction &I) {
   }
 
   // Some intrinsics have scalar arguments and should be same in order for
-  // them to be vectorized (i.e. loop invariant).
+  // them to be vectorized (i.e. loop invariant). Only the first lane of such
+  // arguments is used, so they must be defined outside the loop: values
+  // invariant by SCEV may be computed differently in masked-off lanes.
   if (CI) {
-    auto *SE = PSE.getSE();
     Intrinsic::ID IntrinID = getVectorIntrinsicIDForCall(CI, TLI);
     for (unsigned Idx = 0; Idx < CI->arg_size(); ++Idx)
       if (isVectorIntrinsicWithScalarOpAtArg(IntrinID, Idx, TTI)) {
-        if (!SE->isLoopInvariant(PSE.getSCEV(CI->getOperand(Idx)), TheLoop)) {
+        if (!TheLoop->isLoopInvariant(CI->getOperand(Idx))) {
           reportVectorizationFailure(
               "Found unvectorizable intrinsic",
               "intrinsic instruction cannot be vectorized",

@@ -7,50 +7,24 @@
 define void @powi_exponent_udiv_in_predicated_block(ptr noalias %x, ptr noalias %out, i32 %a, i32 %b, i64 %n) {
 ; CHECK-LABEL: @powi_exponent_udiv_in_predicated_block(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N:%.*]], 4
-; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label [[SCALAR_PH:%.*]], label [[VECTOR_PH:%.*]]
-; CHECK:       vector.ph:
-; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
-; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
-; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
-; CHECK:       vector.body:
-; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], [[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr double, ptr [[X:%.*]], i64 [[INDEX]]
-; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x double>, ptr [[TMP1]], align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = fcmp une <4 x double> [[WIDE_LOAD]], zeroinitializer
-; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x i1> [[TMP2]], i64 0
-; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i32 [[B:%.*]], i32 1
-; CHECK-NEXT:    [[TMP5:%.*]] = udiv i32 [[A:%.*]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = call <4 x double> @llvm.powi.v4f64.i32(<4 x double> [[WIDE_LOAD]], i32 [[TMP5]])
-; CHECK-NEXT:    [[PREDPHI:%.*]] = select <4 x i1> [[TMP2]], <4 x double> [[TMP6]], <4 x double> zeroinitializer
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr double, ptr [[OUT:%.*]], i64 [[INDEX]]
-; CHECK-NEXT:    store <4 x double> [[PREDPHI]], ptr [[TMP7]], align 8
-; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
-; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP8]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
-; CHECK:       middle.block:
-; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[CMP_N]], label [[EXIT:%.*]], label [[SCALAR_PH]]
-; CHECK:       scalar.ph:
-; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], [[MIDDLE_BLOCK]] ], [ 0, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[LATCH:%.*]] ]
-; CHECK-NEXT:    [[GEP_X:%.*]] = getelementptr double, ptr [[X]], i64 [[IV]]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECK-NEXT:    [[GEP_X:%.*]] = getelementptr double, ptr [[X:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[X_VAL:%.*]] = load double, ptr [[GEP_X]], align 8
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp une double [[X_VAL]], 0.000000e+00
 ; CHECK-NEXT:    br i1 [[COND]], label [[THEN:%.*]], label [[LATCH]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[E:%.*]] = udiv i32 [[A]], [[B]]
+; CHECK-NEXT:    [[E:%.*]] = udiv i32 [[A:%.*]], [[B:%.*]]
 ; CHECK-NEXT:    [[P:%.*]] = call double @llvm.powi.f64.i32(double [[X_VAL]], i32 [[E]])
 ; CHECK-NEXT:    br label [[LATCH]]
 ; CHECK:       latch:
 ; CHECK-NEXT:    [[RES:%.*]] = phi double [ [[P]], [[THEN]] ], [ 0.000000e+00, [[LOOP]] ]
-; CHECK-NEXT:    [[GEP_OUT:%.*]] = getelementptr double, ptr [[OUT]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_OUT:%.*]] = getelementptr double, ptr [[OUT:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store double [[RES]], ptr [[GEP_OUT]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
-; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
