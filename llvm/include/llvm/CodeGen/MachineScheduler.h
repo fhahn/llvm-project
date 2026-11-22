@@ -1158,6 +1158,7 @@ public:
     PhysReg,
     RegExcess,
     RegCritical,
+    RegSubtree,
     Stall,
     Cluster,
     Weak,
@@ -1372,6 +1373,11 @@ protected:
   unsigned TopClusterID;
   unsigned BotClusterID;
 
+  /// True if the current region starts far above a register pressure limit
+  /// and bottom-up candidates should prefer completing already started DFS
+  /// subtrees over starting new ones.
+  bool PreferStartedSubtrees = false;
+
   /// Candidate last picked from Top boundary.
   SchedCandidate TopCand;
   /// Candidate last picked from Bot boundary.
@@ -1385,6 +1391,9 @@ protected:
 
   virtual bool tryCandidate(SchedCandidate &Cand, SchedCandidate &TryCand,
                             SchedBoundary *Zone) const;
+
+  bool tryStartedSubtree(SchedCandidate &TryCand, SchedCandidate &Cand,
+                         SchedBoundary *Zone) const;
 
   SUnit *pickNodeBidirectional(bool &IsTopNode);
 

@@ -126,6 +126,8 @@ STATISTIC(
 STATISTIC(
     NumBotPathReducePreRA,
     "Number of scheduling units chosen for BotPathReduce heuristic pre-RA");
+STATISTIC(NumRegSubtreePreRA,
+          "Number of scheduling units chosen for RegSubtree heuristic pre-RA");
 STATISTIC(NumNodeOrderPreRA,
           "Number of scheduling units chosen for NodeOrder heuristic pre-RA");
 STATISTIC(NumFirstValidPreRA,
@@ -187,6 +189,25 @@ static cl::opt<TargetSubtargetInfo::AntiDepBreakMode> PostRABreakAntiDeps(
                           "Break critical-path anti-dependencies"),
                clEnumValN(TargetSubtargetInfo::ANTIDEP_ALL, "all",
                           "Break all anti-dependencies")));
+
+static cl::opt<bool> MISchedEarlyPressure(
+    "misched-early-pressure", cl::Hidden, cl::init(false),
+    cl::desc("In regions that start far above a register pressure limit, "
+             "prefer completing started DFS subtrees bottom-up"));
+
+static cl::opt<unsigned> MISchedEarlyPressureExcessPct(
+    "misched-early-pressure-excess-pct", cl::Hidden, cl::init(50),
+    cl::desc("Minimum initial pressure excess over the limit (percent) for "
+             "-misched-early-pressure"));
+
+static cl::opt<unsigned> MISchedEarlyPressureMaxExcessPct(
+    "misched-early-pressure-max-excess-pct", cl::Hidden, cl::init(200),
+    cl::desc("Maximum initial pressure excess over the limit (percent) for "
+             "-misched-early-pressure"));
+
+static cl::opt<unsigned> MISchedEarlyPressureMaxInstrs(
+    "misched-early-pressure-max-instrs", cl::Hidden, cl::init(1000),
+    cl::desc("Maximum region size for -misched-early-pressure"));
 
 MISched::Direction llvm::getPreRADirection(const MachineFunction &MF) {
   return getCodeGenOptions(MF).misched_prera_direction;
@@ -1896,6 +1917,11 @@ void ScheduleDAGMILive::schedule() {
 
   SmallVector<SUnit*, 8> TopRoots, BotRoots;
   findRootsAndBiasEdges(TopRoots, BotRoots);
+
+  // A DFSResult computed for a previous region is stale. The strategy may
+  // recompute it for this region in initialize().
+  delete DFSResult;
+  DFSResult = nullptr;
 
   // Initialize the strategy before modifying the DAG.
   // This may initialize a DFSResult to be used for queue priority.
@@ -3620,6 +3646,7 @@ const char *GenericSchedulerBase::getReasonStr(
   case PhysReg:        return "PHYS-REG  ";
   case RegExcess:      return "REG-EXCESS";
   case RegCritical:    return "REG-CRIT  ";
+  case RegSubtree:     return "REG-TREE  ";
   case Stall:          return "STALL     ";
   case Cluster:        return "CLUSTER   ";
   case Weak:           return "WEAK      ";
@@ -3811,6 +3838,7 @@ static void tracePick(const SUnit *SU,
       NumRegExcessPostRA++;
       return;
     case GenericScheduler::RegCritical:
+    case GenericScheduler::RegSubtree:
       NumRegCriticalPostRA++;
       return;
     case GenericScheduler::Stall:
@@ -3872,6 +3900,9 @@ static void tracePick(const SUnit *SU,
     case GenericScheduler::RegCritical:
       NumRegCriticalPreRA++;
       return;
+    case GenericScheduler::RegSubtree:
+      NumRegSubtreePreRA++;
+      return;
     case GenericScheduler::Stall:
       NumStallPreRA++;
       return;
@@ -3925,7 +3956,28 @@ void GenericScheduler::initialize(ScheduleDAGMI *dag) {
   SchedModel = DAG->getSchedModel();
   TRI = DAG->TRI;
 
-  if (RegionPolicy.ComputeDFSResult)
+  PreferStartedSubtrees = false;
+  if (MISchedEarlyPressure && DAG->isTrackingPressure() &&
+      !RegionPolicy.OnlyTopDown && NumRegionInstrs <= MISchedEarlyPressureMaxInstrs) {
+    const std::vector<unsigned> &MaxPressure =
+        DAG->getRegPressure().MaxSetPressure;
+    for (const PressureChange &PC : DAG->getRegionCriticalPSets()) {
+      unsigned PSet = PC.getPSet();
+      unsigned Limit = Context->RegClassInfo->getRegPressureSetLimit(PSet);
+      if (MaxPressure[PSet] * 100 >=
+              Limit * (100 + MISchedEarlyPressureExcessPct) &&
+          MaxPressure[PSet] * 100 <=
+              Limit * (100ULL + MISchedEarlyPressureMaxExcessPct)) {
+        PreferStartedSubtrees = true;
+        LLVM_DEBUG(dbgs() << "EarlyPressure: " << TRI->getRegPressureSetName(PSet)
+                          << " " << MaxPressure[PSet] << " > " << Limit
+                          << " instrs " << NumRegionInstrs << "\n");
+        break;
+      }
+    }
+  }
+
+  if (RegionPolicy.ComputeDFSResult || PreferStartedSubtrees)
     DAG->computeDFSResult();
 
   Rem.init(DAG, SchedModel);
@@ -4255,6 +4307,11 @@ bool GenericScheduler::tryCandidate(SchedCandidate &Cand,
                                                DAG->MF))
     return TryCand.Reason != NoCand;
 
+  // In regions that start far above a pressure limit, finish started
+  // expression trees before starting new ones.
+  if (tryStartedSubtree(TryCand, Cand, Zone))
+    return TryCand.Reason != NoCand;
+
   // We only compare a subset of features when comparing nodes between
   // Top and Bottom boundary. Some properties are simply incomparable, in many
   // other instances we should only override the other boundary if something
@@ -4333,6 +4390,22 @@ bool GenericScheduler::tryCandidate(SchedCandidate &Cand,
   }
 
   return false;
+}
+
+/// In regions that start far above a register pressure limit, prefer bottom-up
+/// candidates from DFS subtrees that have already been started. This keeps
+/// independent expression trees together instead of interleaving them, which
+/// would keep the partial results of all trees live at the same time.
+bool GenericScheduler::tryStartedSubtree(SchedCandidate &TryCand,
+                                         SchedCandidate &Cand,
+                                         SchedBoundary *Zone) const {
+  if (!PreferStartedSubtrees || !Zone || Zone->isTop())
+    return false;
+  const SchedDFSResult *DFS = DAG->getDFSResult();
+  const BitVector &Started = DAG->getScheduledTrees();
+  return tryGreater(Started.test(DFS->getSubtreeID(TryCand.SU)),
+                    Started.test(DFS->getSubtreeID(Cand.SU)), TryCand, Cand,
+                    RegSubtree);
 }
 
 /// Pick the best candidate from the queue.
