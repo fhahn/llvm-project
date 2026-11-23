@@ -113,7 +113,7 @@ define void @swapped_by_folding_not_into_cmp(ptr %a, ptr %b, i32 %x, i32 %y, i64
 ; VF4:  [[ENTRY:.*:]]
 ; VF4:    br i1 [[MIN_ITERS_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_MEMCHECK:.*]]
 ; VF4:  [[VECTOR_MEMCHECK]]:
-; VF4:    br i1 [[DIFF_CHECK:%.*]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; VF4:    br i1 [[DIFF_CHECK:%.*]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]], !prof [[PROF17:![0-9]+]]
 ; VF4:  [[VECTOR_PH]]:
 ; VF4:    [[TMP4:%.*]] = select i1 [[TMP3:%.*]], <4 x i32> splat (i32 20), <4 x i32> splat (i32 10), !prof [[PROF8:![0-9]+]]
 ; VF4:  [[VECTOR_BODY:.*]]:
@@ -130,7 +130,7 @@ define void @swapped_by_folding_not_into_cmp(ptr %a, ptr %b, i32 %x, i32 %y, i64
 ; VF1IC2-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]], i64 [[N:%.*]]) !prof [[PROF0]] {
 ; VF1IC2:  [[ENTRY:.*:]]
 ; VF1IC2:  [[VECTOR_MEMCHECK:.*:]]
-; VF1IC2:    br i1 [[DIFF_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; VF1IC2:    br i1 [[DIFF_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]], !prof [[PROF13:![0-9]+]]
 ; VF1IC2:  [[VECTOR_PH]]:
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
 ; VF1IC2:    br i1 [[TMP5:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
@@ -381,6 +381,7 @@ exit:
 ; VF4: [[LOOP5]] = distinct !{[[LOOP5]], [[META3]], [[META2]]}
 ; VF4: [[LOOP6]] = distinct !{[[LOOP6]], [[META2]], [[META3]]}
 ; VF4: [[LOOP7]] = distinct !{[[LOOP7]], [[META3]], [[META2]]}
+; VF4: [[PROF17]] = !{!"unknown", !"loop-vectorize"}
 ; VF4: [[PROF8]] = !{!"branch_weights", i32 5, i32 3}
 ; VF4: [[LOOP8]] = distinct !{[[LOOP8]], [[META2]], [[META3]]}
 ; VF4: [[LOOP9]] = distinct !{[[LOOP9]], [[META2]]}
@@ -398,6 +399,7 @@ exit:
 ; VF1IC2: [[META3]] = !{!"llvm.loop.isvectorized", i32 1}
 ; VF1IC2: [[META4]] = !{!"llvm.loop.unroll.runtime.disable"}
 ; VF1IC2: [[LOOP5]] = distinct !{[[LOOP5]], [[META3]], [[META4]]}
+; VF1IC2: [[PROF13]] = !{!"unknown", !"loop-vectorize"}
 ; VF1IC2: [[PROF6]] = !{!"branch_weights", i32 5, i32 3}
 ; VF1IC2: [[LOOP6]] = distinct !{[[LOOP6]], [[META3]], [[META4]]}
 ; VF1IC2: [[LOOP7]] = distinct !{[[LOOP7]], [[META3]]}
