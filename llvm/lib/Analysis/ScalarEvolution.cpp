@@ -1242,7 +1242,10 @@ static const SCEV *getPreStartForExtend(const SCEVAddRecExpr *AR,
   const SCEV *OperandExtendedStart =
       SE->getAddExpr((SE->*GetExtendExpr)(PreStart, WideTy, Depth),
                      (SE->*GetExtendExpr)(Step, WideTy, Depth));
-  if ((SE->*GetExtendExpr)(Start, WideTy, Depth) == OperandExtendedStart) {
+  // Compare expressions; the extended start may carry use flags.
+  const SCEV *ExtendedStart =
+      (SE->*GetExtendExpr)(Start, WideTy, Depth).getPointer();
+  if (ExtendedStart == OperandExtendedStart) {
     if (PreAR && any(AR->getNoWrapFlags(WrapType))) {
       // If we know `AR` == {`PreStart`+`Step`,+,`Step`} is `WrapType` (FlagNSW
       // or FlagNUW) and that `PreStart` + `Step` is `WrapType` too, then
@@ -1386,8 +1389,8 @@ static APInt extractConstantWithoutWrapping(ScalarEvolution &SE,
 }
 
 static void insertFoldCacheEntry(
-    const ScalarEvolution::FoldID &ID, const SCEV *S,
-    DenseMap<ScalarEvolution::FoldID, const SCEV *> &FoldCache,
+    const ScalarEvolution::FoldID &ID, SCEVUse S,
+    DenseMap<ScalarEvolution::FoldID, SCEVUse> &FoldCache,
     DenseMap<const SCEV *, SmallVector<ScalarEvolution::FoldID, 2>>
         &FoldCacheUser) {
   auto I = FoldCache.insert({ID, S});
@@ -1417,7 +1420,7 @@ SCEVUse ScalarEvolution::getZeroExtendExpr(SCEVUse Op, Type *Ty,
   Ty = getEffectiveSCEVType(Ty);
 
   FoldID ID(scZeroExtend, Op, Ty);
-  if (const SCEV *S = FoldCache.lookup(ID))
+  if (SCEVUse S = FoldCache.lookup(ID))
     return S;
 
   SCEVUse S = getZeroExtendExprImpl(Op, Ty, Depth);
@@ -1649,8 +1652,8 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
                        getZeroExtendExpr(Div->getRHS(), Ty, Depth + 1));
 
   if (auto *SA = dyn_cast<SCEVAddExpr>(Op)) {
-    // zext((A + B + ...)<nuw>) --> (zext(A) + zext(B) + ...), also for a use
-    // nuw. The wide sum only keeps nuw as expression flag via
+    // zext((A + B + ...)<nuw>) --> (zext(A) + zext(B) + ...)<u nuw><u nsw>,
+    // also for a use nuw. The wide sum only keeps nuw as expression flag via
     // getFlagsToPropagate.
     if (any(Op.getNoWrapFlags(SCEV::FlagNUW))) {
       // If the addition does not unsign overflow then we can, by definition,
@@ -1658,9 +1661,12 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
       SmallVector<SCEVUse, 4> Ops;
       for (SCEVUse Op : SA->operands())
         Ops.push_back(getZeroExtendExpr(Op, Ty, Depth + 1));
-      // A use nuw of the add need not hold for other uses of the wide sum.
+      // The wide sum does not wrap for this use; a use nuw of the add need not
+      // hold for its other uses.
       return getAddExpr(
-          Ops, Op.getFlagsToPropagate(SCEV::FlagNUW).ExprFlags & SCEV::FlagNUW,
+          Ops,
+          {Op.getFlagsToPropagate(SCEV::FlagNUW).ExprFlags & SCEV::FlagNUW,
+           SCEV::FlagNUW | SCEV::FlagNSW},
           Depth + 1);
     }
 
