@@ -32913,6 +32913,21 @@ static SDValue LowerRotate(SDValue Op, const X86Subtarget &Subtarget,
 /// the corresponding cmpxchg8b or cmpxchg16b instruction is available.
 /// Used to know whether to use cmpxchg8/16b when expanding atomic operations
 /// (otherwise we leave them alone to become __sync_fetch_and_... calls).
+Value *X86TargetLowering::emitCanLoadSpeculatively(IRBuilderBase &Builder,
+                                                   Value *Ptr,
+                                                   Value *SizeInBytes) const {
+  // Conservatively only allow speculation for address space 0, excluding
+  // segment-relative and mixed-width pointers.
+  if (Ptr->getType()->getPointerAddressSpace() != 0)
+    return nullptr;
+  // Memory protection on x86 has page granularity, so an access that stays
+  // within a single page is safe if any of its bytes is. A pointer aligned to
+  // the access size guarantees that for sizes up to the minimum page size.
+  constexpr uint64_t MinPageSizeInBytes = 4096;
+  return emitAlignmentCheckForSpeculativeLoad(Builder, Ptr, SizeInBytes,
+                                              MinPageSizeInBytes);
+}
+
 bool X86TargetLowering::needsCmpXchgNb(unsigned OpWidth) const {
   if (OpWidth == 64)
     return Subtarget.canUseCMPXCHG8B() && !Subtarget.is64Bit();

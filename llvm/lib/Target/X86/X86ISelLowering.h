@@ -661,6 +661,9 @@ namespace llvm {
     Value *getSafeStackPointerLocation(
         IRBuilderBase &IRB, const LibcallLoweringInfo &Libcalls) const override;
 
+    Value *emitCanLoadSpeculatively(IRBuilderBase &Builder, Value *Ptr,
+                                    Value *SizeInBytes) const override;
+
     std::pair<SDValue, SDValue> BuildFILD(EVT DstVT, EVT SrcVT, const SDLoc &DL,
                                           SDValue Chain, SDValue Pointer,
                                           MachinePointerInfo PtrInfo,

@@ -7414,6 +7414,17 @@ bool X86TTIImpl::isLegalMaskedStore(Type *DataTy, Align Alignment,
   return isLegalMaskedLoadStore(ScalarTy, ST);
 }
 
+bool X86TTIImpl::isLegalSpeculativeLoad(Type *DataType,
+                                        unsigned AddressSpace) const {
+  // Matches X86TargetLowering::emitCanLoadSpeculatively: only address space 0
+  // and power-of-2 sizes up to the 4 KiB minimum page size.
+  if (AddressSpace != 0)
+    return false;
+  TypeSize Size = DL.getTypeStoreSize(DataType);
+  return !Size.isScalable() && isPowerOf2_64(Size.getFixedValue()) &&
+         Size.getFixedValue() <= 4096;
+}
+
 bool X86TTIImpl::isLegalNTLoad(Type *DataType, Align Alignment) const {
   unsigned DataSize = DL.getTypeStoreSize(DataType);
   // The only supported nontemporal loads are for aligned vectors of 16 or 32
