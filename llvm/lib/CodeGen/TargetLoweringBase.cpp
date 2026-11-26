@@ -2075,6 +2075,44 @@ int TargetLoweringBase::IntrinsicIDToISD(Intrinsic::ID ID) const {
   }
 }
 
+Value *TargetLoweringBase::emitAlignmentCheckForSpeculativeLoad(
+    IRBuilderBase &Builder, Value *Ptr, Value *SizeInBytes,
+    uint64_t MaxSize) const {
+  assert(isPowerOf2_64(MaxSize) && "MaxSize must be a power of 2");
+  // If the pointer is aligned to a power-of-2 size <= MaxSize, the access
+  // stays within a single MaxSize-aligned block. The alignment check only works
+  // for power-of-2 sizes; for other sizes conservatively return false.
+  if (auto *ConstSize = dyn_cast<ConstantInt>(SizeInBytes)) {
+    uint64_t Size = ConstSize->getZExtValue();
+    if (!isPowerOf2_64(Size) || Size > MaxSize)
+      return nullptr;
+
+    // Power-of-2 constant size <= MaxSize: use fast alignment check.
+    Value *PtrAddr = Builder.CreatePtrToAddr(Ptr);
+    return Builder.CreateIsNull(Builder.CreateAnd(PtrAddr, Size - 1));
+  }
+
+  // Check size <= MaxSize and alignment. A runtime power-of-2 test is omitted
+  // because the intrinsic's result is poison for non-power-of-2 sizes.
+  Value *SizeLEMax = Builder.CreateICmpULE(
+      SizeInBytes, ConstantInt::get(SizeInBytes->getType(), MaxSize));
+
+  // Narrow only after the comparison above, so that a size exceeding the
+  // address width is not truncated into the accepted range.
+  const DataLayout &DL = Builder.getDataLayout();
+  Type *AddrTy = DL.getAddressType(Ptr->getType());
+  Value *SizeAddr = Builder.CreateZExtOrTrunc(SizeInBytes, AddrTy);
+
+  // alignment check: (ptr & (size - 1)) == 0
+  Value *SizeMinusOne =
+      Builder.CreateSub(SizeAddr, ConstantInt::get(AddrTy, 1));
+  Value *PtrAddr = Builder.CreatePtrToAddr(Ptr);
+  Value *AlignCheck =
+      Builder.CreateIsNull(Builder.CreateAnd(PtrAddr, SizeMinusOne));
+
+  return Builder.CreateAnd(SizeLEMax, AlignCheck);
+}
+
 Value *TargetLoweringBase::getDefaultSafeStackPointerLocation(
     IRBuilderBase &IRB, const LibcallLoweringInfo &Libcalls) const {
   // compiler-rt provides a variable with a magic name.  Targets that do not

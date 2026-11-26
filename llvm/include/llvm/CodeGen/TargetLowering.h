@@ -2517,6 +2517,18 @@ public:
     return nullptr;
   }
 
+protected:
+  /// Alignment-based implementation of emitCanLoadSpeculatively for targets
+  /// where any access within a naturally aligned \p MaxSize block is safe once
+  /// one of its bytes is (e.g. a page or memory tag granule). Returns
+  /// (\p Size <= \p MaxSize) && (\p Ptr & (\p Size - 1)) == 0, folding to
+  /// nullptr if \p Size is a constant that is not a power of 2 or exceeds
+  /// \p MaxSize.
+  Value *emitAlignmentCheckForSpeculativeLoad(IRBuilderBase &Builder,
+                                              Value *Ptr, Value *Size,
+                                              uint64_t MaxSize) const;
+
+public:
   /// @}
 
   /// Inserts in the IR a target-specific intrinsic specifying a fence.
