@@ -51,7 +51,6 @@ class LLVM_ABI_FOR_TEST VPValue {
   friend struct VPIRValue;
   friend class VPSymbolicValue;
   friend class VPRecipeValue;
-  friend class VPRegionValue;
 
   const unsigned char SubclassID; ///< Subclass identifier (for isa/dyn_cast).
 
@@ -325,7 +324,6 @@ struct VPConstantInt : public VPConstant {
 
 /// Abstract base class for VPValues defined by a VPRecipeBase.
 class VPRecipeValue : public VPValue {
-  friend class VPValue;
   friend class VPDef;
 
   /// The scalar type of the value produced by this recipe.
@@ -356,9 +354,6 @@ public:
 
 /// A VPRecipeValue defined by a VPSingleDefRecipe.
 class LLVM_ABI_FOR_TEST VPSingleDefValue : public VPRecipeValue {
-  friend class VPDef;
-  friend class VPSingleDefRecipe;
-
 protected:
   /// Construct a VPSingleDefValue. Must only be used by VPSingleDefRecipe.
   VPSingleDefValue(VPSingleDefRecipe *Def, Value *UV = nullptr,
@@ -501,7 +496,6 @@ public:
 /// Single-value VPDefs that also inherit from VPValue must make sure to inherit
 /// from VPDef before VPValue.
 class VPDef {
-  friend class VPRecipeValue;
   friend class VPSingleDefValue;
   friend class VPMultiDefValue;
 

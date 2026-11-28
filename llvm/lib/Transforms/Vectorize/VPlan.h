@@ -385,9 +385,6 @@ class LLVM_ABI_FOR_TEST VPRecipeBase
                                     ilist_parent<VPBasicBlock>>,
       public VPDef,
       public VPUser {
-  friend VPBasicBlock;
-  friend class VPBlockUtils;
-
   /// The debug location for the recipe.
   DebugLoc DL;
 
@@ -4923,7 +4920,6 @@ inline const VPRegionBlock *VPRecipeBase::getRegion() const {
 /// Hierarchical-CFG of VPBasicBlocks and VPRegionBlocks rooted at an Entry
 /// VPBasicBlock.
 class VPlan {
-  friend class VPlanPrinter;
   friend class VPSlotTracker;
 
   /// VPBasicBlock corresponding to the original preheader. Used to place
