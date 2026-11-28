@@ -1078,7 +1078,7 @@ bool LoopVectorizationLegality::canVectorizeInstr(Instruction &I) {
 /// regardless of hardware support. When there is support, it additionally
 /// stores the UpdateOp/Load pairs in \p HistogramCounts, as well the pointers
 /// used to update histogram in \p HistogramPtrs.
-static bool findHistogram(LoadInst *LI, StoreInst *HSt, Loop *TheLoop,
+static bool findHistogram(StoreInst *HSt, Loop *TheLoop,
                           const PredicatedScalarEvolution &PSE,
                           SmallVectorImpl<HistogramInfo> &Histograms) {
 
@@ -1205,7 +1205,7 @@ bool LoopVectorizationLegality::canVectorizeIndirectUnsafeDependences() {
     return false;
 
   LLVM_DEBUG(dbgs() << "LV: Checking for a histogram on: " << *SI << "\n");
-  return findHistogram(LI, SI, TheLoop, LAI->getPSE(), Histograms);
+  return findHistogram(SI, TheLoop, LAI->getPSE(), Histograms);
 }
 
 bool LoopVectorizationLegality::canVectorizeMemory() {

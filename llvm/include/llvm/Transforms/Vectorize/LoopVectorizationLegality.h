@@ -295,15 +295,12 @@ enum class UncountableExitTrait { None, ReadOnly, ReadWrite };
 /// etc. It also identifies the induction and reduction variables of the loop.
 class LoopVectorizationLegality {
 public:
-  LoopVectorizationLegality(const VectorizeOptions &Opts, Loop *L,
-                            PredicatedScalarEvolution &PSE, DominatorTree *DT,
-                            TargetTransformInfo *TTI, TargetLibraryInfo *TLI,
-                            Function *F, LoopAccessInfoManager &LAIs,
-                            LoopInfo *LI, OptimizationRemarkEmitter *ORE,
-                            LoopVectorizationRequirements *R,
-                            LoopVectorizeHints *H, DemandedBits *DB,
-                            AssumptionCache *AC, bool AllowRuntimeSCEVChecks,
-                            AAResults *AA)
+  LoopVectorizationLegality(
+      const VectorizeOptions &Opts, Loop *L, PredicatedScalarEvolution &PSE,
+      DominatorTree *DT, TargetTransformInfo *TTI, TargetLibraryInfo *TLI,
+      LoopAccessInfoManager &LAIs, LoopInfo *LI, OptimizationRemarkEmitter *ORE,
+      LoopVectorizationRequirements *R, LoopVectorizeHints *H, DemandedBits *DB,
+      AssumptionCache *AC, bool AllowRuntimeSCEVChecks, AAResults *AA)
       : Opts(Opts), TheLoop(L), LI(LI), PSE(PSE), TTI(TTI), TLI(TLI), DT(DT),
         LAIs(LAIs), ORE(ORE), Requirements(R), Hints(H), DB(DB), AC(AC),
         AllowRuntimeSCEVChecks(AllowRuntimeSCEVChecks), AA(AA) {}
