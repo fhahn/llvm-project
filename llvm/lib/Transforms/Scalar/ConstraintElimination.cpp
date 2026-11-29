@@ -420,6 +420,8 @@ public:
     getCS(Signed).popLastNVariables(N);
   }
 
+  /// Returns true if the constraint systems imply \p A \p Pred \p B. Returns
+  /// false if they imply the inverse or cannot decide.
   bool doesHold(CmpInst::Predicate Pred, Value *A, Value *B);
 
   /// Returns the result of \p Solve. If it does not return a value, retries
@@ -1175,6 +1177,11 @@ bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
   auto &CS = getCS(R.IsSigned);
   return tryWithLinkRows(A, B, R,
                          [&]() -> std::optional<bool> {
+                           // For EQ and NE, R.Coefficients only encodes
+                           // A <= B. isImpliedBy also checks the reverse
+                           // direction for EQ and the strict ones for NE.
+                           if (R.isEq() || R.isNe())
+                             return R.isImpliedBy(CS);
                            if (CS.isConditionImpliedInSubSystem(R.Coefficients))
                              return true;
                            return std::nullopt;
