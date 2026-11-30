@@ -1425,18 +1425,22 @@ void State::addInfoForInductions(BasicBlock &BB) {
   if (!Latch || !DT.dominates(&BB, Latch))
     return;
 
-  bool ContinueOnTrue =
-      Pred == CmpInst::ICMP_NE || ICmpInst::isLT(Pred) || ICmpInst::isLE(Pred);
-  CmpInst::Predicate ContinuePred =
-      ContinueOnTrue ? Pred.dropSameSign() : CmpInst::getInversePredicate(Pred);
-  BasicBlock *InLoopSucc = Br->getSuccessor(ContinueOnTrue ? 0 : 1);
+  // Exactly one successor of BB must be in the loop.
+  bool InLoopOnTrue = L->contains(Br->getSuccessor(0));
+  if (InLoopOnTrue == L->contains(Br->getSuccessor(1)))
+    return;
+  BasicBlock *InLoopSucc = Br->getSuccessor(InLoopOnTrue ? 0 : 1);
 
   // The peeled condition only implies the compare on the edge where the
   // combined condition forces its operands, which must be the in-loop edge.
-  if (PeeledOnEdge && *PeeledOnEdge != ContinueOnTrue)
+  if (PeeledOnEdge && *PeeledOnEdge != InLoopOnTrue)
     return;
 
-  if (!L->contains(InLoopSucc) || !L->isLoopExiting(&BB))
+  // The compare required to stay in the loop is A ContinuePred B.
+  CmpInst::Predicate ContinuePred =
+      InLoopOnTrue ? Pred.dropSameSign() : CmpInst::getInversePredicate(Pred);
+  if (ContinuePred != CmpInst::ICMP_NE && !ICmpInst::isLT(ContinuePred) &&
+      !ICmpInst::isLE(ContinuePred))
     return;
 
   BasicBlock *LoopPred = L->getLoopPredecessor();
