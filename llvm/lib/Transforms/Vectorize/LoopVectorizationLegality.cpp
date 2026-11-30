@@ -1880,13 +1880,6 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
     }
   }
 
-  // We're only handling combined exit conditions via masking at present, which
-  // is used for loops with side effects.
-  // TODO: Support readonly loops with combined exit conditions.
-  // TODO: Decouple style from the presence of side effects.
-  if (!llvm::is_contained(CountableExitingBlocks, LatchBB) && !HasSideEffects)
-    return false;
-
   [[maybe_unused]] const SCEV *SymbolicMaxBTC =
       PSE.getSymbolicMaxBackedgeTakenCount();
   // Since we have an exact exit count for the latch and the early exit

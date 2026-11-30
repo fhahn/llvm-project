@@ -2292,8 +2292,7 @@ void LoopVectorizationCostModel::collectLoopUniforms(ElementCount VF) {
     // If we have an exit condition that is actually two conditions (one
     // countable and the other uncountable) combined via an or, only add the
     // countable comparison as a uniform value.
-    if (Legal->hasUncountableExitWithSideEffects() &&
-        TheLoop->getLoopLatch() == E) {
+    if (Legal->hasUncountableEarlyExit() && TheLoop->getLoopLatch() == E) {
       if (Instruction *Countable =
               Legal->findCountableComparisonInCombinedCondition(Cmp)) {
         if (Countable->hasOneUse())
