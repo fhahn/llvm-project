@@ -3291,16 +3291,12 @@ getRecipesForUncountableExit(SmallVectorImpl<VPInstruction *> &Recipes,
       Worklist.push_back(Op2);
       Recipes.push_back(cast<VPInstruction>(V->getDefiningRecipe()));
     } else if (match(V, m_VPInstruction<Instruction::Load>(m_VPValue(Op1)))) {
-      VPRecipeBase *GepR = Op1->getDefiningRecipe();
-      // Only matching base + single offset term for now.
-      if (GepR->getNumOperands() != 2)
-        return nullptr;
-      // Matching a GEP with a loop-invariant base ptr.
-      if (!match(GepR, m_VPInstruction<Instruction::GetElementPtr>(
-                           m_LiveIn(), m_VPValue())))
+      // Only match a GEP with a loop-invariant base and one offset for now.
+      if (!match(Op1, m_VPInstruction<Instruction::GetElementPtr>(m_LiveIn(),
+                                                                  m_VPValue())))
         return nullptr;
       Recipes.push_back(cast<VPInstruction>(V->getDefiningRecipe()));
-      Recipes.push_back(cast<VPInstruction>(GepR));
+      Recipes.push_back(cast<VPInstruction>(Op1->getDefiningRecipe()));
     } else if (match(V, m_Freeze(m_VPValue(Op1)))) {
       Worklist.push_back(Op1);
       Recipes.push_back(cast<VPInstruction>(V->getDefiningRecipe()));

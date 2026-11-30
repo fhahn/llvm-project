@@ -519,8 +519,8 @@ exit:
 ;; masked.gather.ff
 define void @loop_contains_store_condition_load_requires_gather(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(512) readonly %pred, ptr align 1 dereferenceable(20) readonly %offsets) !dbg !40 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_condition_load_requires_gather'
-; CHECK-DEBUG:       LV: Not vectorizing: Uncountable exit condition depends on load with an address that is not an add recurrence in the loop.
-; CHECK-REMARK:      foo.c:160:3: loop not vectorized: Uncountable exit condition depends on load with an address that is not an add recurrence in the loop
+; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with side effects contains load used by the exit condition that may fault.
+; CHECK-REMARK:      foo.c:160:3: loop not vectorized: Early exit loop with side effects contains load used by the exit condition that may fault
 entry:
   br label %for.body, !dbg !41
 
@@ -991,8 +991,8 @@ exit.uncountable:
 ;; versioned before reaching LV.
 define void @novec_uncountable_exit_condition_address_is_invariant(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(2) readonly %pred) !dbg !68 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'novec_uncountable_exit_condition_address_is_invariant'
-; CHECK-DEBUG:       LV: Not vectorizing: Uncountable exit condition depends on load with an address that is not an add recurrence in the loop.
-; CHECK-REMARK:      foo.c:300:3: loop not vectorized: Uncountable exit condition depends on load with an address that is not an add recurrence in the loop
+; CHECK-DEBUG:       LV: Not vectorizing: Unable to determine early exit condition for loop with side effects.
+; CHECK-REMARK:      foo.c:300:3: loop not vectorized: Unable to determine early exit condition for loop with side effects
 entry:
   br label %for.body, !dbg !69
 
@@ -1020,8 +1020,8 @@ exit:
 ;; versioned before reaching LV.
 define void @novec_uncountable_exit_condition_address_is_addrec_in_outer_loop(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(2) readonly %pred) !dbg !70 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'novec_uncountable_exit_condition_address_is_addrec_in_outer_loop'
-; CHECK-DEBUG:       LV: Not vectorizing: Uncountable exit condition depends on load with an address that is not an add recurrence in the loop.
-; CHECK-REMARK:      foo.c:310:3: loop not vectorized: Uncountable exit condition depends on load with an address that is not an add recurrence in the loop
+; CHECK-DEBUG:       LV: Not vectorizing: Unable to determine early exit condition for loop with side effects.
+; CHECK-REMARK:      foo.c:310:3: loop not vectorized: Unable to determine early exit condition for loop with side effects
 entry:
   br label %outer.body, !dbg !71
 
