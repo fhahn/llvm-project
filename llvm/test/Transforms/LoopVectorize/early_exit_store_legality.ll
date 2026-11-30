@@ -141,6 +141,60 @@ exit:
   ret void
 }
 
+define void @loop_contains_store_condition_compares_two_loads(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(40) readonly %pred, ptr align 2 dereferenceable(40) readonly %pred2) {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_condition_compares_two_loads'
+; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with store but no supported condition load.
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %st.addr = getelementptr inbounds nuw i16, ptr %array, i64 %iv
+  %data = load i16, ptr %st.addr, align 2
+  %inc = add nsw i16 %data, 1
+  store i16 %inc, ptr %st.addr, align 2
+  %ee.addr = getelementptr inbounds nuw i16, ptr %pred, i64 %iv
+  %ee.val = load i16, ptr %ee.addr, align 2
+  %ee.addr2 = getelementptr inbounds nuw i16, ptr %pred2, i64 %iv
+  %ee.val2 = load i16, ptr %ee.addr2, align 2
+  %ee.cond = icmp sgt i16 %ee.val, %ee.val2
+  br i1 %ee.cond, label %exit, label %for.inc
+
+for.inc:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %for.body
+
+exit:
+  ret void
+}
+
+define void @loop_contains_store_condition_compares_load_with_iv(ptr dereferenceable(40) noalias %array, ptr align 8 dereferenceable(160) readonly %pred) {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_condition_compares_load_with_iv'
+; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with store but no supported condition load.
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %st.addr = getelementptr inbounds nuw i16, ptr %array, i64 %iv
+  %data = load i16, ptr %st.addr, align 2
+  %inc = add nsw i16 %data, 1
+  store i16 %inc, ptr %st.addr, align 2
+  %ee.addr = getelementptr inbounds nuw i64, ptr %pred, i64 %iv
+  %ee.val = load i64, ptr %ee.addr, align 8
+  %ee.cond = icmp sgt i64 %ee.val, %iv
+  br i1 %ee.cond, label %exit, label %for.inc
+
+for.inc:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %for.body
+
+exit:
+  ret void
+}
+
 define void @loop_contains_store_fcmp_condition(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(40) readonly %pred) !dbg !18 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_fcmp_condition'
 ; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!

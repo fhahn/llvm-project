@@ -491,6 +491,32 @@ loop.end:
 }
 
 
+define i64 @loop_contains_speculatable_call_reading_memory(ptr dereferenceable(400) %p) !dbg !69 {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_speculatable_call_reading_memory'
+; CHECK-DEBUG:       LV: Not vectorizing: Loop may fault.
+; CHECK-REMARK:      foo.c:210:3: loop not vectorized: Cannot vectorize non-read-only early exit loop
+entry:
+  br label %loop, !dbg !70
+
+loop:
+  %index = phi i64 [ %index.next, %loop.inc ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %p, i64 %index
+  %ld = load i32, ptr %arrayidx, align 4
+  %call = call i32 @speculatable_reads_mem(i32 %ld) #1
+  %cmp = icmp eq i32 %call, 34
+  br i1 %cmp, label %loop.inc, label %loop.end, !dbg !70
+
+loop.inc:
+  %index.next = add i64 %index, 1
+  %exitcond = icmp ne i64 %index.next, 100
+  br i1 %exitcond, label %loop, label %loop.end, !dbg !70
+
+loop.end:
+  %retval = phi i64 [ %index, %loop ], [ 100, %loop.inc ]
+  ret i64 %retval
+}
+
+
 define i64 @loop_contains_unsafe_div() !dbg !55 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_unsafe_div'
 ; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop contains operations that cannot be speculatively executed.
@@ -692,7 +718,11 @@ exit:
 declare i32 @foo(i32) readonly
 declare <vscale x 4 x i32> @foo_vec(<vscale x 4 x i32>)
 
+declare i32 @speculatable_reads_mem(i32) speculatable nounwind memory(read)
+declare <4 x i32> @speculatable_reads_mem_vec(<4 x i32>) speculatable nounwind memory(read)
+
 attributes #0 = { "vector-function-abi-variant"="_ZGVsNxv_foo(foo_vec)" }
+attributes #1 = { "vector-function-abi-variant"="_ZGV_LLVM_N4v_speculatable_reads_mem(speculatable_reads_mem_vec)" }
 
 !llvm.dbg.cu = !{!28}
 !llvm.module.flags = !{!0, !1}
@@ -735,4 +765,6 @@ attributes #0 = { "vector-function-abi-variant"="_ZGVsNxv_foo(foo_vec)" }
 !64 = !DILocation(line: 180, column: 3, scope: !63)
 !67 = distinct !DISubprogram(name: "uncountable_exits_invariant_conditions", scope: !5, file: !5, line: 200, type: !6, isLocal: false, isDefinition: true, scopeLine: 200, flags: DIFlagPrototyped, isOptimized: true, unit: !28, retainedNodes: !7)
 !68 = !DILocation(line: 200, column: 3, scope: !67)
+!69 = distinct !DISubprogram(name: "loop_contains_speculatable_call_reading_memory", scope: !5, file: !5, line: 210, type: !6, isLocal: false, isDefinition: true, scopeLine: 210, flags: DIFlagPrototyped, isOptimized: true, unit: !28, retainedNodes: !7)
+!70 = !DILocation(line: 210, column: 3, scope: !69)
 !28 = distinct !DICompileUnit(language: DW_LANG_C99, producer: "clang", file: !5, isOptimized: true, flags: "-O2", splitDebugFilename: "abc.debug", emissionKind: 2)
