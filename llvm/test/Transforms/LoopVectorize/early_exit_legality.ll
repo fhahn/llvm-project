@@ -334,8 +334,8 @@ loop.end:
 
 define ptr @same_exit_block_strided_unknown_ptr(ptr %first, ptr %last, i32 %value) !dbg !45 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'same_exit_block_strided_unknown_ptr'
-; CHECK-DEBUG:       LV: Not vectorizing: Loop contains potentially faulting strided load.
-; CHECK-REMARK:      foo.c:90:3: loop not vectorized: Cannot vectorize early exit loop with strided fault-only-first load
+; CHECK-DEBUG:       LV: Not vectorizing: Auto-vectorization of early exit loops with potentially faulting loads is not supported.
+; CHECK-REMARK:      foo.c:90:3: loop not vectorized: Auto-vectorization of early exit loops with potentially faulting loads is not supported
 entry:
   %cond = icmp eq ptr %first, %last
   br i1 %cond, label %return, label %for.body, !dbg !46

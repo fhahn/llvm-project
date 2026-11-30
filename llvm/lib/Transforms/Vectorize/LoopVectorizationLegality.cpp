@@ -1858,13 +1858,15 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
       }
     }
 
-  SmallVector<LoadInst *, 4> NonDerefLoads;
-  // TODO: Handle loops that may fault.
   if (!HasSideEffects) {
-    // Read-only loop.
-    Predicates.clear();
-    if (!isReadOnlyLoop(TheLoop, PSE.getSE(), DT, AC, NonDerefLoads,
-                        &Predicates)) {
+    // Read-only loop. VPlan checks that all loads are dereferenceable; reject
+    // other instructions that may read memory or throw.
+    auto MayReadOrThrow = [](Instruction &I) {
+      return !isa<LoadInst, PseudoProbeInst>(I) &&
+             (I.mayReadFromMemory() || I.mayThrow());
+    };
+    if (any_of(TheLoop->blocks(),
+               [&](BasicBlock *BB) { return any_of(*BB, MayReadOrThrow); })) {
       reportVectorizationFailure(
           "Loop may fault", "Cannot vectorize non-read-only early exit loop",
           "NonReadOnlyEarlyExitLoop", ORE, TheLoop);
@@ -1875,20 +1877,6 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
     for (BasicBlock *ExitingBB : UncountableExitingBlocks) {
       if (!canUncountableExitConditionLoadBeMoved(ExitingBB))
         return false;
-    }
-  }
-
-  // Check non-dereferenceable loads if any.
-  for (LoadInst *LI : NonDerefLoads) {
-    // Only support unit-stride access for now.
-    int Stride = isConsecutivePtr(LI->getType(), LI->getPointerOperand());
-    if (Stride != 1) {
-      reportVectorizationFailure(
-          "Loop contains potentially faulting strided load",
-          "Cannot vectorize early exit loop with "
-          "strided fault-only-first load",
-          "EarlyExitLoopWithStridedFaultOnlyFirstLoad", ORE, TheLoop);
-      return false;
     }
   }
 
