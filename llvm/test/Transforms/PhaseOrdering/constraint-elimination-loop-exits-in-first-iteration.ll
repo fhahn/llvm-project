@@ -11,23 +11,13 @@ define void @inner_loop_exits_in_first_iteration(i32 %n) {
 ; CHECK-NEXT:    [[CMP3:%.*]] = icmp sgt i32 [[N]], 0
 ; CHECK-NEXT:    br i1 [[CMP3]], label %[[OUTER_BODY:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[OUTER_BODY]]:
-; CHECK-NEXT:    [[I4:%.*]] = phi i32 [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[ENTRY]] ]
+; CHECK-NEXT:    [[I4:%.*]] = phi i32 [ [[I_NEXT:%.*]], %[[OUTER_BODY]] ], [ 0, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call i32 @cond(i32 [[I4]])
 ; CHECK-NEXT:    [[TOBOOL_NOT:%.*]] = icmp eq i32 [[CALL]], 0
-; CHECK-NEXT:    br i1 [[TOBOOL_NOT]], label %[[OUTER_LATCH]], label %[[INNER_HEADER_PREHEADER:.*]]
-; CHECK:       [[INNER_HEADER_PREHEADER]]:
-; CHECK-NEXT:    [[CMP_INNER_NOT5:%.*]] = icmp slt i32 [[I4]], [[N]]
-; CHECK-NEXT:    br i1 [[CMP_INNER_NOT5]], label %[[EXIT]], label %[[INNER_LATCH:.*]]
-; CHECK:       [[INNER_LATCH]]:
-; CHECK-NEXT:    [[K_IN6:%.*]] = phi i32 [ [[K:%.*]], %[[INNER_LATCH]] ], [ [[I4]], %[[INNER_HEADER_PREHEADER]] ]
-; CHECK-NEXT:    [[K]] = add nuw nsw i32 [[K_IN6]], 1
-; CHECK-NEXT:    tail call void @use(i32 [[K]])
-; CHECK-NEXT:    [[CMP_INNER_NOT:%.*]] = icmp slt i32 [[K]], [[N]]
-; CHECK-NEXT:    br i1 [[CMP_INNER_NOT]], label %[[EXIT]], label %[[INNER_LATCH]]
-; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I4]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[I_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[CMP]], label %[[OUTER_BODY]], label %[[EXIT]]
+; CHECK-NEXT:    [[OR_COND:%.*]] = select i1 [[TOBOOL_NOT]], i1 [[CMP]], i1 false
+; CHECK-NEXT:    br i1 [[OR_COND]], label %[[OUTER_BODY]], label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;

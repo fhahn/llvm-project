@@ -1439,9 +1439,6 @@ void State::addInfoForInductions(BasicBlock &BB) {
   // The compare required to stay in the loop is A ContinuePred B.
   CmpInst::Predicate ContinuePred =
       InLoopOnTrue ? Pred.dropSameSign() : CmpInst::getInversePredicate(Pred);
-  if (ContinuePred != CmpInst::ICMP_NE && !ICmpInst::isLT(ContinuePred) &&
-      !ICmpInst::isLE(ContinuePred))
-    return;
 
   BasicBlock *LoopPred = L->getLoopPredecessor();
   if (!LoopPred || !L->isLoopInvariant(B))
@@ -1450,6 +1447,23 @@ void State::addInfoForInductions(BasicBlock &BB) {
   auto [StartValue, Backedge] = getStartAndBackedgeValue(*PN, LoopPred);
   DomTreeNode *DTN = DT.getNode(InLoopSucc);
   DomTreeNode *HeaderDTN = DT.getNode(Header);
+
+  // For a compare of PN itself (not a post-increment), if StartValue fails the
+  // compare required to stay in the loop (StartValue ExitPred B), the first
+  // iteration leaves the loop at BB. As BB dominates the latch, the backedge is
+  // never taken and PN is StartValue in the header. For a compare feeding a
+  // logical and/or, this needs the in-loop edge to be the one that forces the
+  // compare to hold.
+  if (!IncStep) {
+    CmpInst::Predicate ExitPred = CmpInst::getInversePredicate(ContinuePred);
+    WorkList.push_back(FactOrCheck::getConditionFact(
+        HeaderDTN, CmpInst::ICMP_EQ, PN, StartValue,
+        ConditionTy(ExitPred, StartValue, B)));
+  }
+
+  if (ContinuePred != CmpInst::ICMP_NE && !ICmpInst::isLT(ContinuePred) &&
+      !ICmpInst::isLE(ContinuePred))
+    return;
 
   // Every iteration taking the backedge checked PN ContinuePred B, which
   // guarantees PN != B for NE and LT predicates. For an increment by one,

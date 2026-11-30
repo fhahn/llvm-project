@@ -10,16 +10,13 @@ define void @header_tested_ugt(i32 %n) {
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp eq i32 [[IV]], 0
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[IV]], [[N]]
-; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    br i1 false, label %[[LOOP_LATCH]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_LATCH]]:
-; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
 ; CHECK-NEXT:    br label %[[LOOP_HEADER]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[T_2:%.*]] = icmp ule i32 [[IV]], 0
-; CHECK-NEXT:    call void @use(i1 [[T_2]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -50,8 +47,7 @@ define void @dom_block_tested_sge_logical_or(i32 %n, i1 %c) {
 ; CHECK-NEXT:    br i1 [[PRE]], label %[[LOOP_HEADER:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; CHECK-NEXT:    [[CMP_1:%.*]] = icmp eq i32 [[IV]], 3
-; CHECK-NEXT:    br i1 [[CMP_1]], label %[[EXIT_LOOP:.*]], label %[[LOOP_BODY:.*]]
+; CHECK-NEXT:    br i1 false, label %[[EXIT_LOOP:.*]], label %[[LOOP_BODY:.*]]
 ; CHECK:       [[LOOP_BODY]]:
 ; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C]], i1 true, i1 true
 ; CHECK-NEXT:    br i1 [[OR]], label %[[EXIT_LOOP]], label %[[LOOP_LATCH]]
@@ -59,8 +55,7 @@ define void @dom_block_tested_sge_logical_or(i32 %n, i1 %c) {
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
 ; CHECK-NEXT:    br label %[[LOOP_HEADER]]
 ; CHECK:       [[EXIT_LOOP]]:
-; CHECK-NEXT:    [[T_1:%.*]] = icmp eq i32 [[IV]], 0
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -100,11 +95,9 @@ define void @latch_tested_ne_start_eq_bound(i32 %start, i32 %n) {
 ; CHECK-NEXT:    br i1 [[PRE]], label %[[LOOP:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp eq i32 [[IV]], [[START]]
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i32 [[IV]], [[N]]
-; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[EXIT]]
+; CHECK-NEXT:    br i1 false, label %[[LOOP]], label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -132,12 +125,10 @@ define void @header_tested_eq_start_ult_bound(i32 %start, i32 %n) {
 ; CHECK-NEXT:    br i1 [[PRE]], label %[[LOOP_HEADER:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp eq i32 [[IV]], [[START]]
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[IV]], [[N]]
-; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT]]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    br i1 false, label %[[LOOP_LATCH]], label %[[EXIT]]
 ; CHECK:       [[LOOP_LATCH]]:
-; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
 ; CHECK-NEXT:    br label %[[LOOP_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -169,11 +160,9 @@ define void @latch_tested_ult_ptr_start_uge_bound(ptr %a, ptr %e) {
 ; CHECK-NEXT:    br i1 [[PRE]], label %[[LOOP:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[A]], %[[ENTRY]] ], [ [[P_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp eq ptr [[P]], [[A]]
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[P_NEXT]] = getelementptr i8, ptr [[P]], i64 1
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult ptr [[P]], [[E]]
-; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[EXIT]]
+; CHECK-NEXT:    br i1 false, label %[[LOOP]], label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -201,8 +190,7 @@ define void @latch_tested_samesign_uge_start_uge_bound(i32 %start, i32 %n) {
 ; CHECK-NEXT:    br i1 [[PRE]], label %[[LOOP:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp eq i32 [[IV]], [[START]]
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
 ; CHECK-NEXT:    br i1 true, label %[[EXIT]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
@@ -235,11 +223,9 @@ define void @subloop_tested_ugt_start_outer_iv(i32 %n) {
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[K:%.*]] = phi i32 [ [[I]], %[[OUTER_HEADER]] ], [ [[K_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp eq i32 [[K]], [[I]]
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[K_NEXT]] = add i32 [[K]], 1
-; CHECK-NEXT:    [[INNER_CMP:%.*]] = icmp ugt i32 [[K]], [[N]]
-; CHECK-NEXT:    br i1 [[INNER_CMP]], label %[[INNER]], label %[[OUTER_LATCH]]
+; CHECK-NEXT:    br i1 false, label %[[INNER]], label %[[OUTER_LATCH]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[I]], [[N]]
