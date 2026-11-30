@@ -454,10 +454,16 @@ public:
   /// isn't part of a region, return nullptr for the exiting block.
   static std::pair<VPBlockBase *, VPBlockBase *> cloneFrom(VPBlockBase *Entry);
 
-  /// Return an iterator range over \p Range which only includes \p BlockTy
-  /// blocks. The accesses are casted to \p BlockTy.
-  template <typename BlockTy, typename T> static auto blocksOnly(T &&Range) {
-    return make_isa_range<BlockTy>(std::forward<T>(Range));
+  /// Return the blocks in \p Range of type \p BlockTy, cast to \p BlockTy.
+  /// They are collected up front, as copying depth-first iterators through
+  /// range adaptors is expensive.
+  template <typename BlockTy, typename T>
+  static SmallVector<BlockTy *> blocksOnly(T &&Range) {
+    SmallVector<BlockTy *> Blocks;
+    for (auto *VPB : Range)
+      if (auto *B = dyn_cast<BlockTy>(VPB))
+        Blocks.push_back(B);
+    return Blocks;
   }
 
   /// Return an iterator range over \p Range with each block cast to \p
