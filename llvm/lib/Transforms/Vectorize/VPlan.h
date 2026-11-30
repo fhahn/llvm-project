@@ -677,6 +677,19 @@ public:
 #endif
 };
 
+inline VPRecipeBase *VPValue::getDefiningRecipe() {
+  auto *RecipeValue = dyn_cast<VPRecipeValue>(this);
+  if (!RecipeValue)
+    return nullptr;
+  if (auto *MultiDef = dyn_cast<VPMultiDefValue>(RecipeValue))
+    return MultiDef->getDef();
+  return static_cast<VPSingleDefRecipe *>(RecipeValue);
+}
+
+inline const VPRecipeBase *VPValue::getDefiningRecipe() const {
+  return const_cast<VPValue *>(this)->getDefiningRecipe();
+}
+
 /// Class to record and manage LLVM IR flags.
 LLVM_PACKED_START
 class VPIRFlags {

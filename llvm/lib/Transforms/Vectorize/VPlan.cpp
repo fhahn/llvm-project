@@ -117,19 +117,6 @@ bool VPRecipeValue::isDefinedBy(const VPDef *D) const {
 }
 #endif
 
-VPRecipeBase *VPValue::getDefiningRecipe() {
-  auto *RecipeValue = dyn_cast<VPRecipeValue>(this);
-  if (!RecipeValue)
-    return nullptr;
-  if (auto *MultiDef = dyn_cast<VPMultiDefValue>(RecipeValue))
-    return MultiDef->getDef();
-  return static_cast<VPSingleDefRecipe *>(RecipeValue);
-}
-
-const VPRecipeBase *VPValue::getDefiningRecipe() const {
-  return const_cast<VPValue *>(this)->getDefiningRecipe();
-}
-
 Value *VPValue::getLiveInIRValue() const {
   return cast<VPIRValue>(this)->getValue();
 }

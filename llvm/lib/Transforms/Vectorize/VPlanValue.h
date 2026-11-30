@@ -190,8 +190,8 @@ public:
 
   /// Returns the recipe defining this VPValue or nullptr if it is not defined
   /// by a recipe, i.e. is a live-in.
-  VPRecipeBase *getDefiningRecipe();
-  const VPRecipeBase *getDefiningRecipe() const;
+  inline VPRecipeBase *getDefiningRecipe();
+  inline const VPRecipeBase *getDefiningRecipe() const;
 
   /// Returns the scalar type of this VPValue, dispatching based on the
   /// concrete subclass.
