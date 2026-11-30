@@ -1182,54 +1182,66 @@ void VPlanTransforms::optimizeInductionLiveOutUsers(
   }
 }
 
-/// Try to simplify logical and bitwise recipes in \p Def.
-static VPValue *simplifyLogicalRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
+/// Try to simplify logical and bitwise recipes in \p Def with opcode \p Opcode.
+static VPValue *simplifyLogicalRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
+                                      unsigned Opcode) {
   VPValue *X;
 
-  // X | AllOnes -> AllOnes
-  if (match(Def, m_c_BinaryOr(m_VPValue(X), m_AllOnes())))
-    return Plan.getAllOnesValue(Def->getScalarType());
+  switch (Opcode) {
+  case Instruction::Or:
+    // X | AllOnes -> AllOnes
+    if (match(Def, m_c_BinaryOr(m_VPValue(X), m_AllOnes())))
+      return Plan.getAllOnesValue(Def->getScalarType());
 
-  // X | 0 -> X
-  if (match(Def, m_c_BinaryOr(m_VPValue(X), m_ZeroInt())))
-    return X;
+    // X | 0 -> X
+    if (match(Def, m_c_BinaryOr(m_VPValue(X), m_ZeroInt())))
+      return X;
 
-  // X | !X -> AllOnes
-  if (match(Def, m_c_BinaryOr(m_VPValue(X), m_Not(m_Deferred(X)))))
-    return Plan.getAllOnesValue(Def->getScalarType());
+    // X | !X -> AllOnes
+    if (match(Def, m_c_BinaryOr(m_VPValue(X), m_Not(m_Deferred(X)))))
+      return Plan.getAllOnesValue(Def->getScalarType());
+    break;
+  case Instruction::And:
+    // X & 0 -> 0
+    if (match(Def, m_c_BinaryAnd(m_VPValue(X), m_ZeroInt())))
+      return Plan.getZero(Def->getScalarType());
 
-  // X & 0 -> 0
-  if (match(Def, m_c_BinaryAnd(m_VPValue(X), m_ZeroInt())))
-    return Plan.getZero(Def->getScalarType());
+    // X & AllOnes -> X
+    if (match(Def, m_c_BinaryAnd(m_VPValue(X), m_AllOnes())))
+      return X;
+    break;
+  case VPInstruction::LogicalAnd:
+  case Instruction::Select:
+    // X && false -> false
+    if (match(Def, m_c_LogicalAnd(m_VPValue(X), m_False())))
+      return Plan.getFalse();
 
-  // X & AllOnes -> X
-  if (match(Def, m_c_BinaryAnd(m_VPValue(X), m_AllOnes())))
-    return X;
+    // X && true -> X
+    if (match(Def, m_c_LogicalAnd(m_VPValue(X), m_True())))
+      return X;
 
-  // X && false -> false
-  if (match(Def, m_c_LogicalAnd(m_VPValue(X), m_False())))
-    return Plan.getFalse();
+    // X && (X && Y) -> X && Y
+    if (match(Def, m_LogicalAnd(m_VPValue(X),
+                                m_LogicalAnd(m_Deferred(X), m_VPValue()))))
+      return Def->getOperand(1);
 
-  // X && true -> X
-  if (match(Def, m_c_LogicalAnd(m_VPValue(X), m_True())))
-    return X;
+    // X && !X -> 0
+    if (match(Def, m_LogicalAnd(m_VPValue(X), m_Not(m_Deferred(X)))))
+      return Plan.getFalse();
 
-  // X && (X && Y) -> X && Y
-  if (match(Def, m_LogicalAnd(m_VPValue(X),
-                              m_LogicalAnd(m_Deferred(X), m_VPValue()))))
-    return Def->getOperand(1);
-
-  // X && !X -> 0
-  if (match(Def, m_LogicalAnd(m_VPValue(X), m_Not(m_Deferred(X)))))
-    return Plan.getFalse();
-
-  if (match(Def, m_Select(m_VPValue(), m_VPValue(X), m_Deferred(X))))
-    return X;
-
-  // X != false -> X
-  if (match(Def, m_SpecificICmp(CmpInst::ICMP_NE, m_VPValue(X), m_False()))) {
-    assert(X->getScalarType()->isIntegerTy(1) && "must have boolean operands");
-    return X;
+    if (match(Def, m_Select(m_VPValue(), m_VPValue(X), m_Deferred(X))))
+      return X;
+    break;
+  case Instruction::ICmp:
+    // X != false -> X
+    if (match(Def, m_SpecificICmp(CmpInst::ICMP_NE, m_VPValue(X), m_False()))) {
+      assert(X->getScalarType()->isIntegerTy(1) &&
+             "must have boolean operands");
+      return X;
+    }
+    break;
+  default:
+    break;
   }
 
   return nullptr;
@@ -1250,9 +1262,10 @@ static void swapSelectBranchWeights(VPRecipeBase &R, VPlan &Plan) {
       MDBuilder(Plan.getContext()).createBranchWeights(Weights[1], Weights[0]));
 }
 
-/// Return an existing value or a live in for VPSingleDefRecipe \p Def if
-/// possible. This shouldn't create or modify recipes.
-static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
+/// Return an existing value or a live in for VPSingleDefRecipe \p Def with
+/// opcode \p Opcode if possible. This shouldn't create or modify recipes.
+static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
+                               unsigned Opcode) {
   // Simplification of live-in IR values for SingleDef recipes using
   // InstSimplifyFolder.
   const DataLayout &DL = Plan.getDataLayout();
@@ -1266,42 +1279,118 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       return Op;
   }
 
-  if (VPValue *V = simplifyLogicalRecipe(Plan, Def))
+  if (VPValue *V = simplifyLogicalRecipe(Plan, Def, Opcode))
     return V;
 
   VPValue *A, *B;
 
-  // icmp Pred X, X -> true if Pred is true when equal, false otherwise.
-  CmpPredicate Pred;
-  if (match(Def, m_ICmp(Pred, m_VPValue(A), m_Deferred(A))))
-    return ICmpInst::isTrueWhenEqual(Pred) ? Plan.getTrue() : Plan.getFalse();
-
-  if (match(Def, m_c_Add(m_VPValue(A), m_ZeroInt())))
-    return A;
-
-  if (match(Def, m_c_Mul(m_VPValue(A), m_One())))
-    return A;
-
-  if (match(Def, m_c_Mul(m_VPValue(), m_ZeroInt())))
-    return Plan.getZero(Def->getScalarType());
-
-  // A bitcast to the same type is a no-op.
-  if (match(Def, m_BitCast(m_VPValue(A))) &&
-      Def->getScalarType() == A->getScalarType())
-    return A;
-
-  // Shifting by zero is a no-op.
-  if (match(Def, m_CombineOr(m_Shl(m_VPValue(A), m_ZeroInt()),
-                             m_CombineOr(m_LShr(m_VPValue(A), m_ZeroInt()),
-                                         m_AShr(m_VPValue(A), m_ZeroInt())))))
-    return A;
-
-  if (match(Def, m_Trunc(m_ZExtOrSExt(m_VPValue(A)))))
-    if (Def->getScalarType() == A->getScalarType())
+  switch (Opcode) {
+  case Instruction::ICmp: {
+    // icmp Pred X, X -> true if Pred is true when equal, false otherwise.
+    CmpPredicate Pred;
+    if (match(Def, m_ICmp(Pred, m_VPValue(A), m_Deferred(A))))
+      return ICmpInst::isTrueWhenEqual(Pred) ? Plan.getTrue() : Plan.getFalse();
+    break;
+  }
+  case Instruction::Add:
+    if (match(Def, m_c_Add(m_VPValue(A), m_ZeroInt())))
+      return A;
+    break;
+  case Instruction::Mul:
+    if (match(Def, m_c_Mul(m_VPValue(A), m_One())))
       return A;
 
-  if (match(Def, m_Not(m_Not(m_VPValue(A)))))
-    return A;
+    if (match(Def, m_c_Mul(m_VPValue(), m_ZeroInt())))
+      return Plan.getZero(Def->getScalarType());
+    break;
+  case Instruction::BitCast:
+    // A bitcast to the same type is a no-op.
+    if (match(Def, m_BitCast(m_VPValue(A))) &&
+        Def->getScalarType() == A->getScalarType())
+      return A;
+    break;
+  case Instruction::Shl:
+  case Instruction::LShr:
+  case Instruction::AShr:
+    // Shifting by zero is a no-op.
+    if (match(Def, m_CombineOr(m_Shl(m_VPValue(A), m_ZeroInt()),
+                               m_CombineOr(m_LShr(m_VPValue(A), m_ZeroInt()),
+                                           m_AShr(m_VPValue(A), m_ZeroInt())))))
+      return A;
+    break;
+  case Instruction::Trunc:
+    if (match(Def, m_Trunc(m_ZExtOrSExt(m_VPValue(A)))))
+      if (Def->getScalarType() == A->getScalarType())
+        return A;
+    break;
+  case VPInstruction::Not:
+  case Instruction::Xor:
+    if (match(Def, m_Not(m_Not(m_VPValue(A)))))
+      return A;
+    break;
+  case VPInstruction::ExtractLastLane:
+    // Look through ExtractLastLane.
+    if (match(Def, m_ExtractLastLane(m_VPValue(A)))) {
+      if (match(A, m_BuildVector())) {
+        auto *BuildVector = cast<VPInstruction>(A);
+        return BuildVector->getLastOperand();
+      }
+
+      if (match(A, m_Broadcast(m_VPValue(B))))
+        return B;
+
+      if (isa<VPIRValue, VPInstruction, VPReplicateRecipe>(A) &&
+          vputils::isSingleScalar(A))
+        return A;
+
+      if (Plan.hasScalarVFOnly())
+        return A;
+    }
+    break;
+  case VPInstruction::ExtractPenultimateElement:
+    // Look through ExtractPenultimateElement (BuildVector ....).
+    if (match(Def, m_ExtractPenultimateElement(m_BuildVector()))) {
+      auto *BuildVector = cast<VPInstruction>(Def->getOperand(0));
+      return BuildVector->getOperand(BuildVector->getNumOperands() - 2);
+    }
+    break;
+  case Instruction::ExtractElement: {
+    uint64_t Idx;
+    if (match(Def, m_ExtractElement(m_BuildVector(), m_ConstantInt(Idx)))) {
+      auto *BuildVector = cast<VPInstruction>(Def->getOperand(0));
+      return BuildVector->getOperand(Idx);
+    }
+    break;
+  }
+  case VPInstruction::ComputeReductionResult: {
+    VPIRValue *IRV;
+    if (Def->getNumOperands() == 1 &&
+        match(Def, m_ComputeReductionResult(m_VPIRValue(IRV))))
+      return IRV;
+    break;
+  }
+  case VPInstruction::WideIVStep:
+    if (match(Def, m_VPInstruction<VPInstruction::WideIVStep>(m_VPValue(A),
+                                                              m_One())) &&
+        A->getScalarType() == Def->getScalarType())
+      return A;
+    break;
+  case VPInstruction::ExtractLane: {
+    // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
+    // scalar canonical IV.
+    VPWidenIntOrFpInductionRecipe *WidenIV;
+    if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
+      return WidenIV->getRegion()->getCanonicalIV();
+
+    // Simplify extracts of the same single-scalar.
+    if (Plan.isUnrolled() && all_equal(drop_begin(Def->operands())) &&
+        vputils::isSingleScalar(Def->getOperand(1)))
+      return Def->getOperand(1);
+    break;
+  }
+  default:
+    break;
+  }
 
   // Remove redundant DerviedIVs, that is 0 + A * 1 -> A and 0 + 0 * x -> 0.
   if ((match(Def, m_DerivedIV(m_ZeroInt(), m_VPValue(A), m_One())) ||
@@ -1309,36 +1398,6 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
                               m_VPValue()))) &&
       A->getScalarType() == Def->getScalarType())
     return A;
-
-  // Look through ExtractLastLane.
-  if (match(Def, m_ExtractLastLane(m_VPValue(A)))) {
-    if (match(A, m_BuildVector())) {
-      auto *BuildVector = cast<VPInstruction>(A);
-      return BuildVector->getLastOperand();
-    }
-
-    if (match(A, m_Broadcast(m_VPValue(B))))
-      return B;
-
-    if (isa<VPIRValue, VPInstruction, VPReplicateRecipe>(A) &&
-        vputils::isSingleScalar(A))
-      return A;
-
-    if (Plan.hasScalarVFOnly())
-      return A;
-  }
-
-  // Look through ExtractPenultimateElement (BuildVector ....).
-  if (match(Def, m_ExtractPenultimateElement(m_BuildVector()))) {
-    auto *BuildVector = cast<VPInstruction>(Def->getOperand(0));
-    return BuildVector->getOperand(BuildVector->getNumOperands() - 2);
-  }
-
-  uint64_t Idx;
-  if (match(Def, m_ExtractElement(m_BuildVector(), m_ConstantInt(Idx)))) {
-    auto *BuildVector = cast<VPInstruction>(Def->getOperand(0));
-    return BuildVector->getOperand(Idx);
-  }
 
   if (isa<VPPhi, VPWidenPHIRecipe, VPHeaderPHIRecipe>(Def)) {
     if (Def->getNumOperands() == 1) {
@@ -1351,32 +1410,10 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
     return nullptr;
   }
 
-  VPIRValue *IRV;
-  if (Def->getNumOperands() == 1 &&
-      match(Def, m_ComputeReductionResult(m_VPIRValue(IRV))))
-    return IRV;
-
-  if (match(Def, m_VPInstruction<VPInstruction::WideIVStep>(m_VPValue(A),
-                                                            m_One())) &&
-      A->getScalarType() == Def->getScalarType())
-    return A;
-
-  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
-  // scalar canonical IV.
-  VPWidenIntOrFpInductionRecipe *WidenIV;
-  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
-    return WidenIV->getRegion()->getCanonicalIV();
-
   // Some simplifications can only be applied after unrolling. Perform them
   // below.
   if (!Plan.isUnrolled())
     return nullptr;
-
-  // Simplify extracts of the same single-scalar.
-  if (match(Def, m_VPInstruction<VPInstruction::ExtractLane>()) &&
-      all_equal(drop_begin(Def->operands())) &&
-      vputils::isSingleScalar(Def->getOperand(1)))
-    return Def->getOperand(1);
 
   // Simplify unrolled VectorPointer without offset, or with zero offset, to
   // just the pointer operand.
@@ -1420,7 +1457,8 @@ using VPCombineBuilder = VPBuilderBase<VPCombineInserter>;
 /// \p Builder.
 static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
                                         VPCombineBuilder &Builder) {
-  if (auto *V = simplifyRecipe(Plan, Def)) {
+  unsigned Opcode = vputils::getOpcode(Def);
+  if (auto *V = simplifyRecipe(Plan, Def, Opcode)) {
     Def->replaceAllUsesWith(V);
     return Def;
   }
@@ -1453,179 +1491,221 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
       !isa<VPInstruction>(Def) || !Def->getUnderlyingValue();
 
   VPValue *X, *Y, *Z;
-
-  // X && (Y && X) -> X && Y
-  if (CanCreateNewRecipe &&
-      match(Def, m_LogicalAnd(m_VPValue(X),
-                              m_LogicalAnd(m_VPValue(Y), m_Deferred(X)))))
-    return Builder.createLogicalAnd(X, Y);
-
-  // (X && Y) | (X && Z) -> X && (Y | Z)
-  if (CanCreateNewRecipe &&
-      match(Def, m_c_BinaryOr(m_LogicalAnd(m_VPValue(X), m_VPValue(Y)),
-                              m_LogicalAnd(m_Deferred(X), m_VPValue(Z)))) &&
-      // Simplify only if one of the operands has one use to avoid creating an
-      // extra recipe.
-      (!Def->getOperand(0)->hasMoreThanOneUniqueUser() ||
-       !Def->getOperand(1)->hasMoreThanOneUniqueUser()))
-    return Builder.createLogicalAnd(X, Builder.createOr(Y, Z));
-
-  // (X && Y) | !X -> !X || Y
-  if (CanCreateNewRecipe &&
-      match(Def,
-            m_c_BinaryOr(m_OneUse(m_LogicalAnd(m_VPValue(X), m_VPValue(Y))),
-                         m_VPValue(Z, m_Not(m_Deferred(X))))))
-    return Builder.createLogicalOr(Z, Y);
-
-  // select C, false, true -> not C
-  VPValue *C;
-  if (CanCreateNewRecipe &&
-      match(Def, m_Select(m_VPValue(C), m_False(), m_True())))
-    return Builder.createNot(C);
-
-  // select !C, X, Y -> select C, Y, X
-  if (match(Def, m_Select(m_Not(m_VPValue(C)), m_VPValue(X), m_VPValue(Y)))) {
-    Def->setOperand(0, C);
-    Def->setOperand(1, Y);
-    Def->setOperand(2, X);
-    swapSelectBranchWeights(*Def, Plan);
-    return Def;
-  }
-
-  // select X, (i1 Y | Z), Y -> Y | (X && Z)
-  if (CanCreateNewRecipe &&
-      match(Def, m_Select(m_VPValue(X),
-                          m_OneUse(m_c_BinaryOr(m_VPValue(Y), m_VPValue(Z))),
-                          m_Deferred(Y))) &&
-      Y->getScalarType()->isIntegerTy(1))
-    return Builder.createOr(Y, Builder.createLogicalAnd(X, Z));
-
-  // select M0, (select M1, X, Y), Y -> select (M0 && M1), X, Y
-  VPValue *Mask0, *Mask1;
-  if (CanCreateNewRecipe &&
-      match(Def,
-            m_SelectLike(m_VPValue(Mask0),
-                         m_OneUse(m_SelectLike(m_VPValue(Mask1), m_VPValue(X),
-                                               m_VPValue(Y))),
-                         m_Deferred(Y))))
-    return Builder.createSelect(Builder.createLogicalAnd(Mask0, Mask1), X, Y,
-                                Def->getDebugLoc());
-
-  if (match(Def, m_Trunc(m_VPValue(Y, m_ZExtOrSExt(m_VPValue(X)))))) {
-    // Don't replace a non-widened cast recipe with a widened cast.
-    if (!isa<VPWidenCastRecipe>(Def))
-      return nullptr;
-    Type *TruncTy = Def->getScalarType();
-    Type *XTy = X->getScalarType();
-    if (XTy->getScalarSizeInBits() < TruncTy->getScalarSizeInBits()) {
-
-      unsigned ExtOpcode =
-          match(Y, m_SExt(m_VPValue())) ? Instruction::SExt : Instruction::ZExt;
-      auto *Ext =
-          Builder.createWidenCast(Instruction::CastOps(ExtOpcode), X, TruncTy);
-      if (auto *UnderlyingExt = Y->getUnderlyingValue()) {
-        // UnderlyingExt has distinct return type, used to retain legacy cost.
-        Ext->setUnderlyingValue(UnderlyingExt);
-      }
-      return Ext;
-    } else if (XTy->getScalarSizeInBits() > TruncTy->getScalarSizeInBits()) {
-      auto *Trunc = Builder.createWidenCast(Instruction::Trunc, X, TruncTy);
-      return Trunc;
-    }
-  }
-
-  if (CanCreateNewRecipe && match(Def, m_c_Mul(m_VPValue(X), m_AllOnes()))) {
-    // Preserve nsw from the Mul on the new Sub.
-    VPIRFlags::WrapFlagsTy NW = {
-        false, cast<VPRecipeWithIRFlags>(Def)->hasNoSignedWrap()};
-    return Builder.createSub(Plan.getZero(X->getScalarType()), X,
-                             Def->getDebugLoc(), "", NW);
-  }
-
-  if (CanCreateNewRecipe &&
-      match(Def, m_c_Add(m_VPValue(X),
-                         m_VPValue(Z, m_Sub(m_ZeroInt(), m_VPValue(Y)))))) {
-    // Preserve nsw from the Add and the Sub, if it's present on both, on the
-    // new Sub.
-    VPIRFlags::WrapFlagsTy NW = {
-        false, cast<VPRecipeWithIRFlags>(Def)->hasNoSignedWrap() &&
-                   cast<VPRecipeWithIRFlags>(Z)->hasNoSignedWrap()};
-    return Builder.createSub(X, Y, Def->getDebugLoc(), "", NW);
-  }
-
   const APInt *APC;
-  if (CanCreateNewRecipe && match(Def, m_URem(m_VPValue(X), m_APInt(APC))) &&
-      APC->isPowerOf2())
-    return Builder.createAnd(X, Plan.getConstantInt(*APC - 1),
-                             Def->getDebugLoc());
 
-  if (CanCreateNewRecipe && match(Def, m_c_Mul(m_VPValue(X), m_APInt(APC))) &&
-      APC->isPowerOf2()) {
-    auto *MulR = cast<VPRecipeWithIRFlags>(Def);
-    unsigned ShiftAmt = APC->exactLogBase2();
-    VPIRFlags::WrapFlagsTy NW(MulR->hasNoUnsignedWrap(),
-                              MulR->hasNoSignedWrap() &&
-                                  ShiftAmt != APC->getBitWidth() - 1);
-    return Builder.createNaryOp(
-        Instruction::Shl,
-        {X, Plan.getConstantInt(APC->getBitWidth(), ShiftAmt)}, NW,
-        Def->getDebugLoc());
+  switch (Opcode) {
+  case VPInstruction::LogicalAnd:
+  case Instruction::Select: {
+    // X && (Y && X) -> X && Y
+    if (CanCreateNewRecipe &&
+        match(Def, m_LogicalAnd(m_VPValue(X),
+                                m_LogicalAnd(m_VPValue(Y), m_Deferred(X)))))
+      return Builder.createLogicalAnd(X, Y);
+
+    // select C, false, true -> not C
+    VPValue *C;
+    if (CanCreateNewRecipe &&
+        match(Def, m_Select(m_VPValue(C), m_False(), m_True())))
+      return Builder.createNot(C);
+
+    // select !C, X, Y -> select C, Y, X
+    if (match(Def, m_Select(m_Not(m_VPValue(C)), m_VPValue(X), m_VPValue(Y)))) {
+      Def->setOperand(0, C);
+      Def->setOperand(1, Y);
+      Def->setOperand(2, X);
+      swapSelectBranchWeights(*Def, Plan);
+      return Def;
+    }
+
+    // select X, (i1 Y | Z), Y -> Y | (X && Z)
+    if (CanCreateNewRecipe &&
+        match(Def, m_Select(m_VPValue(X),
+                            m_OneUse(m_c_BinaryOr(m_VPValue(Y), m_VPValue(Z))),
+                            m_Deferred(Y))) &&
+        Y->getScalarType()->isIntegerTy(1))
+      return Builder.createOr(Y, Builder.createLogicalAnd(X, Z));
+    break;
   }
+  case Instruction::Or:
+    // (X && Y) | (X && Z) -> X && (Y | Z)
+    if (CanCreateNewRecipe &&
+        match(Def, m_c_BinaryOr(m_LogicalAnd(m_VPValue(X), m_VPValue(Y)),
+                                m_LogicalAnd(m_Deferred(X), m_VPValue(Z)))) &&
+        // Simplify only if one of the operands has one use to avoid creating an
+        // extra recipe.
+        (!Def->getOperand(0)->hasMoreThanOneUniqueUser() ||
+         !Def->getOperand(1)->hasMoreThanOneUniqueUser()))
+      return Builder.createLogicalAnd(X, Builder.createOr(Y, Z));
 
-  if (CanCreateNewRecipe && match(Def, m_UDiv(m_VPValue(X), m_APInt(APC))) &&
-      APC->isPowerOf2())
-    return Builder.createNaryOp(
-        Instruction::LShr,
-        {X, Plan.getConstantInt(APC->getBitWidth(), APC->exactLogBase2())},
-        *cast<VPRecipeWithIRFlags>(Def), Def->getDebugLoc());
+    // (X && Y) | !X -> !X || Y
+    if (CanCreateNewRecipe &&
+        match(Def,
+              m_c_BinaryOr(m_OneUse(m_LogicalAnd(m_VPValue(X), m_VPValue(Y))),
+                           m_VPValue(Z, m_Not(m_Deferred(X))))))
+      return Builder.createLogicalOr(Z, Y);
 
-  // (X >> C) << C -> X & (-1 << C).
-  if (CanCreateNewRecipe &&
-      match(Def, m_Shl(m_LShr(m_VPValue(X), m_VPValue(Y, m_APInt(APC))),
-                       m_Deferred(Y))))
-    return Builder.createAnd(
-        X, Plan.getConstantInt(APInt::getAllOnes(APC->getBitWidth()) << *APC),
-        Def->getDebugLoc());
+    // Fold (fcmp uno X, X) | (fcmp uno Y, Y) -> fcmp uno X, Y
+    // This is useful for fmax/fmin without fast-math flags, where we need to
+    // check if any operand is NaN.
+    if (CanCreateNewRecipe &&
+        match(Def, m_BinaryOr(m_SpecificCmp(CmpInst::FCMP_UNO, m_VPValue(X),
+                                            m_Deferred(X)),
+                              m_SpecificCmp(CmpInst::FCMP_UNO, m_VPValue(Y),
+                                            m_Deferred(Y)))) &&
+        X->getScalarType() == Y->getScalarType())
+      return Builder.createFCmp(CmpInst::FCMP_UNO, X, Y);
+    break;
+  case Instruction::Trunc:
+    if (match(Def, m_Trunc(m_VPValue(Y, m_ZExtOrSExt(m_VPValue(X)))))) {
+      // Don't replace a non-widened cast recipe with a widened cast.
+      if (!isa<VPWidenCastRecipe>(Def))
+        return nullptr;
+      Type *TruncTy = Def->getScalarType();
+      Type *XTy = X->getScalarType();
+      if (XTy->getScalarSizeInBits() < TruncTy->getScalarSizeInBits()) {
 
-  if (match(Def, m_Not(m_VPValue(X)))) {
-    // Try to fold Not into compares by adjusting the predicate in-place.
-    CmpPredicate Pred;
-    if (match(X, m_Cmp(Pred, m_VPValue(), m_VPValue()))) {
-      auto *Cmp = cast<VPRecipeWithIRFlags>(X);
-      // Only fold if every user is a Not of the cmp, or a select using the cmp
-      // solely as its condition.
-      if (all_of(Cmp->users(), [Cmp](VPUser *U) {
-            return match(U, m_Not(m_Specific(Cmp))) ||
-                   (match(U, m_Select(m_Specific(Cmp), m_VPValue(),
-                                      m_VPValue())) &&
-                    U->getOperand(1) != Cmp && U->getOperand(2) != Cmp);
-          })) {
-        Cmp->setPredicate(CmpInst::getInversePredicate(Pred));
-        for (VPSingleDefRecipe *R :
-             to_vector(map_range(Cmp->users(), CastTo<VPSingleDefRecipe>))) {
-          if (match(R, m_Select(m_Specific(Cmp), m_VPValue(X), m_VPValue(Y)))) {
-            // select (cmp pred), X, Y -> select (cmp inv_pred), Y, X
-            R->setOperand(1, Y);
-            R->setOperand(2, X);
-            swapSelectBranchWeights(*R, Plan);
-          } else {
-            // not (cmp pred) -> cmp inv_pred
-            assert(match(R, m_Not(m_Specific(Cmp))) && "Unexpected user");
-            R->replaceAllUsesWith(Cmp);
-          }
+        unsigned ExtOpcode = match(Y, m_SExt(m_VPValue())) ? Instruction::SExt
+                                                           : Instruction::ZExt;
+        auto *Ext = Builder.createWidenCast(Instruction::CastOps(ExtOpcode), X,
+                                            TruncTy);
+        if (auto *UnderlyingExt = Y->getUnderlyingValue()) {
+          // UnderlyingExt has distinct return type, used to retain legacy cost.
+          Ext->setUnderlyingValue(UnderlyingExt);
         }
-        // If Cmp doesn't have a debug location, use the one from the negation,
-        // to preserve the location.
-        if (!Cmp->getDebugLoc() && Def->getDebugLoc())
-          Cmp->setDebugLoc(Def->getDebugLoc());
+        return Ext;
+      } else if (XTy->getScalarSizeInBits() > TruncTy->getScalarSizeInBits()) {
+        auto *Trunc = Builder.createWidenCast(Instruction::Trunc, X, TruncTy);
+        return Trunc;
+      }
+    }
+    break;
+  case Instruction::Mul:
+    if (CanCreateNewRecipe && match(Def, m_c_Mul(m_VPValue(X), m_AllOnes()))) {
+      // Preserve nsw from the Mul on the new Sub.
+      VPIRFlags::WrapFlagsTy NW = {
+          false, cast<VPRecipeWithIRFlags>(Def)->hasNoSignedWrap()};
+      return Builder.createSub(Plan.getZero(X->getScalarType()), X,
+                               Def->getDebugLoc(), "", NW);
+    }
+
+    if (CanCreateNewRecipe && match(Def, m_c_Mul(m_VPValue(X), m_APInt(APC))) &&
+        APC->isPowerOf2()) {
+      auto *MulR = cast<VPRecipeWithIRFlags>(Def);
+      unsigned ShiftAmt = APC->exactLogBase2();
+      VPIRFlags::WrapFlagsTy NW(MulR->hasNoUnsignedWrap(),
+                                MulR->hasNoSignedWrap() &&
+                                    ShiftAmt != APC->getBitWidth() - 1);
+      return Builder.createNaryOp(
+          Instruction::Shl,
+          {X, Plan.getConstantInt(APC->getBitWidth(), ShiftAmt)}, NW,
+          Def->getDebugLoc());
+    }
+    break;
+  case Instruction::Add: {
+    if (CanCreateNewRecipe &&
+        match(Def, m_c_Add(m_VPValue(X),
+                           m_VPValue(Z, m_Sub(m_ZeroInt(), m_VPValue(Y)))))) {
+      // Preserve nsw from the Add and the Sub, if it's present on both, on the
+      // new Sub.
+      VPIRFlags::WrapFlagsTy NW = {
+          false, cast<VPRecipeWithIRFlags>(Def)->hasNoSignedWrap() &&
+                     cast<VPRecipeWithIRFlags>(Z)->hasNoSignedWrap()};
+      return Builder.createSub(X, Y, Def->getDebugLoc(), "", NW);
+    }
+
+    // Look for cycles where Def is of the form:
+    //  X = phi(0, IVInc)  ; used only by IVInc, or by IVInc and Inc = X + Y
+    //  IVInc = X + Step   ; used by X and Def
+    //  Def = IVInc + Y
+    // Fold the increment Y into the phi's start value, replace Def with IVInc,
+    // and if Inc exists, replace it with X.
+    VPValue *IVInc;
+    if (Plan.isUnrolled() &&
+        match(Def, m_Add(m_VPValue(IVInc, m_Add(m_VPValue(X), m_VPValue())),
+                         m_VPValue(Y))) &&
+        match(X, m_VPPhi(m_ZeroInt(), m_Specific(IVInc))) &&
+        IVInc->getNumUsers() == 2) {
+      auto *Phi = cast<VPPhi>(X);
+      // If Phi has a second user (besides IVInc's defining recipe), it must be
+      // Inc = Phi + Y for the fold to apply.
+      auto *Inc = findSingleUser<VPSingleDefRecipe>(
+          Phi, m_Add(m_Specific(Phi), m_Specific(Y)));
+      if ((Phi->getNumUsers() == 1 || (Phi->getNumUsers() == 2 && Inc)) &&
+          isAvailableAtEndOf(Y, Phi->getIncomingBlock(0))) {
+        Def->replaceAllUsesWith(IVInc);
+        if (Inc)
+          Inc->replaceAllUsesWith(Phi);
+        Phi->setOperand(0, Y);
         return Def;
       }
     }
+    break;
   }
-
-  // Fold any-of (fcmp uno A, A), (fcmp uno B, B), ... ->
-  //      any-of (fcmp uno A, B), ...
-  if (match(Def, m_AnyOf())) {
+  case Instruction::URem:
+    if (CanCreateNewRecipe && match(Def, m_URem(m_VPValue(X), m_APInt(APC))) &&
+        APC->isPowerOf2())
+      return Builder.createAnd(X, Plan.getConstantInt(*APC - 1),
+                               Def->getDebugLoc());
+    break;
+  case Instruction::UDiv:
+    if (CanCreateNewRecipe && match(Def, m_UDiv(m_VPValue(X), m_APInt(APC))) &&
+        APC->isPowerOf2())
+      return Builder.createNaryOp(
+          Instruction::LShr,
+          {X, Plan.getConstantInt(APC->getBitWidth(), APC->exactLogBase2())},
+          *cast<VPRecipeWithIRFlags>(Def), Def->getDebugLoc());
+    break;
+  case Instruction::Shl:
+    // (X >> C) << C -> X & (-1 << C).
+    if (CanCreateNewRecipe &&
+        match(Def, m_Shl(m_LShr(m_VPValue(X), m_VPValue(Y, m_APInt(APC))),
+                         m_Deferred(Y))))
+      return Builder.createAnd(
+          X, Plan.getConstantInt(APInt::getAllOnes(APC->getBitWidth()) << *APC),
+          Def->getDebugLoc());
+    break;
+  case VPInstruction::Not:
+  case Instruction::Xor:
+    if (match(Def, m_Not(m_VPValue(X)))) {
+      // Try to fold Not into compares by adjusting the predicate in-place.
+      CmpPredicate Pred;
+      if (match(X, m_Cmp(Pred, m_VPValue(), m_VPValue()))) {
+        auto *Cmp = cast<VPRecipeWithIRFlags>(X);
+        // Only fold if every user is a Not of the cmp, or a select using the
+        // cmp solely as its condition.
+        if (all_of(Cmp->users(), [Cmp](VPUser *U) {
+              return match(U, m_Not(m_Specific(Cmp))) ||
+                     (match(U, m_Select(m_Specific(Cmp), m_VPValue(),
+                                        m_VPValue())) &&
+                      U->getOperand(1) != Cmp && U->getOperand(2) != Cmp);
+            })) {
+          Cmp->setPredicate(CmpInst::getInversePredicate(Pred));
+          for (VPSingleDefRecipe *R :
+               to_vector(map_range(Cmp->users(), CastTo<VPSingleDefRecipe>))) {
+            if (match(R,
+                      m_Select(m_Specific(Cmp), m_VPValue(X), m_VPValue(Y)))) {
+              // select (cmp pred), X, Y -> select (cmp inv_pred), Y, X
+              R->setOperand(1, Y);
+              R->setOperand(2, X);
+              swapSelectBranchWeights(*R, Plan);
+            } else {
+              // not (cmp pred) -> cmp inv_pred
+              assert(match(R, m_Not(m_Specific(Cmp))) && "Unexpected user");
+              R->replaceAllUsesWith(Cmp);
+            }
+          }
+          // If Cmp doesn't have a debug location, use the one from the
+          // negation, to preserve the location.
+          if (!Cmp->getDebugLoc() && Def->getDebugLoc())
+            Cmp->setDebugLoc(Def->getDebugLoc());
+          return Def;
+        }
+      }
+    }
+    break;
+  case VPInstruction::AnyOf: {
+    // Fold any-of (fcmp uno A, A), (fcmp uno B, B), ... ->
+    //      any-of (fcmp uno A, B), ...
     SmallVector<VPValue *, 4> NewOps;
     VPRecipeBase *UnpairedCmp = nullptr;
     for (VPValue *Op : Def->operands()) {
@@ -1648,23 +1728,69 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
 
     if (NewOps.size() < Def->getNumOperands())
       return Builder.createNaryOp(VPInstruction::AnyOf, NewOps);
+    break;
+  }
+  case VPInstruction::WideIVStep:
+    if (match(Def, m_VPInstruction<VPInstruction::WideIVStep>(m_VPValue(X),
+                                                              m_One())) &&
+        X->getScalarType() != Def->getScalarType())
+      return Builder.createWidenCast(Instruction::Trunc, X,
+                                     Def->getScalarType());
+    break;
+  case VPInstruction::BuildVector:
+    if (all_equal(Def->operands()))
+      return Builder.createNaryOp(VPInstruction::Broadcast, Def->getOperand(0));
+
+    // Replace uses of a BuildVector by users that only use its first lane with
+    // its first operand directly.
+    Def->replaceUsesWithIf(Def->getOperand(0), [Def](VPUser *U) {
+      return U->usesFirstLaneOnly(Def);
+    });
+    return Def;
+  case VPInstruction::Broadcast:
+    if (match(Def, m_Broadcast(m_VPValue(X)))) {
+      Def->replaceUsesWithIf(
+          X, [Def](const VPUser *U) { return U->usesScalars(Def); });
+      return Def;
+    }
+    break;
+  case VPInstruction::ExtractLane: {
+    // Simplify extract-lane with single source to extract-element.
+    VPValue *LaneToExtract;
+    if (Plan.isUnrolled() &&
+        match(Def, m_ExtractLane(m_VPValue(LaneToExtract), m_VPValue(X))))
+      return Builder.createNaryOp(Instruction::ExtractElement,
+                                  {X, LaneToExtract}, Def->getDebugLoc());
+    break;
+  }
+  case VPInstruction::ReductionStartVector: {
+    // Simplify redundant ReductionStartVector recipes after unrolling.
+    VPValue *StartV;
+    if (Plan.isUnrolled() &&
+        match(Def, m_VPInstruction<VPInstruction::ReductionStartVector>(
+                       m_VPValue(StartV), m_VPValue(), m_VPValue()))) {
+      Def->replaceUsesWithIf(StartV, [](const VPUser *U) {
+        auto *PhiR = dyn_cast<VPReductionPHIRecipe>(U);
+        return PhiR && PhiR->isInLoop();
+      });
+      return Def;
+    }
+    break;
+  }
+  default:
+    break;
   }
 
-  // Fold (fcmp uno X, X) | (fcmp uno Y, Y) -> fcmp uno X, Y
-  // This is useful for fmax/fmin without fast-math flags, where we need to
-  // check if any operand is NaN.
+  // select M0, (select M1, X, Y), Y -> select (M0 && M1), X, Y
+  VPValue *Mask0, *Mask1;
   if (CanCreateNewRecipe &&
-      match(Def, m_BinaryOr(m_SpecificCmp(CmpInst::FCMP_UNO, m_VPValue(X),
-                                          m_Deferred(X)),
-                            m_SpecificCmp(CmpInst::FCMP_UNO, m_VPValue(Y),
-                                          m_Deferred(Y)))) &&
-      X->getScalarType() == Y->getScalarType())
-    return Builder.createFCmp(CmpInst::FCMP_UNO, X, Y);
-
-  if (match(Def, m_VPInstruction<VPInstruction::WideIVStep>(m_VPValue(X),
-                                                            m_One())) &&
-      X->getScalarType() != Def->getScalarType())
-    return Builder.createWidenCast(Instruction::Trunc, X, Def->getScalarType());
+      match(Def,
+            m_SelectLike(m_VPValue(Mask0),
+                         m_OneUse(m_SelectLike(m_VPValue(Mask1), m_VPValue(X),
+                                               m_VPValue(Y))),
+                         m_Deferred(Y))))
+    return Builder.createSelect(Builder.createLogicalAnd(Mask0, Mask1), X, Y,
+                                Def->getDebugLoc());
 
   // For i1 vp.merges produced by AnyOf reductions:
   // vp.merge true, (or X, Y), X, evl -> vp.merge Y, true, X, evl
@@ -1677,18 +1803,6 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
     return Def;
   }
 
-  if (match(Def, m_BuildVector()) && all_equal(Def->operands()))
-    return Builder.createNaryOp(VPInstruction::Broadcast, Def->getOperand(0));
-
-  // Replace uses of a BuildVector by users that only use its first lane with
-  // its first operand directly.
-  if (match(Def, m_BuildVector())) {
-    Def->replaceUsesWithIf(Def->getOperand(0), [Def](VPUser *U) {
-      return U->usesFirstLaneOnly(Def);
-    });
-    return Def;
-  }
-
   // Look through broadcast of single-scalar when used as select conditions; in
   // that case the scalar condition can be used directly.
   if (match(Def,
@@ -1696,60 +1810,6 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
     assert(vputils::isSingleScalar(Z) &&
            "broadcast operand must be single-scalar");
     Def->setOperand(0, Z);
-    return Def;
-  }
-
-  if (match(Def, m_Broadcast(m_VPValue(X)))) {
-    Def->replaceUsesWithIf(
-        X, [Def](const VPUser *U) { return U->usesScalars(Def); });
-    return Def;
-  }
-
-  // Some simplifications can only be applied after unrolling. Perform them
-  // below.
-  if (!Plan.isUnrolled())
-    return nullptr;
-
-  // Simplify extract-lane with single source to extract-element.
-  VPValue *LaneToExtract;
-  if (match(Def, m_ExtractLane(m_VPValue(LaneToExtract), m_VPValue(X))))
-    return Builder.createNaryOp(Instruction::ExtractElement, {X, LaneToExtract},
-                                Def->getDebugLoc());
-
-  // Look for cycles where Def is of the form:
-  //  X = phi(0, IVInc)  ; used only by IVInc, or by IVInc and Inc = X + Y
-  //  IVInc = X + Step   ; used by X and Def
-  //  Def = IVInc + Y
-  // Fold the increment Y into the phi's start value, replace Def with IVInc,
-  // and if Inc exists, replace it with X.
-  VPValue *IVInc;
-  if (match(Def, m_Add(m_VPValue(IVInc, m_Add(m_VPValue(X), m_VPValue())),
-                       m_VPValue(Y))) &&
-      match(X, m_VPPhi(m_ZeroInt(), m_Specific(IVInc))) &&
-      IVInc->getNumUsers() == 2) {
-    auto *Phi = cast<VPPhi>(X);
-    // If Phi has a second user (besides IVInc's defining recipe), it must be
-    // Inc = Phi + Y for the fold to apply.
-    auto *Inc = findSingleUser<VPSingleDefRecipe>(
-        Phi, m_Add(m_Specific(Phi), m_Specific(Y)));
-    if ((Phi->getNumUsers() == 1 || (Phi->getNumUsers() == 2 && Inc)) &&
-        isAvailableAtEndOf(Y, Phi->getIncomingBlock(0))) {
-      Def->replaceAllUsesWith(IVInc);
-      if (Inc)
-        Inc->replaceAllUsesWith(Phi);
-      Phi->setOperand(0, Y);
-      return Def;
-    }
-  }
-
-  // Simplify redundant ReductionStartVector recipes after unrolling.
-  VPValue *StartV;
-  if (match(Def, m_VPInstruction<VPInstruction::ReductionStartVector>(
-                     m_VPValue(StartV), m_VPValue(), m_VPValue()))) {
-    Def->replaceUsesWithIf(StartV, [](const VPUser *U) {
-      auto *PhiR = dyn_cast<VPReductionPHIRecipe>(U);
-      return PhiR && PhiR->isInLoop();
-    });
     return Def;
   }
 
