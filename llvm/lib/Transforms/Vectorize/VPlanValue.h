@@ -451,6 +451,13 @@ public:
     New->addUser(*this);
   }
 
+  /// Drop all operands, removing this VPUser from their users.
+  void dropAllOperands() {
+    for (VPValue *Op : Operands)
+      Op->removeUser(*this);
+    Operands.clear();
+  }
+
   /// Swap operands of the VPUser. It must have exactly 2 operands.
   void swapOperands() {
     assert(Operands.size() == 2 && "must have 2 operands to swap");

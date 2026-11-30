@@ -893,14 +893,11 @@ VPlan::VPlan(Loop *L, Type *IdxTy)
 }
 
 VPlan::~VPlan() {
-  VPSymbolicValue DummyValue(nullptr);
-
-  // Redirect all recipe operands to DummyValue before deleting blocks.
+  // Drop all recipe operands before deleting blocks.
   for (VPBasicBlock *VPBB :
        VPBlockUtils::blocksOnly<VPBasicBlock>(CreatedBlocks))
     for (VPRecipeBase &R : *VPBB)
-      for (unsigned I = 0, E = R.getNumOperands(); I != E; I++)
-        R.setOperand(I, &DummyValue);
+      R.dropAllOperands();
 
   for (auto [Idx, VPB] : enumerate(CreatedBlocks)) {
     assert(VPB->getNumber() == Idx && "block with mismatched number");
