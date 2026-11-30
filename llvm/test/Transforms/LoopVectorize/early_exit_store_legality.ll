@@ -579,8 +579,8 @@ exit:
 ;; exit condition recipe collection.
 define void @loop_contains_store_uncounted_exit_is_not_guaranteed_to_execute(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(40) readonly %pred) !dbg !44 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_uncounted_exit_is_not_guaranteed_to_execute'
-; CHECK-DEBUG:       LV: Not vectorizing: Load for uncountable exit not guaranteed to execute.
-; CHECK-REMARK:      foo.c:180:3: loop not vectorized: Load for uncountable exit not guaranteed to execute
+; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with side effects contains load used by the exit condition that is not guaranteed to execute.
+; CHECK-REMARK:      foo.c:180:3: loop not vectorized: Early exit loop with side effects contains load used by the exit condition that is not guaranteed to execute
 entry:
   br label %for.body, !dbg !45
 
@@ -672,8 +672,8 @@ exit:
 ;; Vectorizeable, requires processing more than one exit.
 define void @loop_contains_store_between_two_early_exits(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(40) readonly %pred, ptr align 2 dereferenceable(40) readonly %pred2) !dbg !50 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_between_two_early_exits'
-; CHECK-DEBUG:       LV: Not vectorizing: Load for uncountable exit not guaranteed to execute.
-; CHECK-REMARK:      foo.c:210:3: loop not vectorized: Load for uncountable exit not guaranteed to execute
+; CHECK-DEBUG:       LV: Not vectorizing: Unable to determine early exit condition for loop with side effects.
+; CHECK-REMARK:      foo.c:210:3: loop not vectorized: Unable to determine early exit condition for loop with side effects
 entry:
   br label %for.body, !dbg !51
 
@@ -706,8 +706,8 @@ exit:
 ;; Vectorizeable, requires processing more than one exit.
 define void @loop_contains_store_before_two_early_exits(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(40) readonly %pred, ptr align 2 dereferenceable(40) readonly %pred2) !dbg !52 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_before_two_early_exits'
-; CHECK-DEBUG:       LV: Not vectorizing: Load for uncountable exit not guaranteed to execute.
-; CHECK-REMARK:      foo.c:220:3: loop not vectorized: Load for uncountable exit not guaranteed to execute
+; CHECK-DEBUG:       LV: Not vectorizing: Unable to determine early exit condition for loop with side effects.
+; CHECK-REMARK:      foo.c:220:3: loop not vectorized: Unable to determine early exit condition for loop with side effects
 entry:
   br label %for.body, !dbg !53
 
@@ -740,8 +740,8 @@ exit:
 ;; Vectorizeable, requires processing more than one exit.
 define void @one_uncountable_two_countable_exits(ptr dereferenceable(1024) noalias %array, ptr dereferenceable(1024) readonly %pred) !dbg !54 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'one_uncountable_two_countable_exits'
-; CHECK-DEBUG:       LV: Not vectorizing: Load for uncountable exit not guaranteed to execute.
-; CHECK-REMARK:      foo.c:230:3: loop not vectorized: Load for uncountable exit not guaranteed to execute
+; CHECK-DEBUG:       LV: Not vectorizing: Auto-vectorization of early exit loops requiring a scalar epilogue is unsupported.
+; CHECK-REMARK:      foo.c:230:3: loop not vectorized: Auto-vectorization of early exit loops requiring a scalar epilogue is unsupported
 entry:
   br label %loop, !dbg !55
 
@@ -1059,8 +1059,8 @@ exit:
 @ee.global = external global [4 x i8]
 define void @crash_conditional_load_for_uncountable_exit(ptr dereferenceable(40) noalias %store.area) !dbg !72 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'crash_conditional_load_for_uncountable_exit'
-; CHECK-DEBUG:       LV: Not vectorizing: Load for uncountable exit not guaranteed to execute.
-; CHECK-REMARK:      foo.c:320:3: loop not vectorized: Load for uncountable exit not guaranteed to execute
+; CHECK-DEBUG:       LV: Not vectorizing: Cannot vectorize early exit loops with stores to loop-invariant addresses.
+; CHECK-REMARK:      foo.c:320:3: loop not vectorized: Cannot vectorize early exit loops with stores to loop-invariant addresses
 entry:
   br label %for.body, !dbg !73
 

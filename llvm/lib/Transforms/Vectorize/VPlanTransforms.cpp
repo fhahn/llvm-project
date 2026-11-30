@@ -3404,8 +3404,14 @@ static bool handleUncountableExitsWithSideEffects(
   }
 
   // TODO: Support conditional loads for uncountable exits.
-  assert(VPDT.dominates(Load->getParent(), LatchVPBB) &&
-         "Uncountable exit condition load is conditional.");
+  if (!VPDT.dominates(Load->getParent(), LatchVPBB)) {
+    reportVectorizationFailure("Early exit loop with side effects contains "
+                               "load used by the exit condition that is not "
+                               "guaranteed to execute",
+                               "EarlyExitSideEffectsConditionalLoad", ORE,
+                               TheLoop);
+    return false;
+  }
   VPInstruction *Ptr = cast<VPInstruction>(Load->getOperand(0));
 
   // Ensure that we are guaranteed to be able to dereference the memory used
