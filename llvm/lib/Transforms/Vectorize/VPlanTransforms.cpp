@@ -751,13 +751,17 @@ static bool tryToRemoveDeadCycle(VPRecipeBase *R) {
     return false;
 
   // The transitive users of PhiR are closed under users, so the cycle is dead
-  // if every one of them can be erased.
-  for (VPUser *U : vputils::collectUsersRecursively(PhiR)) {
-    auto *R = cast<VPRecipeBase>(U);
+  // if every one of them can be erased. Check users while collecting them, to
+  // stop at the first one that must be retained.
+  SmallSetVector<VPUser *, 8> Users(llvm::from_range, PhiR->users());
+  for (unsigned I = 0; I != Users.size(); ++I) {
+    auto *R = cast<VPRecipeBase>(Users[I]);
     // Bail out if a user must be retained, or if it is a phi-like recipe other
     // than PhiR;
     if (R->mayHaveSideEffects() || (R != PhiR && isa<VPPhiAccessors>(R)))
       return false;
+    for (VPValue *V : R->definedValues())
+      Users.insert_range(V->users());
   }
 
   // Break the cycle by replacing PhiR with its first incoming value, which is
