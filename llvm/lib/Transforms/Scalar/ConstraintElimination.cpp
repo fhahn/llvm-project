@@ -228,8 +228,8 @@ struct State {
   /// value.
   void addBoundsForHeaderInductions(BasicBlock &BB);
 
-  /// Try to add facts for loop inductions (AddRecs) in EQ/NE compares
-  /// controlling the loop header.
+  /// Try to add facts for loop inductions (AddRecs) compared by the exiting
+  /// branch of \p BB, if \p BB dominates the unique latch of its loop.
   void addInfoForInductions(BasicBlock &BB);
 
   /// Returns the direction the induction phi \p PN with backedge value \p Step
@@ -1380,11 +1380,6 @@ void State::addInfoForInductions(BasicBlock &BB) {
   if (!L)
     return;
 
-  BasicBlock *Header = L->getHeader();
-  BasicBlock *Latch = L->getLoopLatch();
-  if (Header != &BB && Latch != &BB)
-    return;
-
   // A is either a phi or a post-increment PN + C with constant step. For the
   // latter, extract the constant IncStep.
   Value *A;
@@ -1412,8 +1407,15 @@ void State::addInfoForInductions(BasicBlock &BB) {
       return;
   }
 
+  BasicBlock *Header = L->getHeader();
   if (PN->getParent() != Header || PN->getNumIncomingValues() != 2 ||
       !SE->isSCEVable(PN->getType()))
+    return;
+
+  // All facts below require that every iteration taking the backedge executes
+  // BB and thus passed its exiting compare.
+  BasicBlock *Latch = L->getLoopLatch();
+  if (!Latch || !DT.dominates(&BB, Latch))
     return;
 
   bool ContinueOnTrue =
@@ -1438,10 +1440,9 @@ void State::addInfoForInductions(BasicBlock &BB) {
   DomTreeNode *DTN = DT.getNode(InLoopSucc);
   DomTreeNode *HeaderDTN = DT.getNode(Header);
 
-  // BB is the header or the latch, so every iteration taking the backedge
-  // checked PN ContinuePred B, which guarantees PN != B for NE and LT
-  // predicates. For an increment by one, PN != B together with StartValue <= B
-  // (added precondition) imply PN <= B.
+  // Every iteration taking the backedge checked PN ContinuePred B, which
+  // guarantees PN != B for NE and LT predicates. For an increment by one,
+  // PN != B together with StartValue <= B (added precondition) imply PN <= B.
   const APInt *Step;
   bool HasHeaderBound =
       !IncStep && match(Backedge, m_IncrementOf(m_Specific(PN), Step)) &&
@@ -1470,13 +1471,15 @@ void State::addInfoForInductions(BasicBlock &BB) {
     }
   }
 
-  // For latch conditions, we need to inject the condition that holds for the
-  // next iteration into the header. We limit to post-inc conditions, for which
-  // an original PN + Step != B condition results in a PN < B constraint in the
-  // header, which also holds for the next loop iteration. This would no longer
-  // be correct if the post-inc handling would inject a more precise PN + Step <
-  // B constraint instead.
-  if (&BB == Latch && !IncStep)
+  // If InLoopSucc is the header, BB is the latch and we need to inject the
+  // condition that holds for the next iteration into the header. We limit to
+  // post-inc conditions, for which an original PN + Step != B condition results
+  // in a PN < B constraint in the header, which also holds for the next loop
+  // iteration. This would no longer be correct if the post-inc handling would
+  // inject a more precise PN + Step < B constraint instead. Otherwise,
+  // InLoopSucc is not the header, so facts added at DTN describe the current
+  // iteration.
+  if (InLoopSucc == Header && !IncStep)
     return;
 
   if (ICmpInst::isRelational(ContinuePred)) {
@@ -1505,8 +1508,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
       }
     }
 
-    // A relational latch steps past B rather than landing on it, so none of the
-    // reasoning below applies.
+    // A relational exit compare lets PN step past B rather than land on it, so
+    // none of the reasoning below applies.
     return;
   }
 
@@ -1606,9 +1609,10 @@ void State::addInfoForInductions(BasicBlock &BB) {
         DTN, CmpInst::ICMP_ULT, PN, B, StartBeforeBoundUnsigned));
   }
 
-  // Try to add condition from the header or latch to the dedicated exit
-  // blocks. When exiting either with EQ or NE, we know that the induction value
-  // must be u<= B, as other exits may only exit earlier.
+  // Try to add condition from BB to the exit blocks dominated by BB, as every
+  // path to them checked the compare. When exiting either with EQ or NE, we
+  // know that the induction value must be u<= B, as other exits may only exit
+  // earlier.
   assert(!StepOffset->isNegative() && "induction must be increasing");
   assert(ContinuePred == CmpInst::ICMP_NE && "unsupported predicate");
   // The header bound already implies PN u<= B in the exits.
@@ -1617,7 +1621,7 @@ void State::addInfoForInductions(BasicBlock &BB) {
   SmallVector<BasicBlock *> ExitBBs;
   L->getExitBlocks(ExitBBs);
   for (BasicBlock *EB : ExitBBs) {
-    // Bail out on non-dedicated exits.
+    // Exits not dominated by BB may be reached without checking the compare.
     if (DT.dominates(&BB, EB)) {
       WorkList.emplace_back(FactOrCheck::getConditionFact(
           DT.getNode(EB), CmpInst::ICMP_ULE, A, B, StartBeforeBoundUnsigned));
