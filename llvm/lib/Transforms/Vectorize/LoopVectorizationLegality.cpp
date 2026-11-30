@@ -1897,32 +1897,21 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
 bool LoopVectorizationLegality::canUncountableExitConditionLoadBeMoved(
     BasicBlock *ExitingBlock) {
   // Try to find a load in the critical path for the uncountable exit condition.
-  // This is currently matching about the simplest form we can, expecting
-  // only one in-loop load, the result of which is directly compared against
-  // a loop-invariant value.
+  // Only a load directly compared against another value is matched; the rest
+  // of the condition is checked when building VPlan.
   auto *Br = cast<CondBrInst>(ExitingBlock->getTerminator());
 
   using namespace llvm::PatternMatch;
   Value *Ptr, *Other;
   Instruction *L, *CountableCond;
   // We want to match either an uncounted condition (loaded value compared
-  // against a loop invariant value) or the combination (via logical or) of
+  // against another value) or the combination (via logical or) of
   // an uncounted condition with a counted condition (integer comparison of
   // an induction variable for which we can identify an add recurrence within
   // this loop).
   if (!matchUncountableExitCondition(Br->getCondition(), Ptr, L, Other) &&
       !matchCombinedExitCondition(Br->getCondition(), CountableCond, Ptr, L,
                                   Other, *PSE.getSE(), TheLoop)) {
-    reportVectorizationFailure(
-        "Early exit loop with store but no supported condition load",
-        "NoConditionLoadForEarlyExitLoop", ORE, TheLoop);
-    return false;
-  }
-
-  // Bail if the uncountable exit load is compared against a non-invariant
-  // value.
-  // TODO: Remove this restriction.
-  if (!TheLoop->isLoopInvariant(Other)) {
     reportVectorizationFailure(
         "Early exit loop with store but no supported condition load",
         "NoConditionLoadForEarlyExitLoop", ORE, TheLoop);

@@ -3392,25 +3392,21 @@ static bool handleUncountableExitsWithSideEffects(
   SmallVector<VPInstruction *, 8> ConditionRecipes;
 
   VPValue *Cond = getRecipesForUncountableExit(ConditionRecipes, LatchVPBB);
-  if (!Cond) {
+  // Find the single load contributing to the condition.
+  // TODO: Support more than one load.
+  VPInstruction *Load = nullptr;
+  if (Cond)
+    Load = find_singleton<VPInstruction>(
+        ConditionRecipes, [](VPInstruction *I, bool) {
+          return match(I, m_VPInstruction<Instruction::Load>()) ? I : nullptr;
+        });
+  if (!Load) {
     reportVectorizationFailure("Unable to determine early exit condition for "
                                "loop with side effects",
                                "EarlyExitSideEffectsCond", ORE, TheLoop);
     return false;
   }
 
-  // Find load contributing to condition.
-  // At the moment LoopVectorizationLegality only supports a single
-  // early-exit expression with a compare and a single load that must
-  // be unconditional.
-  // TODO: Support more than one load.
-  auto *Load =
-      find_singleton<VPInstruction>(ConditionRecipes, [](auto *I, bool _) {
-        return match(I, m_VPInstruction<Instruction::Load>(m_VPValue()))
-                   ? I
-                   : nullptr;
-      });
-  assert(Load && "Couldn't find exactly one load");
   // TODO: Support conditional loads for uncountable exits.
   assert(VPDT.dominates(Load->getParent(), LatchVPBB) &&
          "Uncountable exit condition load is conditional.");

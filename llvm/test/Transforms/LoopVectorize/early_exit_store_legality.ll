@@ -143,7 +143,7 @@ exit:
 
 define void @loop_contains_store_condition_compares_two_loads(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(40) readonly %pred, ptr align 2 dereferenceable(40) readonly %pred2) {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_condition_compares_two_loads'
-; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with store but no supported condition load.
+; CHECK-DEBUG:       LV: Not vectorizing: Unable to determine early exit condition for loop with side effects.
 entry:
   br label %for.body
 
@@ -171,7 +171,7 @@ exit:
 
 define void @loop_contains_store_condition_compares_load_with_iv(ptr dereferenceable(40) noalias %array, ptr align 8 dereferenceable(160) readonly %pred) {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_condition_compares_load_with_iv'
-; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with store but no supported condition load.
+; CHECK-DEBUG:       LV: Not vectorizing: Unable to determine early exit condition for loop with side effects.
 entry:
   br label %for.body
 
