@@ -895,7 +895,9 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
   // to ensure no extra casts would need to be inserted, so every DAG
   // of connected values must have the same minimum bitwidth.
   EquivalenceClasses<Value *> ECs;
-  SmallVector<Instruction *, 16> Worklist;
+  // Instructions to visit, each with the user that reached it; roots are their
+  // own users.
+  SmallVector<std::pair<Instruction *, Instruction *>, 16> Worklist;
   SmallPtrSet<Instruction *, 4> Roots;
   SmallPtrSet<Instruction *, 16> Visited;
   DenseMap<Value *, uint64_t> DBits;
@@ -921,7 +923,7 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
         if (TTI && isa<TruncInst>(&I) && TTI->isTypeLegal(I.getType()))
           continue;
 
-        Worklist.push_back(&I);
+        Worklist.push_back({&I, &I});
         Roots.insert(&I);
       }
     }
@@ -931,8 +933,11 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
 
   // Now proceed breadth-first, unioning values together.
   while (!Worklist.empty()) {
-    Instruction *I = Worklist.pop_back_val();
-    Value *Leader = ECs.getOrInsertLeaderValue(I);
+    auto [I, User] = Worklist.pop_back_val();
+    // Dead values never join a class, so their uses block narrowing below.
+    if (DB.getDemandedBits(I).isZero())
+      continue;
+    Value *Leader = *ECs.unionSets(User, I);
 
     if (!Visited.insert(I).second)
       continue;
@@ -977,9 +982,10 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
       continue;
 
     for (Value *O : I->operands()) {
-      ECs.unionSets(Leader, O);
       if (auto *OI = dyn_cast<Instruction>(O))
-        Worklist.push_back(OI);
+        Worklist.push_back({OI, I});
+      else
+        ECs.unionSets(Leader, O);
     }
   }
 
@@ -987,11 +993,11 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
   // to see if there are any users we didn't see. If there are, we can't
   // optimize that chain.
   //
-  // We exclude checking root users because shrinking roots doesn't change
-  // root's type and therefore doesn't affect its users.
+  // We exclude checking users of roots with all bits demanded, because
+  // shrinking those doesn't change their value.
   for (auto &I : DBits) {
-    if (const auto *RI = dyn_cast<Instruction>(I.first);
-        RI && Roots.contains(RI)) {
+    if (auto *RI = dyn_cast<Instruction>(I.first);
+        RI && Roots.contains(RI) && DB.getDemandedBits(RI).isAllOnes()) {
       assert((isa<TruncInst, ICmpInst>(RI)) && "Unexpected root type!");
       continue;
     }
