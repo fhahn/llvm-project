@@ -532,7 +532,8 @@ static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
     canonicalHeaderAndLatch(HeaderVPBB, VPDT);
   } else {
     // When vectorizing outer loops, canonicalize all loops up front.
-    SmallVector<VPBlockBase *> Blocks(vp_depth_first_shallow(Plan.getEntry()));
+    SmallVector<VPBlockBase *> Blocks =
+        to_vector(vp_depth_first_shallow(Plan.getEntry()));
     for (VPBlockBase *VPB : Blocks)
       canonicalHeaderAndLatch(VPB, VPDT);
   }
@@ -1937,9 +1938,9 @@ bool VPlanTransforms::handleMaxMinNumReductions(VPlan &Plan) {
   /// re-executed. Currently we check that the loop is free of any recipe that
   /// may write to memory. Expected to operate on an early VPlan w/o nested
   /// regions.
-  for (VPBasicBlock *VPBB :
-       VPBlockUtils::blocksAs<VPBasicBlock>(vp_depth_first_shallow(
-           Plan.getVectorLoopRegion()->getEntryBasicBlock()))) {
+  auto Iter =
+      vp_depth_first_shallow(Plan.getVectorLoopRegion()->getEntryBasicBlock());
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksAs<VPBasicBlock>(Iter)) {
     for (auto &R : *VPBB) {
       if (R.mayWriteToMemory() && !match(&R, m_BranchOnCount()))
         return false;

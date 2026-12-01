@@ -560,8 +560,8 @@ void VPlanTransforms::convertToVariableLengthStep(VPlan &Plan) {
   // There should be only one VPCurrentIteration in the entire plan.
   VPCurrentIterationPHIRecipe *CurrentIteration = nullptr;
 
-  for (VPBasicBlock *VPBB : VPBlockUtils::blocksAs<VPBasicBlock>(
-           vp_depth_first_shallow(Plan.getEntry())))
+  auto Iter = vp_depth_first_shallow(Plan.getEntry());
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksAs<VPBasicBlock>(Iter))
     for (VPCurrentIterationPHIRecipe &PhiR :
          make_isa_range<VPCurrentIterationPHIRecipe>(VPBB->phis())) {
       assert(!CurrentIteration &&

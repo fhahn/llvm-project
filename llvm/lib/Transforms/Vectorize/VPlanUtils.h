@@ -462,7 +462,7 @@ public:
 
   /// Return an iterator range over \p Range with each block cast to \p
   /// BlockTy. Unlike blocksOnly, all blocks in \p Range must be of type
-  /// \p BlockTy.
+  /// \p BlockTy, and \p Range must outlive the returned range.
   template <typename BlockTy, typename T> static auto blocksAs(T &&Range) {
     return map_range(Range, CastTo<BlockTy>);
   }

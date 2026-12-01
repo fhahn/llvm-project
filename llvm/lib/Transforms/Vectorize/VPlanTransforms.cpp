@@ -2705,7 +2705,8 @@ bool VPlanTransforms::removeBranchOnConst(VPlan &Plan, bool OnlyLatches) {
 
   // Collect all blocks before modifying the CFG so we can identify unreachable
   // ones after constant branch removal.
-  SmallVector<VPBlockBase *> AllBlocks(vp_depth_first_shallow(Plan.getEntry()));
+  SmallVector<VPBlockBase *> AllBlocks =
+      to_vector(vp_depth_first_shallow(Plan.getEntry()));
 
   bool SimplifiedPhi = false;
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(AllBlocks)) {
@@ -6297,8 +6298,8 @@ bool VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
                                                 VPRecipeBuilder &RecipeBuilder,
                                                 VPCostContext &CostCtx) {
   bool Widened = false;
-  for (VPBasicBlock *VPBB : VPBlockUtils::blocksAs<VPBasicBlock>(
-           vp_depth_first_shallow(Plan.getVectorLoopRegion()->getEntry()))) {
+  auto Iter = vp_depth_first_shallow(Plan.getVectorLoopRegion()->getEntry());
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksAs<VPBasicBlock>(Iter)) {
     for (VPInstruction &VPI :
          make_early_inc_range(make_isa_range<VPInstruction>(*VPBB))) {
       if (!VPI.getUnderlyingValue() || VPI.getOpcode() != Instruction::Call)

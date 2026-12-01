@@ -90,4 +90,43 @@ TEST(DepthFirstIteratorTest, MultiPassSafeWithInternalSet) {
 
   EXPECT_EQ(NodesFirstPass, NodesSecondPass);
 }
+
+using NodeT = Graph<5>::NodeType;
+
+// Graph with DFS order 0, 1, 3, 2. Node 4 is unreachable.
+class DepthFirstIteratorGraphTest : public testing::Test {
+protected:
+  Graph<5> G;
+  NodeT *N0 = G.AccessNode(0), *N1 = G.AccessNode(1), *N2 = G.AccessNode(2),
+        *N3 = G.AccessNode(3);
+
+  DepthFirstIteratorGraphTest() {
+    G.AddEdge(0, 1);
+    G.AddEdge(0, 2);
+    G.AddEdge(1, 3);
+    G.AddEdge(3, 0);
+    G.AddEdge(4, 0);
+  }
+};
+
+TEST_F(DepthFirstIteratorGraphTest, Traversal) {
+  EXPECT_EQ(to_vector(depth_first(G)), (SmallVector<NodeT *>{N0, N1, N3, N2}));
+
+  // The traversal holds the state, so its iterators work in range adaptors.
+  auto DFT = depth_first(G);
+  auto NotN1 = make_filter_range(DFT, [this](NodeT *N) { return N != N1; });
+  EXPECT_EQ(to_vector(NotN1), (SmallVector<NodeT *>{N0, N3, N2}));
 }
+
+TEST_F(DepthFirstIteratorGraphTest, ExtTraversal) {
+  // Nodes in the set are skipped.
+  df_iterator_default_set<NodeT *> Visited;
+  Visited.insert(N1);
+  EXPECT_EQ(to_vector(depth_first_ext(G, Visited)),
+            (SmallVector<NodeT *>{N0, N2}));
+
+  // A traversal from a visited root is empty.
+  auto DFT = depth_first_ext(G, Visited);
+  EXPECT_EQ(DFT.begin(), DFT.end());
+}
+} // namespace llvm
