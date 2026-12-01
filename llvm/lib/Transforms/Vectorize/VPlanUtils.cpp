@@ -1462,10 +1462,7 @@ vputils::computeExecutionFrequencies(ArrayRef<VPBasicBlock *> Blocks) {
 VPIRValue *vputils::tryToFoldLiveIns(VPSingleDefRecipe &R,
                                      ArrayRef<VPValue *> Operands,
                                      const DataLayout &DL) {
-  auto OpcodeOrIID = getOpcodeOrIntrinsicID(&R);
-  if (!OpcodeOrIID)
-    return nullptr;
-
+  // Check the operands first, as most recipes have a non-live-in operand.
   SmallVector<Value *, 4> Ops;
   for (VPValue *Op : Operands) {
     VPValue *Candidate = Op;
@@ -1477,6 +1474,10 @@ VPIRValue *vputils::tryToFoldLiveIns(VPSingleDefRecipe &R,
       return nullptr;
     Ops.push_back(V);
   }
+
+  auto OpcodeOrIID = getOpcodeOrIntrinsicID(&R);
+  if (!OpcodeOrIID)
+    return nullptr;
 
   VPlan &Plan = *R.getParent()->getPlan();
   auto FoldToIRValue = [&]() -> Value * {
