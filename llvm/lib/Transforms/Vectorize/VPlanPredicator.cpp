@@ -30,14 +30,11 @@ class VPPredicator {
   /// Builder to construct recipes to compute masks.
   VPBuilder Builder;
 
-  /// Dominator tree for the VPlan.
-  VPDominatorTree VPDT;
-
-  /// Post-dominator tree for the VPlan.
-  VPPostDominatorTree VPPDT;
-
-  /// Post-dominator frontier for the VPlan.
-  VPPostDominanceFrontier VPPDF;
+  /// Dominator tree, post-dominator tree and post-dominance frontier for the
+  /// VPlan. Only computed if the loop has blocks other than the header.
+  std::optional<VPDominatorTree> VPDT;
+  std::optional<VPPostDominatorTree> VPPDT;
+  std::optional<VPPostDominanceFrontier> VPPDF;
 
   /// When we if-convert we need to create edge masks. We have to cache values
   /// so that we don't end up with exponential recursion/IR.
@@ -94,8 +91,7 @@ class VPPredicator {
   VPValue *createBlendMaskForEdges(ArrayRef<EdgeTy> Edges, VPBasicBlock *VPBB);
 
 public:
-  VPPredicator(VPlan &Plan)
-      : Plan(Plan), VPDT(Plan), VPPDT(Plan), VPPDF(VPPDT) {}
+  VPPredicator(VPlan &Plan) : Plan(Plan) {}
 
   /// Returns the *entry* mask for \p VPBB.
   VPValue *getBlockInMask(const VPBasicBlock *VPBB) const {
@@ -166,10 +162,10 @@ void VPPredicator::createBlockInMask(VPBasicBlock *VPBB) {
 
   // Reuse the mask of the immediate dominator if the VPBB post-dominates the
   // immediate dominator.
-  auto *IDom = VPDT.getNode(VPBB)->getIDom();
+  auto *IDom = VPDT->getNode(VPBB)->getIDom();
   assert(IDom && "Block in loop must have immediate dominator");
   auto *IDomBB = cast<VPBasicBlock>(IDom->getBlock());
-  if (VPPDT.properlyDominates(VPBB, IDomBB)) {
+  if (VPPDT->properlyDominates(VPBB, IDomBB)) {
     setBlockInMask(VPBB, getBlockInMask(IDomBB));
     return;
   }
@@ -300,11 +296,11 @@ VPPredicator::computeBlendEdges(VPPhi *Phi) {
       Edges.erase(Edge);
 
     // Iterate up through the post dominance frontier.
-    assert(VPPDF.find(VPBB) != VPPDF.end() &&
+    assert(VPPDF->find(VPBB) != VPPDF->end() &&
            "VPBB must have a post-dominance frontier entry");
-    for (const VPBlockBase *Frontier : VPPDF.find(VPBB)->second) {
+    for (const VPBlockBase *Frontier : VPPDF->find(VPBB)->second) {
       for (const VPBlockBase *FrontierSucc : Frontier->getSuccessors())
-        if (VPPDT.dominates(VPBB, FrontierSucc))
+        if (VPPDT->dominates(VPBB, FrontierSucc))
           AddEdge(Frontier, FrontierSucc, Common);
       Worklist.insert(cast<VPBasicBlock>(Frontier));
     }
@@ -333,8 +329,8 @@ VPValue *VPPredicator::createBlendMaskForEdges(ArrayRef<EdgeTy> Edges,
   const VPBasicBlock *PostDom = Edges[0].second;
   for (auto [_, DstVPBB] : drop_begin(Edges))
     PostDom =
-        cast<VPBasicBlock>(VPPDT.findNearestCommonDominator(PostDom, DstVPBB));
-  assert(VPPDT.dominates(VPBB, PostDom) && "VPBB doesn't postdominate edges");
+        cast<VPBasicBlock>(VPPDT->findNearestCommonDominator(PostDom, DstVPBB));
+  assert(VPPDT->dominates(VPBB, PostDom) && "VPBB doesn't postdominate edges");
   if (PostDom != VPBB)
     return getBlockInMask(PostDom);
 
@@ -410,6 +406,13 @@ void VPPredicator::run() {
       Header);
   // Non-outer regions with VPBBs only are supported at the moment.
   auto Blocks = to_vector(VPBlockUtils::blocksAs<VPBasicBlock>(RPOT));
+
+  // Masks are only computed for blocks other than the header.
+  if (Blocks.size() > 1) {
+    VPDT.emplace(Plan);
+    VPPDT.emplace(Plan);
+    VPPDF.emplace(*VPPDT);
+  }
 
   for (VPBasicBlock *VPBB : Blocks) {
     // Introduce the mask for VPBB, which may introduce needed edge masks, and
