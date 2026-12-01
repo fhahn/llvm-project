@@ -639,6 +639,16 @@ TEST(STLExtrasTest, MakeIsaRangePointers) {
   EXPECT_THAT(ConstCircles, ElementsAre(&C0, &C1));
 }
 
+TEST(STLExtrasTest, MakeIsaRangeTemporary) {
+  Circle C0, C1;
+  Square S;
+
+  // A temporary range is kept alive by the returned range.
+  auto Circles = make_isa_range<Circle>(std::vector<Shape *>{&C0, &S, &C1});
+  EXPECT_EQ(to_vector(Circles), (SmallVector<Circle *>{&C0, &C1}));
+  EXPECT_TRUE(make_isa_range<Square>(std::vector<Shape *>{&C0, &C1}).empty());
+}
+
 TEST(STLExtrasTest, MakeIsaRangeReferences) {
   Circle C0, C1;
   Square S;

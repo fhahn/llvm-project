@@ -557,19 +557,50 @@ make_filter_range(RangeT &&Range, PredicateT Pred) {
   return make_range(FilterIteratorT(B, E, Pred), FilterIteratorT(E, E, Pred));
 }
 
+namespace detail {
+
+template <typename T> constexpr bool IsIteratorRange = false;
+template <typename IterT>
+constexpr bool IsIteratorRange<iterator_range<IterT>> = true;
+
+/// The range make_isa_range returns for a temporary range, which it keeps
+/// alive. Its iterators are created on demand.
+template <typename T, typename RangeT> class owning_isa_range {
+  // Mutable, as iterating a range may change it, e.g. a graph traversal.
+  mutable RangeT Range;
+
+  template <typename IterT> static auto wrap(IterT I, IterT End) {
+    using FilterIteratorT = filter_iterator<IterT, IsaCheckPredicate<T>>;
+    return map_iterator(
+        FilterIteratorT(std::move(I), std::move(End), IsaPred<T>), CastTo<T>);
+  }
+
+public:
+  explicit owning_isa_range(RangeT &&Range) : Range(std::move(Range)) {}
+
+  auto begin() const { return wrap(adl_begin(Range), adl_end(Range)); }
+  auto end() const { return wrap(adl_end(Range), adl_end(Range)); }
+  bool empty() const { return begin() == end(); }
+};
+
+} // namespace detail
+
 /// Return a range over \p Range containing only elements for which isa<T>
 /// holds, casting each of them to T.
 ///
-/// Note: as for make_filter_range, the returned range only borrows the
-/// iterators of \p Range. Passing a temporary container is not supported, as
-/// its lifetime is not extended by the returned range; passing a temporary
-/// view, e.g. the result of drop_begin, is fine.
+/// The returned range only borrows the iterators of an lvalue or
+/// iterator_range \p Range, as for make_filter_range. Any other temporary
+/// \p Range is kept alive by the returned range.
 template <typename T, typename RangeT> auto make_isa_range(RangeT &&Range) {
   static_assert(
       std::is_reference_v<decltype(*adl_begin(Range))> ||
           !std::is_reference_v<decltype(CastTo<T>(*adl_begin(Range)))>,
       "make_isa_range would return references into temporary elements");
-  return map_range(make_filter_range(Range, IsaPred<T>), CastTo<T>);
+  if constexpr (std::is_lvalue_reference_v<RangeT> ||
+                detail::IsIteratorRange<RangeT>)
+    return map_range(make_filter_range(Range, IsaPred<T>), CastTo<T>);
+  else
+    return detail::owning_isa_range<T, RangeT>(std::move(Range));
 }
 
 /// A pseudo-iterator adaptor that is designed to implement "early increment"

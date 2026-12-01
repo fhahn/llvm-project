@@ -771,9 +771,8 @@ static bool tryToRemoveDeadCycle(VPRecipeBase *R) {
 }
 
 void VPlanTransforms::removeDeadRecipes(VPlan &Plan) {
-  PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
-      Plan.getEntry());
-  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT)) {
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(post_order(
+           VPBlockDeepTraversalWrapper<VPBlockBase *>(Plan.getEntry())))) {
     // The recipes in the block are processed in reverse order, to catch chains
     // of dead recipes.
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB)))
@@ -1754,9 +1753,8 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
 
 void VPlanTransforms::combineRecipes(VPlan &Plan) {
   SmallVector<VPSingleDefRecipe *, 256> Worklist;
-  PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
-      Plan.getEntry());
-  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT))
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(post_order(
+           VPBlockDeepTraversalWrapper<VPBlockBase *>(Plan.getEntry()))))
     for (VPSingleDefRecipe &Def :
          make_isa_range<VPSingleDefRecipe>(reverse(*VPBB)))
       Worklist.push_back(&Def);
@@ -2533,9 +2531,9 @@ static void licm(VPlan &Plan, const VPDominatorTree &VPDT) {
   // Sink recipes with no users inside the vector loop region if all users are
   // in the same exit block of the region.
   // TODO: Extend to sink recipes from inner loops.
-  PostOrderTraversal<VPBlockShallowTraversalWrapper<VPBlockBase *>> POT(
-      LoopRegion->getEntry());
-  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT)) {
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
+           post_order(VPBlockShallowTraversalWrapper<VPBlockBase *>(
+               LoopRegion->getEntry())))) {
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB))) {
       // TODO: Use R.definedValues() instead of casting to VPSingleDefRecipe to
       // support recipes with multiple defined values (e.g., interleaved loads).
@@ -6149,9 +6147,8 @@ void VPlanTransforms::makeScalarizationDecisions(VPlan &Plan, VFRange &Range) {
           [&](ElementCount VF) { return VF.isScalar(); }, Range))
     return;
 
-  PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
-      Plan.getEntry());
-  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT)) {
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(post_order(
+           VPBlockDeepTraversalWrapper<VPBlockBase *>(Plan.getEntry())))) {
     for (VPInstruction &VPI :
          make_early_inc_range(make_isa_range<VPInstruction>(reverse(*VPBB)))) {
       auto *I = cast_or_null<Instruction>(VPI.getUnderlyingValue());

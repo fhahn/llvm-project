@@ -1470,8 +1470,7 @@ static void RemovePreallocated(Function *F) {
   IRBuilder<> Builder(*M);
 
   // Cannot modify users() while iterating over it, so make a copy.
-  SmallVector<User *, 4> PreallocatedCalls(F->users());
-  for (CallBase *CB : make_isa_range<CallBase>(PreallocatedCalls)) {
+  for (CallBase *CB : make_isa_range<CallBase>(to_vector<4>(F->users()))) {
     assert(
         !CB->isMustTailCall() &&
         "Shouldn't call RemotePreallocated() on a musttail preallocated call");
