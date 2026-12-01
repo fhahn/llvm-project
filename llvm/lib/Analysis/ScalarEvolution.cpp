@@ -2207,6 +2207,15 @@ bool ScalarEvolution::willNotOverflow(Instruction::BinaryOps BinOp, bool Signed,
   const SCEV *B = Operation(LHSB, RHSB);
   if (A == B)
     return true;
+  ConstantRange LHSRange = Signed ? getSignedRange(LHS) : getUnsignedRange(LHS);
+  ConstantRange RHSRange = Signed ? getSignedRange(RHS) : getUnsignedRange(RHS);
+  if (ConstantRange::makeGuaranteedNoWrapRegion(
+          BinOp, RHSRange,
+          Signed ? OverflowingBinaryOperator::NoSignedWrap
+                 : OverflowingBinaryOperator::NoUnsignedWrap)
+          .contains(LHSRange))
+    return true;
+
   // Can we use context to prove the fact we need?
   if (!CtxI)
     return false;

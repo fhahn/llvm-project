@@ -13,7 +13,7 @@ define void @sub_nuw_from_ranges(ptr %p, i8 range(i8 18, 100) %a) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[R:%.*]] = sub nsw i8 [[X]], [[I]]
+; CHECK-NEXT:    [[R:%.*]] = sub nuw nsw i8 [[X]], [[I]]
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i8 [[I]]
 ; CHECK-NEXT:    store i8 [[R]], ptr [[GEP]], align 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i8 [[I]], 1
@@ -82,7 +82,7 @@ define void @mul_nuw_nsw_from_ranges(ptr %p, i8 range(i8 0, 1) %a) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[R:%.*]] = mul i8 [[I]], [[I]]
+; CHECK-NEXT:    [[R:%.*]] = mul nuw nsw i8 [[I]], [[I]]
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i8 [[I]]
 ; CHECK-NEXT:    store i8 [[R]], ptr [[GEP]], align 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i8 [[I]], 1
@@ -149,7 +149,7 @@ define void @mul_nsw_from_ranges(ptr %p, i8 range(i8 -10, 10) %a) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[R:%.*]] = mul i8 [[I]], [[X]]
+; CHECK-NEXT:    [[R:%.*]] = mul nsw i8 [[I]], [[X]]
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i8 [[I]]
 ; CHECK-NEXT:    store i8 [[R]], ptr [[GEP]], align 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i8 [[I]], 1
