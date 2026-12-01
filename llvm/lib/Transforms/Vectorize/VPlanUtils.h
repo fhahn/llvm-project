@@ -338,6 +338,25 @@ public:
 
 /// Class that provides utilities for VPBlockBases in VPlan.
 class VPBlockUtils {
+  /// Return \p Adaptor applied to \p R. A temporary \p R is kept alive by the
+  /// returned range, so that a traversal can be passed directly in the header
+  /// of a range-based for loop.
+  template <typename T, typename AdaptorT>
+  static auto adapt(T &&R, AdaptorT Adaptor) {
+    if constexpr (std::is_lvalue_reference_v<T>) {
+      return Adaptor(R);
+    } else {
+      struct OwningRange {
+        T Range;
+        AdaptorT Adaptor;
+
+        auto begin() { return Adaptor(Range).begin(); }
+        auto end() { return Adaptor(Range).end(); }
+      };
+      return OwningRange{std::forward<T>(R), Adaptor};
+    }
+  }
+
 public:
   VPBlockUtils() = delete;
 
@@ -456,16 +475,19 @@ public:
   static std::pair<VPBlockBase *, VPBlockBase *> cloneFrom(VPBlockBase *Entry);
 
   /// Return an iterator range over \p Range which only includes \p BlockTy
-  /// blocks. The accesses are casted to \p BlockTy.
+  /// blocks. The accesses are casted to \p BlockTy. A temporary \p Range is
+  /// kept alive by the returned range.
   template <typename BlockTy, typename T> static auto blocksOnly(T &&Range) {
-    return make_isa_range<BlockTy>(std::forward<T>(Range));
+    return adapt(std::forward<T>(Range),
+                 [](auto &R) { return make_isa_range<BlockTy>(R); });
   }
 
   /// Return an iterator range over \p Range with each block cast to \p
   /// BlockTy. Unlike blocksOnly, all blocks in \p Range must be of type
-  /// \p BlockTy.
+  /// \p BlockTy. A temporary \p Range is kept alive by the returned range.
   template <typename BlockTy, typename T> static auto blocksAs(T &&Range) {
-    return map_range(Range, CastTo<BlockTy>);
+    return adapt(std::forward<T>(Range),
+                 [](auto &R) { return map_range(R, CastTo<BlockTy>); });
   }
 
   /// Returns the blocks between \p FirstBB and \p LastBB, where FirstBB

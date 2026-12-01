@@ -406,7 +406,8 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
     VPBlockUtils::connectBlocks(VPBB3, VPBB4);
 
     VPBlockDeepTraversalWrapper<const VPBlockBase *> Start(VPBB1);
-    SmallVector<const VPBlockBase *> FromIterator(depth_first(Start));
+    SmallVector<const VPBlockBase *> FromIterator =
+        to_vector(depth_first(Start));
     EXPECT_EQ(4u, FromIterator.size());
     EXPECT_EQ(VPBB1, FromIterator[0]);
     EXPECT_EQ(VPBB2, FromIterator[1]);
@@ -523,11 +524,17 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
     EXPECT_EQ(R1BB3, FromIterator[5]);
 
     // VPRegionBlocks only.
-    SmallVector<VPRegionBlock *> FromIteratorVPRegion(
-        VPBlockUtils::blocksOnly<VPRegionBlock>(depth_first(Start)));
+    SmallVector<VPRegionBlock *> FromIteratorVPRegion =
+        to_vector(VPBlockUtils::blocksOnly<VPRegionBlock>(depth_first(Start)));
     EXPECT_EQ(2u, FromIteratorVPRegion.size());
     EXPECT_EQ(R1, FromIteratorVPRegion[0]);
     EXPECT_EQ(R2, FromIteratorVPRegion[1]);
+
+    // A temporary traversal is kept alive by the range of its blocks.
+    auto Regions = VPBlockUtils::blocksOnly<VPRegionBlock>(depth_first(Start));
+    EXPECT_EQ(FromIteratorVPRegion, to_vector(Regions));
+    auto Blocks = VPBlockUtils::blocksAs<VPBlockBase>(depth_first(Start));
+    EXPECT_EQ(8u, to_vector(Blocks).size());
 
     // Post-order.
     FromIterator.clear();
@@ -597,7 +604,7 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
 
     // Depth-first.
     VPBlockDeepTraversalWrapper<VPBlockBase *> Start(VPBB1);
-    SmallVector<VPBlockBase *> FromIterator(depth_first(Start));
+    SmallVector<VPBlockBase *> FromIterator = to_vector(depth_first(Start));
     EXPECT_EQ(10u, FromIterator.size());
     EXPECT_EQ(VPBB1, FromIterator[0]);
     EXPECT_EQ(R1, FromIterator[1]);
@@ -655,7 +662,7 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
 
     // Depth-first.
     VPBlockDeepTraversalWrapper<VPBlockBase *> Start(VPBB1);
-    SmallVector<VPBlockBase *> FromIterator(depth_first(Start));
+    SmallVector<VPBlockBase *> FromIterator = to_vector(depth_first(Start));
     EXPECT_EQ(5u, FromIterator.size());
     EXPECT_EQ(VPBB1, FromIterator[0]);
     EXPECT_EQ(R1, FromIterator[1]);
@@ -717,7 +724,7 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
 
     // Depth-first.
     VPBlockDeepTraversalWrapper<VPBlockBase *> Start(VPBB1);
-    SmallVector<VPBlockBase *> FromIterator(depth_first(Start));
+    SmallVector<VPBlockBase *> FromIterator = to_vector(depth_first(Start));
     EXPECT_EQ(7u, FromIterator.size());
     EXPECT_EQ(VPBB1, FromIterator[0]);
     EXPECT_EQ(R1, FromIterator[1]);
