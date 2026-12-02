@@ -2195,3 +2195,18 @@ define void @add_nuw_zext_no_flags(i32 %x) {
   %zext = zext i32 %add to i64
   ret void
 }
+
+; TODO: The product of the zero-extended operands is nsw, like %mul.
+define noundef i8 @mul_nuw_nsw_zext(i8 %a, i8 %b) {
+; CHECK-LABEL: 'mul_nuw_nsw_zext'
+; CHECK-NEXT:  Classifying expressions for: @mul_nuw_nsw_zext
+; CHECK-NEXT:    %mul = mul nuw nsw i8 %a, %b
+; CHECK-NEXT:    --> (%a * %b)<nuw><nsw> U: full-set S: full-set
+; CHECK-NEXT:    %zext = zext i8 %mul to i16
+; CHECK-NEXT:    --> ((zext i8 %a to i16) * (zext i8 %b to i16))<nuw> U: [0,-510) S: [0,-510)
+; CHECK-NEXT:  Determining loop execution counts for: @mul_nuw_nsw_zext
+;
+  %mul = mul nuw nsw i8 %a, %b
+  %zext = zext i8 %mul to i16
+  ret i8 %mul
+}
