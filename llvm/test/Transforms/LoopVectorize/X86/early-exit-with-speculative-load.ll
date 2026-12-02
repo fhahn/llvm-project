@@ -342,6 +342,165 @@ early.exit:
 exit:
   ret i64 -1
 }
+
+; The speculative load's address uses lane 0 of a widened IV increment that
+; also has a vector user.
+define i64 @address_uses_widened_iv_next(ptr %p, i64 %n, i64 %m) #0 {
+; SSE-LABEL: define i64 @address_uses_widened_iv_next(
+; SSE-SAME: ptr [[P:%.*]], i64 [[N:%.*]], i64 [[M:%.*]]) #[[ATTR0:[0-9]+]] {
+; SSE-NEXT:  [[ENTRY:.*]]:
+; SSE-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[P]], i64 1
+; SSE-NEXT:    [[TMP1:%.*]] = add i64 [[N]], -1
+; SSE-NEXT:    [[TMP2:%.*]] = freeze i64 [[TMP1]]
+; SSE-NEXT:    [[TMP3:%.*]] = add i64 [[M]], -1
+; SSE-NEXT:    [[TMP4:%.*]] = call i64 @llvm.umin.i64(i64 [[TMP2]], i64 [[TMP3]])
+; SSE-NEXT:    [[TMP5:%.*]] = add i64 [[TMP4]], 1
+; SSE-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP5]], 64
+; SSE-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[SPEC_LOAD_CHECK:.*]]
+; SSE:       [[SPEC_LOAD_CHECK]]:
+; SSE-NEXT:    [[TMP6:%.*]] = call i1 @llvm.can.load.speculatively.p0(ptr [[TMP0]], i64 64)
+; SSE-NEXT:    [[TMP7:%.*]] = xor i1 [[TMP6]], true
+; SSE-NEXT:    br i1 [[TMP7]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; SSE:       [[VECTOR_PH]]:
+; SSE-NEXT:    [[TMP8:%.*]] = and i64 [[TMP5]], 63
+; SSE-NEXT:    [[N_VEC:%.*]] = sub i64 [[TMP5]], [[TMP8]]
+; SSE-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <64 x i64> poison, i64 [[M]], i64 0
+; SSE-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <64 x i64> [[BROADCAST_SPLATINSERT]], <64 x i64> poison, <64 x i32> zeroinitializer
+; SSE-NEXT:    br label %[[VECTOR_BODY:.*]]
+; SSE:       [[VECTOR_BODY]]:
+; SSE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
+; SSE-NEXT:    [[VEC_IND:%.*]] = phi <64 x i64> [ <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8, i64 9, i64 10, i64 11, i64 12, i64 13, i64 14, i64 15, i64 16, i64 17, i64 18, i64 19, i64 20, i64 21, i64 22, i64 23, i64 24, i64 25, i64 26, i64 27, i64 28, i64 29, i64 30, i64 31, i64 32, i64 33, i64 34, i64 35, i64 36, i64 37, i64 38, i64 39, i64 40, i64 41, i64 42, i64 43, i64 44, i64 45, i64 46, i64 47, i64 48, i64 49, i64 50, i64 51, i64 52, i64 53, i64 54, i64 55, i64 56, i64 57, i64 58, i64 59, i64 60, i64 61, i64 62, i64 63>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; SSE-NEXT:    [[TMP9:%.*]] = add <64 x i64> [[VEC_IND]], splat (i64 1)
+; SSE-NEXT:    [[TMP10:%.*]] = extractelement <64 x i64> [[TMP9]], i64 0
+; SSE-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[P]], i64 [[TMP10]]
+; SSE-NEXT:    [[TMP12:%.*]] = call <64 x i8> (ptr, i1, ...) @llvm.speculative.load.v64i8.p0(ptr [[TMP11]], i1 false, ptr @speculativeLoadOracle.2, ptr [[P]], i64 [[M]], i64 [[INDEX]], i64 64)
+; SSE-NEXT:    [[TMP13:%.*]] = freeze <64 x i8> [[TMP12]]
+; SSE-NEXT:    [[TMP14:%.*]] = icmp eq <64 x i8> [[TMP13]], zeroinitializer
+; SSE-NEXT:    [[TMP15:%.*]] = icmp eq <64 x i64> [[TMP9]], [[BROADCAST_SPLAT]]
+; SSE-NEXT:    [[TMP16:%.*]] = or <64 x i1> [[TMP14]], [[TMP15]]
+; SSE-NEXT:    [[TMP17:%.*]] = freeze <64 x i1> [[TMP16]]
+; SSE-NEXT:    [[TMP18:%.*]] = call i1 @llvm.vector.reduce.or.v64i1(<64 x i1> [[TMP17]])
+; SSE-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 64
+; SSE-NEXT:    [[TMP19:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; SSE-NEXT:    [[VEC_IND_NEXT]] = add <64 x i64> [[VEC_IND]], splat (i64 64)
+; SSE-NEXT:    br i1 [[TMP18]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; SSE:       [[VECTOR_BODY_INTERIM]]:
+; SSE-NEXT:    br i1 [[TMP19]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; SSE:       [[MIDDLE_BLOCK]]:
+; SSE-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP5]], [[N_VEC]]
+; SSE-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; SSE:       [[VECTOR_EARLY_EXIT]]:
+; SSE-NEXT:    [[TMP20:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v64i1(<64 x i1> [[TMP17]], i1 false)
+; SSE-NEXT:    [[TMP21:%.*]] = add i64 [[INDEX]], [[TMP20]]
+; SSE-NEXT:    br label %[[EXIT]]
+; SSE:       [[SCALAR_PH]]:
+; SSE-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ], [ 0, %[[SPEC_LOAD_CHECK]] ]
+; SSE-NEXT:    br label %[[LOOP_HEADER:.*]]
+; SSE:       [[LOOP_HEADER]]:
+; SSE-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; SSE-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; SSE-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i64 [[IV_NEXT]]
+; SSE-NEXT:    [[L:%.*]] = load i8, ptr [[GEP]], align 1
+; SSE-NEXT:    [[C:%.*]] = icmp eq i8 [[L]], 0
+; SSE-NEXT:    [[C2:%.*]] = icmp eq i64 [[IV_NEXT]], [[M]]
+; SSE-NEXT:    [[OR:%.*]] = or i1 [[C]], [[C2]]
+; SSE-NEXT:    br i1 [[OR]], label %[[EXIT]], label %[[LOOP_LATCH]]
+; SSE:       [[LOOP_LATCH]]:
+; SSE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; SSE-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP_HEADER]], !llvm.loop [[LOOP7:![0-9]+]]
+; SSE:       [[EXIT]]:
+; SSE-NEXT:    [[RES:%.*]] = phi i64 [ [[IV]], %[[LOOP_HEADER]] ], [ -1, %[[LOOP_LATCH]] ], [ -1, %[[MIDDLE_BLOCK]] ], [ [[TMP21]], %[[VECTOR_EARLY_EXIT]] ]
+; SSE-NEXT:    ret i64 [[RES]]
+;
+; AVX2-LABEL: define i64 @address_uses_widened_iv_next(
+; AVX2-SAME: ptr [[P:%.*]], i64 [[N:%.*]], i64 [[M:%.*]]) #[[ATTR1:[0-9]+]] {
+; AVX2-NEXT:  [[ENTRY:.*]]:
+; AVX2-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[P]], i64 1
+; AVX2-NEXT:    [[TMP1:%.*]] = add i64 [[N]], -1
+; AVX2-NEXT:    [[TMP2:%.*]] = freeze i64 [[TMP1]]
+; AVX2-NEXT:    [[TMP3:%.*]] = add i64 [[M]], -1
+; AVX2-NEXT:    [[TMP4:%.*]] = call i64 @llvm.umin.i64(i64 [[TMP2]], i64 [[TMP3]])
+; AVX2-NEXT:    [[TMP5:%.*]] = add i64 [[TMP4]], 1
+; AVX2-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP5]], 64
+; AVX2-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[SPEC_LOAD_CHECK:.*]]
+; AVX2:       [[SPEC_LOAD_CHECK]]:
+; AVX2-NEXT:    [[TMP6:%.*]] = call i1 @llvm.can.load.speculatively.p0(ptr [[TMP0]], i64 64)
+; AVX2-NEXT:    [[TMP7:%.*]] = xor i1 [[TMP6]], true
+; AVX2-NEXT:    br i1 [[TMP7]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; AVX2:       [[VECTOR_PH]]:
+; AVX2-NEXT:    [[TMP8:%.*]] = and i64 [[TMP5]], 63
+; AVX2-NEXT:    [[N_VEC:%.*]] = sub i64 [[TMP5]], [[TMP8]]
+; AVX2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <64 x i64> poison, i64 [[M]], i64 0
+; AVX2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <64 x i64> [[BROADCAST_SPLATINSERT]], <64 x i64> poison, <64 x i32> zeroinitializer
+; AVX2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; AVX2:       [[VECTOR_BODY]]:
+; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
+; AVX2-NEXT:    [[VEC_IND:%.*]] = phi <64 x i64> [ <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8, i64 9, i64 10, i64 11, i64 12, i64 13, i64 14, i64 15, i64 16, i64 17, i64 18, i64 19, i64 20, i64 21, i64 22, i64 23, i64 24, i64 25, i64 26, i64 27, i64 28, i64 29, i64 30, i64 31, i64 32, i64 33, i64 34, i64 35, i64 36, i64 37, i64 38, i64 39, i64 40, i64 41, i64 42, i64 43, i64 44, i64 45, i64 46, i64 47, i64 48, i64 49, i64 50, i64 51, i64 52, i64 53, i64 54, i64 55, i64 56, i64 57, i64 58, i64 59, i64 60, i64 61, i64 62, i64 63>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; AVX2-NEXT:    [[TMP9:%.*]] = add <64 x i64> [[VEC_IND]], splat (i64 1)
+; AVX2-NEXT:    [[TMP10:%.*]] = extractelement <64 x i64> [[TMP9]], i64 0
+; AVX2-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[P]], i64 [[TMP10]]
+; AVX2-NEXT:    [[TMP12:%.*]] = call <64 x i8> (ptr, i1, ...) @llvm.speculative.load.v64i8.p0(ptr [[TMP11]], i1 false, ptr @speculativeLoadOracle.2, ptr [[P]], i64 [[M]], i64 [[INDEX]], i64 64)
+; AVX2-NEXT:    [[TMP13:%.*]] = freeze <64 x i8> [[TMP12]]
+; AVX2-NEXT:    [[TMP14:%.*]] = icmp eq <64 x i8> [[TMP13]], zeroinitializer
+; AVX2-NEXT:    [[TMP15:%.*]] = icmp eq <64 x i64> [[TMP9]], [[BROADCAST_SPLAT]]
+; AVX2-NEXT:    [[TMP16:%.*]] = or <64 x i1> [[TMP14]], [[TMP15]]
+; AVX2-NEXT:    [[TMP17:%.*]] = freeze <64 x i1> [[TMP16]]
+; AVX2-NEXT:    [[TMP18:%.*]] = call i1 @llvm.vector.reduce.or.v64i1(<64 x i1> [[TMP17]])
+; AVX2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 64
+; AVX2-NEXT:    [[TMP19:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; AVX2-NEXT:    [[VEC_IND_NEXT]] = add <64 x i64> [[VEC_IND]], splat (i64 64)
+; AVX2-NEXT:    br i1 [[TMP18]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; AVX2:       [[VECTOR_BODY_INTERIM]]:
+; AVX2-NEXT:    br i1 [[TMP19]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; AVX2:       [[MIDDLE_BLOCK]]:
+; AVX2-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP5]], [[N_VEC]]
+; AVX2-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; AVX2:       [[VECTOR_EARLY_EXIT]]:
+; AVX2-NEXT:    [[TMP20:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v64i1(<64 x i1> [[TMP17]], i1 false)
+; AVX2-NEXT:    [[TMP21:%.*]] = add i64 [[INDEX]], [[TMP20]]
+; AVX2-NEXT:    br label %[[EXIT]]
+; AVX2:       [[SCALAR_PH]]:
+; AVX2-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ], [ 0, %[[SPEC_LOAD_CHECK]] ]
+; AVX2-NEXT:    br label %[[LOOP_HEADER:.*]]
+; AVX2:       [[LOOP_HEADER]]:
+; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; AVX2-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; AVX2-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i64 [[IV_NEXT]]
+; AVX2-NEXT:    [[L:%.*]] = load i8, ptr [[GEP]], align 1
+; AVX2-NEXT:    [[C:%.*]] = icmp eq i8 [[L]], 0
+; AVX2-NEXT:    [[C2:%.*]] = icmp eq i64 [[IV_NEXT]], [[M]]
+; AVX2-NEXT:    [[OR:%.*]] = or i1 [[C]], [[C2]]
+; AVX2-NEXT:    br i1 [[OR]], label %[[EXIT]], label %[[LOOP_LATCH]]
+; AVX2:       [[LOOP_LATCH]]:
+; AVX2-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; AVX2-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP_HEADER]], !llvm.loop [[LOOP7:![0-9]+]]
+; AVX2:       [[EXIT]]:
+; AVX2-NEXT:    [[RES:%.*]] = phi i64 [ [[IV]], %[[LOOP_HEADER]] ], [ -1, %[[LOOP_LATCH]] ], [ -1, %[[MIDDLE_BLOCK]] ], [ [[TMP21]], %[[VECTOR_EARLY_EXIT]] ]
+; AVX2-NEXT:    ret i64 [[RES]]
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %iv.next = add i64 %iv, 1
+  %gep = getelementptr i8, ptr %p, i64 %iv.next
+  %l = load i8, ptr %gep, align 1
+  %c = icmp eq i8 %l, 0
+  %c2 = icmp eq i64 %iv.next, %m
+  %or = or i1 %c, %c2
+  br i1 %or, label %exit, label %loop.latch
+
+loop.latch:
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  %res = phi i64 [ %iv, %loop.header ], [ -1, %loop.latch ]
+  ret i64 %res
+}
+
+attributes #0 = { "target-features"="+avx512f" }
 ;.
 ; SSE: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; SSE: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
@@ -349,6 +508,8 @@ exit:
 ; SSE: [[LOOP3]] = distinct !{[[LOOP3]], [[META2]], [[META1]]}
 ; SSE: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
 ; SSE: [[LOOP5]] = distinct !{[[LOOP5]], [[META2]], [[META1]]}
+; SSE: [[LOOP6]] = distinct !{[[LOOP6]], [[META1]], [[META2]]}
+; SSE: [[LOOP7]] = distinct !{[[LOOP7]], [[META2]], [[META1]]}
 ;.
 ; AVX2: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; AVX2: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
@@ -356,4 +517,6 @@ exit:
 ; AVX2: [[LOOP3]] = distinct !{[[LOOP3]], [[META2]], [[META1]]}
 ; AVX2: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
 ; AVX2: [[LOOP5]] = distinct !{[[LOOP5]], [[META2]], [[META1]]}
+; AVX2: [[LOOP6]] = distinct !{[[LOOP6]], [[META1]], [[META2]]}
+; AVX2: [[LOOP7]] = distinct !{[[LOOP7]], [[META2]], [[META1]]}
 ;.
