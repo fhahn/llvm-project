@@ -13,10 +13,10 @@ define i1 @zext_mul_nuw_at_scope(i8 %start, i32 %n, ptr %p) {
 ; CHECK-NEXT:    [[MUL_I9_EXT:%.*]] = zext i9 [[MUL_I9]] to i32
 ; CHECK-NEXT:    [[UMAX_I9_EXT:%.*]] = zext i9 [[UMAX_I9]] to i32
 ; CHECK-NEXT:    [[MUL_I32:%.*]] = mul i32 [[UMAX_I9_EXT]], 3
-; CHECK-NEXT:    [[TMP0:%.*]] = add nuw i8 [[START]], 9
-; CHECK-NEXT:    [[TMP1:%.*]] = zext i8 [[TMP0]] to i9
+; CHECK-NEXT:    [[TMP0:%.*]] = zext i8 [[START]] to i9
+; CHECK-NEXT:    [[TMP1:%.*]] = add nuw i9 [[TMP0]], 9
 ; CHECK-NEXT:    [[UMAX1:%.*]] = call i9 @llvm.umax.i9(i9 [[TMP1]], i9 20)
-; CHECK-NEXT:    [[TMP2:%.*]] = mul nuw i9 [[UMAX1]], 3
+; CHECK-NEXT:    [[TMP2:%.*]] = mul i9 [[UMAX1]], 3
 ; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
 ; CHECK:       [[OUTER_HEADER]]:
 ; CHECK-NEXT:    [[OUTER_IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[OUTER_IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]

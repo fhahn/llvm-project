@@ -1539,7 +1539,8 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
           Start =
               getExtendAddRecStart<SCEVZeroExtendExpr>(AR, Ty, this, Depth + 1);
           Step = getZeroExtendExpr(Step, Ty, Depth + 1);
-          return getAddRecExpr(Start, Step, L, AR->getNoWrapFlags());
+          return getAddRecExpr(Start, Step, L,
+                               Op.getFlagsToPropagate(SCEV::FlagNUW));
         }
         // Similar to above, only this time treat the step value as signed.
         // This covers loops that count down.
@@ -1557,7 +1558,8 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
           Start =
               getExtendAddRecStart<SCEVZeroExtendExpr>(AR, Ty, this, Depth + 1);
           Step = getSignExtendExpr(Step, Ty, Depth + 1);
-          return getAddRecExpr(Start, Step, L, AR->getNoWrapFlags());
+          return getAddRecExpr(Start, Step, L,
+                               Op.getFlagsToPropagate(SCEV::FlagNW));
         }
       }
     }
@@ -1582,7 +1584,8 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
         Start =
             getExtendAddRecStart<SCEVZeroExtendExpr>(AR, Ty, this, Depth + 1);
         Step = getZeroExtendExpr(Step, Ty, Depth + 1);
-        return getAddRecExpr(Start, Step, L, AR->getNoWrapFlags());
+        return getAddRecExpr(Start, Step, L,
+                             Op.getFlagsToPropagate(SCEV::FlagNUW));
       }
 
       // For a negative step, we can extend the operands iff doing so only
@@ -1600,7 +1603,8 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
           Start =
               getExtendAddRecStart<SCEVZeroExtendExpr>(AR, Ty, this, Depth + 1);
           Step = getSignExtendExpr(Step, Ty, Depth + 1);
-          return getAddRecExpr(Start, Step, L, AR->getNoWrapFlags());
+          return getAddRecExpr(Start, Step, L,
+                               Op.getFlagsToPropagate(SCEV::FlagNW));
         }
       }
     }
@@ -1625,7 +1629,8 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
       setNoWrapFlags(const_cast<SCEVAddRecExpr *>(AR), SCEV::FlagNUW);
       Start = getExtendAddRecStart<SCEVZeroExtendExpr>(AR, Ty, this, Depth + 1);
       Step = getZeroExtendExpr(Step, Ty, Depth + 1);
-      return getAddRecExpr(Start, Step, L, AR->getNoWrapFlags());
+      return getAddRecExpr(Start, Step, L,
+                           Op.getFlagsToPropagate(SCEV::FlagNUW));
     }
   }
 
@@ -1645,13 +1650,13 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
 
   if (auto *SA = dyn_cast<SCEVAddExpr>(Op)) {
     // zext((A + B + ...)<nuw>) --> (zext(A) + zext(B) + ...)<nuw>
-    if (SA->hasNoUnsignedWrap()) {
+    if (any(Op.getNoWrapFlags(SCEV::FlagNUW))) {
       // If the addition does not unsign overflow then we can, by definition,
       // commute the zero extension with the addition operation.
       SmallVector<SCEVUse, 4> Ops;
       for (SCEVUse Op : SA->operands())
         Ops.push_back(getZeroExtendExpr(Op, Ty, Depth + 1));
-      return getAddExpr(Ops, SCEV::FlagNUW, Depth + 1);
+      return getAddExpr(Ops, Op.getFlagsToPropagate(SCEV::FlagNUW), Depth + 1);
     }
 
     const APInt *C, *C2;
@@ -1697,7 +1702,7 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
       SmallVector<SCEVUse, 4> Ops;
       for (SCEVUse Op : SM->operands())
         Ops.push_back(getZeroExtendExpr(Op, Ty, Depth + 1));
-      return getMulExpr(Ops, SCEV::FlagNUW, Depth + 1);
+      return getMulExpr(Ops, Op.getFlagsToPropagate(SCEV::FlagNUW), Depth + 1);
     }
 
     // zext(2^K * (trunc X to iN)) to iM ->
@@ -1854,7 +1859,7 @@ SCEVUse ScalarEvolution::getSignExtendExprImpl(SCEVUse Op, Type *Ty,
       SmallVector<SCEVUse, 4> Ops;
       for (SCEVUse Op : SA->operands())
         Ops.push_back(getSignExtendExpr(Op, Ty, Depth + 1));
-      return getAddExpr(Ops, SCEV::FlagNSW, Depth + 1);
+      return getAddExpr(Ops, Op.getFlagsToPropagate(SCEV::FlagNSW), Depth + 1);
     }
 
     // sext(C + x + y + ...) --> (sext(D) + sext((C - D) + x + y + ...))
@@ -1931,7 +1936,8 @@ SCEVUse ScalarEvolution::getSignExtendExprImpl(SCEVUse Op, Type *Ty,
           Start =
               getExtendAddRecStart<SCEVSignExtendExpr>(AR, Ty, this, Depth + 1);
           Step = getSignExtendExpr(Step, Ty, Depth + 1);
-          return getAddRecExpr(Start, Step, L, AR->getNoWrapFlags());
+          return getAddRecExpr(Start, Step, L,
+                               Op.getFlagsToPropagate(SCEV::FlagNSW));
         }
         // Similar to above, only this time treat the step value as unsigned.
         // This covers loops that count up with an unsigned step.
@@ -1970,7 +1976,8 @@ SCEVUse ScalarEvolution::getSignExtendExprImpl(SCEVUse Op, Type *Ty,
       // reverted.  Be conservative for the moment.
       Start = getExtendAddRecStart<SCEVSignExtendExpr>(AR, Ty, this, Depth + 1);
       Step = getSignExtendExpr(Step, Ty, Depth + 1);
-      return getAddRecExpr(Start, Step, L, AR->getNoWrapFlags());
+      return getAddRecExpr(Start, Step, L,
+                           Op.getFlagsToPropagate(SCEV::FlagNSW));
     }
 
     // sext({C,+,Step}) --> (sext(D) + sext({C-D,+,Step}))<nuw><nsw>
@@ -1993,7 +2000,8 @@ SCEVUse ScalarEvolution::getSignExtendExprImpl(SCEVUse Op, Type *Ty,
       setNoWrapFlags(const_cast<SCEVAddRecExpr *>(AR), SCEV::FlagNSW);
       Start = getExtendAddRecStart<SCEVSignExtendExpr>(AR, Ty, this, Depth + 1);
       Step = getSignExtendExpr(Step, Ty, Depth + 1);
-      return getAddRecExpr(Start, Step, L, AR->getNoWrapFlags());
+      return getAddRecExpr(Start, Step, L,
+                           Op.getFlagsToPropagate(SCEV::FlagNSW));
     }
   }
 
@@ -13368,7 +13376,8 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
           Type *Ty = ZExt->getType();
           const SCEV *S = getAddRecExpr(
               getExtendAddRecStart<SCEVZeroExtendExpr>(AR, Ty, this, 0),
-              getZeroExtendExpr(Step, Ty, 0), L, AR->getNoWrapFlags());
+              getZeroExtendExpr(Step, Ty, 0), L,
+              ZExt->getOperand().getFlagsToPropagate(SCEV::FlagNUW));
           IV = dyn_cast<SCEVAddRecExpr>(S);
         }
       }
@@ -15188,9 +15197,10 @@ public:
       const SCEV *Step = AR->getStepRecurrence(SE);
       Type *Ty = Expr->getType();
       if (addOverflowAssumption(AR, SCEVWrapPredicate::IncrementNUSW))
-        return SE.getAddRecExpr(SE.getZeroExtendExpr(AR->getStart(), Ty),
-                                SE.getSignExtendExpr(Step, Ty), L,
-                                AR->getNoWrapFlags());
+        return SE.getAddRecExpr(
+            SE.getZeroExtendExpr(AR->getStart(), Ty),
+            SE.getSignExtendExpr(Step, Ty), L,
+            SCEVUse(AR).getFlagsToPropagate(SCEV::FlagNone));
     }
     return SE.getZeroExtendExpr(Operand, Expr->getType());
   }
@@ -15204,9 +15214,10 @@ public:
       const SCEV *Step = AR->getStepRecurrence(SE);
       Type *Ty = Expr->getType();
       if (addOverflowAssumption(AR, SCEVWrapPredicate::IncrementNSSW))
-        return SE.getAddRecExpr(SE.getSignExtendExpr(AR->getStart(), Ty),
-                                SE.getSignExtendExpr(Step, Ty), L,
-                                AR->getNoWrapFlags());
+        return SE.getAddRecExpr(
+            SE.getSignExtendExpr(AR->getStart(), Ty),
+            SE.getSignExtendExpr(Step, Ty), L,
+            SCEVUse(AR).getFlagsToPropagate(SCEV::FlagNone));
     }
     return SE.getSignExtendExpr(Operand, Expr->getType());
   }

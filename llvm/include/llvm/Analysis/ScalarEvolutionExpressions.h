@@ -1006,8 +1006,10 @@ SCEVUseT<SCEVPtrT>::getFlagsToPropagate(SCEVFlags CheckedFlags) const {
   SCEVFlagsPair Flags = getNoWrapFlagsPair();
   assert((Flags.getCombinedFlags() & CheckedFlags) == CheckedFlags &&
          "Expected flag pair to contain CheckedFlags");
-  // Drop global flags if only the use-specific flags contain CheckedFlags.
-  if ((Flags.ExprFlags & CheckedFlags) != CheckedFlags)
+  // Drop global flags if only the use-specific flags contain CheckedFlags, or
+  // an operand has use flags, which folds of the operands may rely on.
+  if ((Flags.ExprFlags & CheckedFlags) != CheckedFlags ||
+      getCanonical() != getPointer())
     return {SCEVFlags::FlagNone, Flags.UseFlags};
   return Flags;
 }

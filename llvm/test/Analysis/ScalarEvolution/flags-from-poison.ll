@@ -141,7 +141,7 @@ define void @test-add-scope-bound(ptr %input, i32 %needle) {
 ; CHECK-NEXT:    %of_interest = add nuw nsw i32 %i.next, %offset
 ; CHECK-NEXT:    --> ({1,+,1}<nuw><%loop> + %offset)<nuw><nsw> U: [1,0) S: [1,0) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
 ; CHECK-NEXT:    %gep2 = getelementptr i32, ptr %input, i32 %of_interest
-; CHECK-NEXT:    --> ((4 * ((sext i32 {1,+,1}<nuw><%loop> to i64) + (sext i32 %offset to i64))<nsw>)<nsw> + %input) U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
+; CHECK-NEXT:    --> ((4 * ((sext i32 {1,+,1}<nuw><%loop> to i64) + (sext i32 %offset to i64))<nuw><nsw>)<nsw> + %input) U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
 ; CHECK-NEXT:  Determining loop execution counts for: @test-add-scope-bound
 ; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
 ; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
@@ -2196,14 +2196,14 @@ define void @add_nuw_zext_no_flags(i32 %x) {
   ret void
 }
 
-; TODO: The product of the zero-extended operands is nsw, like %mul.
+; The product of the zero-extended operands is nsw, like %mul.
 define noundef i8 @mul_nuw_nsw_zext(i8 %a, i8 %b) {
 ; CHECK-LABEL: 'mul_nuw_nsw_zext'
 ; CHECK-NEXT:  Classifying expressions for: @mul_nuw_nsw_zext
 ; CHECK-NEXT:    %mul = mul nuw nsw i8 %a, %b
 ; CHECK-NEXT:    --> (%a * %b)<nuw><nsw> U: full-set S: full-set
 ; CHECK-NEXT:    %zext = zext i8 %mul to i16
-; CHECK-NEXT:    --> ((zext i8 %a to i16) * (zext i8 %b to i16))<nuw> U: [0,-510) S: [0,-510)
+; CHECK-NEXT:    --> ((zext i8 %a to i16) * (zext i8 %b to i16))<nuw><nsw> U: [0,-510) S: [0,-510)
 ; CHECK-NEXT:  Determining loop execution counts for: @mul_nuw_nsw_zext
 ;
   %mul = mul nuw nsw i8 %a, %b

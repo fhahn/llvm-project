@@ -18,9 +18,9 @@ define void @zext_sext_mul_add_exit_value(i8 range(i8 -128, -124) %a, i8 %x) {
 ; CHECK-NEXT:    %add = add i8 %mul, 5
 ; CHECK-NEXT:    --> (5 + (3 * ({-128,+,1}<nuw><nsw><%loop> umin %x))) U: full-set S: full-set Exits: (5 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw> LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:    %zext = zext i8 %add to i9
-; CHECK-NEXT:    --> (zext i8 (5 + (3 * ({-128,+,1}<nuw><nsw><%loop> umin %x))) to i9) U: [0,-256) S: [0,-256) Exits: (5 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    --> (zext i8 (5 + (3 * ({-128,+,1}<nuw><nsw><%loop> umin %x))) to i9) U: [0,-256) S: [0,-256) Exits: (5 + (3 * (zext i8 %x to i9))) LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:    %sext = sext i8 %add to i9
-; CHECK-NEXT:    --> (sext i8 (5 + (3 * ({-128,+,1}<nuw><nsw><%loop> umin %x))) to i9) U: [-128,128) S: [-128,128) Exits: (5 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    --> (sext i8 (5 + (3 * ({-128,+,1}<nuw><nsw><%loop> umin %x))) to i9) U: [-128,128) S: [-128,128) Exits: (5 + (3 * (zext i8 %x to i9))) LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:    %iv.next = add nuw i8 %iv, 1
 ; CHECK-NEXT:    --> {-127,+,1}<nsw><%loop> U: [-127,5) S: [-127,5) Exits: (-127 + %a) LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:    %j.next = add i8 %j, 1
@@ -66,13 +66,13 @@ define void @zext_sext_addrec_at_scope_step(i8 range(i8 -128, -124) %a, i8 %x) {
 ; CHECK-NEXT:    %mul = mul i8 %outer.iv, %umin
 ; CHECK-NEXT:    --> ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) U: full-set S: full-set Exits: {0,+,((-128 + %a)<u nuw> umin %x)}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %zext.i9 = zext i8 %mul to i9
-; CHECK-NEXT:    --> (zext i8 ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) to i9) U: [0,-256) S: [0,-256) Exits: {0,+,((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9))}<nuw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (zext i8 ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) to i9) U: [0,-256) S: [0,-256) Exits: {0,+,(zext i8 %x to i9)}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %sext.i9 = sext i8 %mul to i9
-; CHECK-NEXT:    --> (sext i8 ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) to i9) U: [-128,128) S: [-128,128) Exits: {0,+,((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9))}<nuw><nsw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (sext i8 ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) to i9) U: [-128,128) S: [-128,128) Exits: {0,+,(zext i8 %x to i9)}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %zext.i10 = zext i8 %mul to i10
-; CHECK-NEXT:    --> (zext i8 ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) to i10) U: [0,256) S: [0,256) Exits: {0,+,((zext i8 (-128 + %a)<u nuw> to i10) umin (zext i8 %x to i10))}<nuw><nsw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (zext i8 ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) to i10) U: [0,256) S: [0,256) Exits: {0,+,(zext i8 %x to i10)}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %sext.i10 = sext i8 %mul to i10
-; CHECK-NEXT:    --> (sext i8 ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) to i10) U: [-128,128) S: [-128,128) Exits: {0,+,((zext i8 (-128 + %a)<u nuw> to i10) umin (zext i8 %x to i10))}<nuw><nsw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (sext i8 ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x)) to i10) U: [-128,128) S: [-128,128) Exits: {0,+,(zext i8 %x to i10)}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %inner.iv.next = add nuw i8 %inner.iv, 1
 ; CHECK-NEXT:    --> {-127,+,1}<nsw><%inner> U: [-127,5) S: [-127,5) Exits: (-127 + %a) LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %j.next = add i8 %j, 1
@@ -138,7 +138,7 @@ define void @zext_sext_addrec_at_scope_positive_negative_step(i8 range(i8 -128, 
 ; CHECK-NEXT:    %add.pos = add i8 %mul.pos, %y
 ; CHECK-NEXT:    --> (((1 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>) + %y) U: full-set S: full-set Exits: {%y,+,(1 + ((-128 + %a)<u nuw> umin %x))<nuw><nsw>}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %zext.pos = zext i8 %add.pos to i9
-; CHECK-NEXT:    --> (zext i8 (((1 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>) + %y) to i9) U: [0,-256) S: [0,-256) Exits: {(zext i8 %y to i9),+,(1 + ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>}<nuw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (zext i8 (((1 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>) + %y) to i9) U: [0,-256) S: [0,-256) Exits: {(zext i8 %y to i9),+,(1 + (zext i8 %x to i9))<nuw>}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %step.neg = add i8 %umin, -5
 ; CHECK-NEXT:    --> (-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) U: full-set S: full-set Exits: (-5 + ((-128 + %a)<u nuw> umin %x))<nuw><nsw> LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %mul.neg = mul i8 %outer.iv, %step.neg
@@ -146,13 +146,13 @@ define void @zext_sext_addrec_at_scope_positive_negative_step(i8 range(i8 -128, 
 ; CHECK-NEXT:    %add.neg = add i8 %mul.neg, %y
 ; CHECK-NEXT:    --> (((-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>) + %y) U: full-set S: full-set Exits: {%y,+,(-5 + ((-128 + %a)<u nuw> umin %x))<nuw><nsw>}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %sext.neg = sext i8 %add.neg to i10
-; CHECK-NEXT:    --> (sext i8 (((-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>) + %y) to i10) U: [-128,128) S: [-128,128) Exits: {(zext i8 %y to i10),+,(-5 + ((zext i8 (-128 + %a)<u nuw> to i10) umin (zext i8 %x to i10)))<nuw><nsw>}<nsw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (sext i8 (((-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>) + %y) to i10) U: [-128,128) S: [-128,128) Exits: {(zext i8 %y to i10),+,(-5 + (zext i8 %x to i10))<nsw>}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %zext.neg = zext i8 %add.neg to i9
-; CHECK-NEXT:    --> (zext i8 (((-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>) + %y) to i9) U: [0,-256) S: [0,-256) Exits: {(zext i8 %y to i9),+,(-5 + ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>}<nsw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (zext i8 (((-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>) + %y) to i9) U: [0,-256) S: [0,-256) Exits: {(zext i8 %y to i9),+,(-5 + (zext i8 %x to i9))<nsw>}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %add.127 = add i8 %mul.neg, 127
 ; CHECK-NEXT:    --> (127 + ((-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>)) U: full-set S: full-set Exits: {127,+,(-5 + ((-128 + %a)<u nuw> umin %x))<nuw><nsw>}<nsw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %zext.127 = zext i8 %add.127 to i9
-; CHECK-NEXT:    --> (zext i8 (127 + ((-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>)) to i9) U: [0,-256) S: [0,-256) Exits: {127,+,(-5 + ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>}<nsw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (zext i8 (127 + ((-5 + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>)) to i9) U: [0,-256) S: [0,-256) Exits: {127,+,(-5 + (zext i8 %x to i9))<nsw>}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %inner.iv.next = add nuw i8 %inner.iv, 1
 ; CHECK-NEXT:    --> {-127,+,1}<nsw><%inner> U: [-127,5) S: [-127,5) Exits: (-127 + %a) LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %j.next = add i8 %j, 1
@@ -232,11 +232,11 @@ define void @zext_sext_addrec_at_scope_step_varying_start(i8 range(i8 -128, -124
 ; CHECK-NEXT:    %div = udiv i8 1, %add.2
 ; CHECK-NEXT:    --> (1 /u (2 + (({(-1 * %a),+,1}<nw><%inner> + ({-128,+,1}<nuw><nsw><%inner> umin %x)) * {0,+,1}<nuw><nsw><%outer.header>)<nsw>)<nsw>) U: [0,2) S: [0,2) Exits: (1 /u {2,+,((-128 + %a)<u nuw> umin %x)}<nuw><nsw><%outer.header>) LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %zext = zext i8 %add.3 to i9
-; CHECK-NEXT:    --> (zext i8 (3 + ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x))) to i9) U: [0,-256) S: [0,-256) Exits: {3,+,((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9))}<nuw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (zext i8 (3 + ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x))) to i9) U: [0,-256) S: [0,-256) Exits: {3,+,(zext i8 %x to i9)}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %add.1 = add i8 %mul, 1
 ; CHECK-NEXT:    --> (1 + ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x))) U: full-set S: full-set Exits: {1,+,((-128 + %a)<u nuw> umin %x)}<nuw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %sext = sext i8 %add.1 to i9
-; CHECK-NEXT:    --> (sext i8 (1 + ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x))) to i9) U: [-128,128) S: [-128,128) Exits: {1,+,((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9))}<nuw><nsw><%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
+; CHECK-NEXT:    --> (sext i8 (1 + ({0,+,1}<nuw><nsw><%outer.header> * ({-128,+,1}<nuw><nsw><%inner> umin %x))) to i9) U: [-128,128) S: [-128,128) Exits: {1,+,(zext i8 %x to i9)}<%outer.header> LoopDispositions: { %inner: Computable, %outer.header: Variant }
 ; CHECK-NEXT:    %inner.iv.next = add nuw i8 %inner.iv, 1
 ; CHECK-NEXT:    --> {-127,+,1}<nsw><%inner> U: [-127,5) S: [-127,5) Exits: (-127 + %a) LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %j.next = add i8 %j, 1
@@ -313,20 +313,19 @@ define void @zext_lt_addrec_at_scope_step(i8 range(i8 -128, -124) %a, i8 %x) {
 ; CHECK-NEXT:    %j.next = add i8 %j, 1
 ; CHECK-NEXT:    --> {1,+,1}<nuw><%loop.1> U: [1,-123) S: [1,-123) Exits: (1 + %a)<nuw><nsw> LoopDispositions: { %loop.1: Computable }
 ; CHECK-NEXT:    %iv.2 = phi i8 [ 100, %loop.1 ], [ %iv.2.next, %loop.2 ]
-; CHECK-NEXT:    --> {100,+,(1 + (3 * ({-128,+,1}<nuw><nsw><%loop.1> umin %x)))}<%loop.2> U: full-set S: full-set --> {100,+,(1 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>}<nuw><%loop.2> U: [100,0) S: [100,0) Exits: (100 + ((trunc i9 ((100 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> /u (1 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw>) to i8) * (1 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>)<u nuw>)<u nuw> LoopDispositions: { %loop.2: Computable }
+; CHECK-NEXT:    --> {100,+,(1 + (3 * ({-128,+,1}<nuw><nsw><%loop.1> umin %x)))}<%loop.2> U: full-set S: full-set --> {100,+,(1 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>}<nuw><%loop.2> U: [100,0) S: [100,0) Exits: <<Unknown>> LoopDispositions: { %loop.2: Computable }
 ; CHECK-NEXT:    %iv.2.ext = phi i9 [ 100, %loop.1 ], [ %iv.2.ext.next, %loop.2 ]
-; CHECK-NEXT:    --> {100,+,(1 + (3 * (zext i8 %x to i9)))}<%loop.2> U: full-set S: full-set Exits: (100 + ((1 + (3 * (zext i8 %x to i9))) * ((100 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> /u (1 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw>))) LoopDispositions: { %loop.2: Computable }
+; CHECK-NEXT:    --> {100,+,(1 + (3 * (zext i8 %x to i9)))}<%loop.2> U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop.2: Computable }
 ; CHECK-NEXT:    %zext = zext i8 %iv.2 to i9
-; CHECK-NEXT:    --> (zext i8 {100,+,(1 + (3 * ({-128,+,1}<nuw><nsw><%loop.1> umin %x)))}<%loop.2> to i9) U: [0,-256) S: [0,-256) --> {100,+,(1 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw>}<nuw><%loop.2> U: [100,0) S: [100,0) Exits: (zext i8 (100 + ((trunc i9 ((100 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> /u (1 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw>) to i8) * (1 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>)<u nuw>)<u nuw> to i9) LoopDispositions: { %loop.2: Computable }
+; CHECK-NEXT:    --> (zext i8 {100,+,(1 + (3 * ({-128,+,1}<nuw><nsw><%loop.1> umin %x)))}<%loop.2> to i9) U: [0,-256) S: [0,-256) --> (zext i8 {100,+,(1 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>}<nuw><%loop.2> to i9) U: [100,-256) S: [100,-256) Exits: <<Unknown>> LoopDispositions: { %loop.2: Computable }
 ; CHECK-NEXT:    %iv.2.next = add i8 %iv.2, %step
-; CHECK-NEXT:    --> {(101 + (3 * ({-128,+,1}<nuw><nsw><%loop.1> umin %x))),+,(1 + (3 * ({-128,+,1}<nuw><nsw><%loop.1> umin %x)))}<%loop.2> U: full-set S: full-set --> {(101 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>,+,(1 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>}<%loop.2> U: full-set S: full-set Exits: (101 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw> + ((trunc i9 ((100 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> /u (1 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw>) to i8) * (1 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>)) LoopDispositions: { %loop.2: Computable }
+; CHECK-NEXT:    --> {(101 + (3 * ({-128,+,1}<nuw><nsw><%loop.1> umin %x))),+,(1 + (3 * ({-128,+,1}<nuw><nsw><%loop.1> umin %x)))}<%loop.2> U: full-set S: full-set --> {(101 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>,+,(1 + (3 * ((-128 + %a)<u nuw> umin %x))<nuw><nsw>)<nuw><nsw>}<%loop.2> U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop.2: Computable }
 ; CHECK-NEXT:    %iv.2.ext.next = add i9 %iv.2.ext, %step.ext
-; CHECK-NEXT:    --> {(101 + (3 * (zext i8 %x to i9))),+,(1 + (3 * (zext i8 %x to i9)))}<%loop.2> U: full-set S: full-set Exits: (101 + (3 * (zext i8 %x to i9)) + ((1 + (3 * (zext i8 %x to i9))) * ((100 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> /u (1 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw>))) LoopDispositions: { %loop.2: Computable }
+; CHECK-NEXT:    --> {(101 + (3 * (zext i8 %x to i9))),+,(1 + (3 * (zext i8 %x to i9)))}<%loop.2> U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop.2: Computable }
 ; CHECK-NEXT:  Determining loop execution counts for: @zext_lt_addrec_at_scope_step
-; CHECK-NEXT:  Loop %loop.2: backedge-taken count is ((100 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> /u (1 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw>)
-; CHECK-NEXT:  Loop %loop.2: constant max backedge-taken count is i9 100
-; CHECK-NEXT:  Loop %loop.2: symbolic max backedge-taken count is ((100 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw> /u (1 + (3 * ((zext i8 (-128 + %a)<u nuw> to i9) umin (zext i8 %x to i9)))<nuw><nsw>)<nuw><nsw>)
-; CHECK-NEXT:  Loop %loop.2: Trip multiple is 1
+; CHECK-NEXT:  Loop %loop.2: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %loop.2: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %loop.2: Unpredictable symbolic max backedge-taken count.
 ; CHECK-NEXT:  Loop %loop.1: backedge-taken count is %a
 ; CHECK-NEXT:  Loop %loop.1: constant max backedge-taken count is i8 -125
 ; CHECK-NEXT:  Loop %loop.1: symbolic max backedge-taken count is %a
