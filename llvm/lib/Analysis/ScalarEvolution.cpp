@@ -9246,6 +9246,34 @@ ScalarEvolution::computeExitLimitFromCondFromBinOp(ExitLimitCacheTy &Cache,
                    {ArrayRef(EL0.Predicates), ArrayRef(EL1.Predicates)});
 }
 
+/// If \p End is a min (a max, if \p CountDown) of the given signedness, return
+/// the smallest constant distance C = Op - Start (Start - Op, if CountDown)
+/// over its operands Op. An IV starting at \p Start that moves towards End (up,
+/// or down if CountDown) without crossing the maximum (minimum) value of the
+/// given signedness reaches End after at most C steps of size one: if Op is
+/// ahead of Start, the mathematical value of Op - Start is C and End is between
+/// Start and Op; otherwise, End is not ahead of Start either. This bounds loops
+/// of the form
+///   for (i = s; i < min(n, s + C); ++i)
+/// as produced by loop tiling.
+static std::optional<APInt>
+getDistanceToMinMaxBound(ScalarEvolution &SE, const SCEV *Start,
+                         const SCEV *End, bool IsSigned, bool CountDown) {
+  SCEVTypes Kind = CountDown ? (IsSigned ? scSMaxExpr : scUMaxExpr)
+                             : (IsSigned ? scSMinExpr : scUMinExpr);
+  if (End->getSCEVType() != Kind)
+    return std::nullopt;
+  std::optional<APInt> MinDistance;
+  for (const SCEV *Op : End->operands()) {
+    std::optional<APInt> C = CountDown
+                                 ? SE.computeConstantDifference(Start, Op)
+                                 : SE.computeConstantDifference(Op, Start);
+    if (C)
+      MinDistance = MinDistance ? APIntOps::umin(*MinDistance, *C) : *C;
+  }
+  return MinDistance;
+}
+
 ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
     const Loop *L, ICmpInst *ExitCond, bool ExitIfTrue, bool ControlsOnlyExit,
     bool AllowPredicates) {
@@ -9366,9 +9394,38 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
     }
     ExitLimit EL = howFarToZero(getMinusSCEV(LHS, RHS), L, ControlsOnlyExit,
                                 AllowPredicates);
-    if (EL.hasAnyInfo())
-      return EL;
-    break;
+    if (!EL.hasAnyInfo())
+      break;
+    // If this is the only exit, the loop has no abnormal exits and LHS is a
+    // unit-step IV that does not wrap, every execution leaves the loop when
+    // LHS reaches RHS. This bounds the trip count by the distance to a min/max
+    // operand of RHS (see getDistanceToMinMaxBound). The IV must count up
+    // towards a min and down towards a max, without wrapping in the signedness
+    // of the min/max. Unsigned max bounds are not handled: with a step of -1,
+    // <nuw> only permits the step from 0 to UINT_MAX. i1 is excluded, as a step
+    // of 1 is also a step of -1.
+    const auto *IV = dyn_cast<SCEVAddRecExpr>(LHS);
+    const APInt *MaxBECount, *Step;
+    if (ControlsOnlyExit && isa<SCEVMinMaxExpr>(RHS) && IV &&
+        IV->getLoop() == L && getTypeSizeInBits(IV->getType()) > 1 &&
+        isLoopInvariant(RHS, L) &&
+        match(EL.ConstantMaxNotTaken, m_scev_APInt(MaxBECount)) &&
+        match(IV->getStepRecurrence(*this), m_scev_APInt(Step)) &&
+        loopHasNoAbnormalExits(L)) {
+      bool IsSigned = isa<SCEVSMinExpr, SCEVSMaxExpr>(RHS);
+      bool CountDown = isa<SCEVSMaxExpr, SCEVUMaxExpr>(RHS);
+      if ((IsSigned || !CountDown) &&
+          (IsSigned ? IV->hasNoSignedWrap() : IV->hasNoUnsignedWrap()) &&
+          (CountDown ? Step->isAllOnes() : Step->isOne())) {
+        std::optional<APInt> C = getDistanceToMinMaxBound(
+            *this, IV->getStart(), RHS, IsSigned, CountDown);
+        if (C && C->ult(*MaxBECount))
+          EL = ExitLimit(EL.ExactNotTaken, getConstant(*C),
+                         EL.SymbolicMaxNotTaken, /*MaxOrZero=*/false,
+                         EL.Predicates);
+      }
+    }
+    return EL;
   }
   case ICmpInst::ICMP_EQ: {                     // while (X == Y)
     // Convert to: while (X-Y == 0)
@@ -13306,6 +13363,12 @@ ScalarEvolution::computeMaxBECountForLT(const SCEV *Start, const SCEV *Stride,
   const SCEV *DeltaExpr =
       Invert ? getMinusSCEV(Start, End) : getMinusSCEV(End, Start);
   Delta = APIntOps::umin(Delta, getUnsignedRangeMax(DeltaExpr));
+
+  // A min (or max, if Invert) bound at a constant distance from Start also
+  // bounds the distance covered by the loop.
+  if (std::optional<APInt> C =
+          getDistanceToMinMaxBound(*this, Start, End, IsSigned, Invert))
+    Delta = APIntOps::umin(Delta, *C);
 
   return getUDivCeilSCEV(getConstant(Delta), getConstant(StrideForMaxBECount));
 }
