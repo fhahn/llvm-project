@@ -19,6 +19,7 @@
 #include "VPlanTransforms.h"
 #include "VPlanUtils.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/IR/ProfDataUtils.h"
 
 using namespace llvm;
 using namespace VPlanPatternMatch;
@@ -459,6 +460,21 @@ void VPPredicator::run() {
       // Mask all VPInstructions in the block.
       if (BlockMask)
         VPI.addMask(BlockMask);
+
+      // The branch weights of selects in conditional blocks only hold if the
+      // block executes, but the selects will always execute. Mark their profile
+      // as unknown. Blocks only masked by the header mask execute in every
+      // original iteration.
+      // TODO: Keep weights, if sunk to a replicate region with the same mask.
+      if (VPI.getOpcode() == Instruction::Select && BlockMask &&
+          !match(BlockMask, m_HeaderMask()) &&
+          VPI.getMetadata(LLVMContext::MD_prof)) {
+        if (MDNode *Unknown = getExplicitlyUnknownBranchWeightsIfProfiled(
+                *Plan.getIRFunction(), "loop-vectorize"))
+          VPI.setMetadata(LLVMContext::MD_prof, Unknown);
+        else
+          VPI.eraseMetadata(LLVMContext::MD_prof);
+      }
 
       // Drop the execution frequency of unmasked VPInstructions, as they
       // always execute.

@@ -72,8 +72,8 @@ define void @select_feeding_phi_not_profiled(ptr %a) {
 ; VF1IC2:  [[ENTRY:.*:]]
 ; VF1IC2:  [[VECTOR_PH:.*:]]
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
-; VF1IC2:    [[TMP9:%.*]] = select i1 [[TMP7:%.*]], i32 [[TMP3:%.*]], i32 7, !prof [[PROF1]]
-; VF1IC2:    [[TMP10:%.*]] = select i1 [[TMP8:%.*]], i32 [[TMP4:%.*]], i32 7, !prof [[PROF1]]
+; VF1IC2:    [[TMP9:%.*]] = select i1 [[TMP7:%.*]], i32 [[TMP3:%.*]], i32 7
+; VF1IC2:    [[TMP10:%.*]] = select i1 [[TMP8:%.*]], i32 [[TMP4:%.*]], i32 7
 ; VF1IC2:    [[PREDPHI:%.*]] = select i1 [[TMP5:%.*]], i32 [[TMP9]], i32 0
 ; VF1IC2:    [[PREDPHI1:%.*]] = select i1 [[TMP6:%.*]], i32 [[TMP10]], i32 0
 ; VF1IC2:    br i1 [[TMP11:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
@@ -159,6 +159,7 @@ exit:
 
 ; The select is sunk to the replicate region of the store, where its weights
 ; hold.
+; TODO: Keep the weights.
 define void @select_sunk_to_store(ptr %a) !prof !0 {
 ; VF4-LABEL: define void @select_sunk_to_store(
 ; VF4-SAME: ptr [[A:%.*]]) !prof [[PROF0]] {
@@ -289,14 +290,14 @@ exit:
 ; VF4: [[META4]] = !{!"llvm.loop.unroll.runtime.disable"}
 ; VF4: [[META5]] = !{!"llvm.loop.estimated_trip_count", i32 256}
 ; VF4: [[LOOP6]] = distinct !{[[LOOP6]], [[META3]], [[META4]]}
-; VF4: [[PROF7]] = !{!"branch_weights", i32 3, i32 5}
+; VF4: [[PROF7]] = !{!"unknown", !"loop-vectorize"}
 ; VF4: [[LOOP8]] = distinct !{[[LOOP8]], [[META3]], [[META4]], [[META5]]}
 ; VF4: [[PROF9]] = !{!"branch_weights", i32 214748365, i32 1932735283}
 ; VF4: [[LOOP10]] = distinct !{[[LOOP10]], [[META3]], [[META4]], [[META5]]}
 ; VF4: [[LOOP11]] = distinct !{[[LOOP11]], [[META3]], [[META4]], [[META5]]}
 ;.
 ; VF1IC2: [[PROF0]] = !{!"function_entry_count", i64 1000}
-; VF1IC2: [[PROF1]] = !{!"branch_weights", i32 3, i32 5}
+; VF1IC2: [[PROF1]] = !{!"unknown", !"loop-vectorize"}
 ; VF1IC2: [[PROF2]] = !{!"branch_weights", i32 1, i32 511}
 ; VF1IC2: [[LOOP3]] = distinct !{[[LOOP3]], [[META4:![0-9]+]], [[META5:![0-9]+]], [[META6:![0-9]+]]}
 ; VF1IC2: [[META4]] = !{!"llvm.loop.isvectorized", i32 1}
