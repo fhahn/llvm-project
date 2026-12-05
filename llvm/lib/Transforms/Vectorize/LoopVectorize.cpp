@@ -5676,8 +5676,20 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
   TTI.getUnrollingPreferences(OrigLoop, SE, UP, ORE);
   bool UnrollVectorizedLoop = UP.UnrollVectorizedLoop;
 
-  // Forget the original loop and block dispositions.
-  SE.forgetLoop(OrigLoop);
+  // Forget the original loop and block dispositions. An exit of the original
+  // loop may also leave parent loops, whose exiting blocks are then inside the
+  // original loop and are changed by vectorization. Forget the outermost loop
+  // left by any exit; forgetLoop also forgets its sub-loops, including the
+  // original loop.
+  Loop *LoopToForget = OrigLoop;
+  SmallVector<BasicBlock *> ExitBlocks;
+  OrigLoop->getUniqueExitBlocks(ExitBlocks);
+  for (BasicBlock *Exit : ExitBlocks) {
+    while (!LoopToForget->isOutermost() &&
+           !LoopToForget->getParentLoop()->contains(Exit))
+      LoopToForget = LoopToForget->getParentLoop();
+  }
+  SE.forgetLoop(LoopToForget);
   SE.forgetBlockAndLoopDispositions();
 
   //===------------------------------------------------===//
