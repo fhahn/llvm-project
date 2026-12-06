@@ -941,11 +941,6 @@ private:
   /// pairs.
   using ScalarCostsTy = MapVector<Instruction *, InstructionCost>;
 
-  /// A set containing all BasicBlocks that are known to present after
-  /// vectorization as a predicated block.
-  DenseMap<ElementCount, SmallPtrSet<BasicBlock *, 4>>
-      PredicatedBBsAfterVectorization;
-
   /// Records whether it is allowed to have the original scalar loop execute at
   /// least once. This may be needed as a fallback loop in case runtime
   /// aliasing/dependence checks fail, or to handle the tail/remainder
@@ -3658,7 +3653,6 @@ bool LoopVectorizationCostModel::useEmulatedMaskMemRefHack(
 void LoopVectorizationCostModel::collectInstsToScalarize(ElementCount VF) {
   assert(VF.isVector() && "Expected VF >= 2");
   assert(!InstsToScalarize.contains(VF) &&
-         !PredicatedBBsAfterVectorization.contains(VF) &&
          "Routine expected to be called once per VF");
 
   // Initialize a mapping for VF in InstsToScalalarize. If we find that it's
@@ -3687,12 +3681,6 @@ void LoopVectorizationCostModel::collectInstsToScalarize(ElementCount VF) {
             computePredInstDiscount(&I, ScalarCosts, VF) >= 0) {
           for (const auto &[I, IC] : ScalarCosts)
             ScalarCostsVF.insert({I, IC});
-        }
-        // Remember that BB will remain after vectorization.
-        PredicatedBBsAfterVectorization[VF].insert(BB);
-        for (auto *Pred : predecessors(BB)) {
-          if (Pred->getSingleSuccessor() == BB)
-            PredicatedBBsAfterVectorization[VF].insert(Pred);
         }
       }
   }
@@ -4474,34 +4462,6 @@ LoopVectorizationCostModel::getInstructionCost(Instruction *I,
     return 0;
   case Instruction::UncondBr:
   case Instruction::CondBr: {
-    // In cases of scalarized and predicated instructions, there will be VF
-    // predicated blocks in the vectorized loop. Each branch around these
-    // blocks requires also an extract of its vector compare i1 element.
-    // Note that the conditional branch from the loop latch will be replaced by
-    // a single branch controlling the loop, so there is no extra overhead from
-    // scalarization.
-    bool ScalarPredicatedBB = false;
-    CondBrInst *BI = dyn_cast<CondBrInst>(I);
-    if (VF.isVector() && BI &&
-        (PredicatedBBsAfterVectorization[VF].count(BI->getSuccessor(0)) ||
-         PredicatedBBsAfterVectorization[VF].count(BI->getSuccessor(1))) &&
-        BI->getParent() != TheLoop->getLoopLatch())
-      ScalarPredicatedBB = true;
-
-    if (ScalarPredicatedBB) {
-      // Not possible to scalarize scalable vector with predicated instructions.
-      if (VF.isScalable())
-        return InstructionCost::getInvalid();
-      // Return cost for branches around scalarized and predicated blocks.
-      auto *VecI1Ty =
-          VectorType::get(IntegerType::getInt1Ty(RetTy->getContext()), VF);
-      return (TTI.getScalarizationOverhead(
-                  VecI1Ty, APInt::getAllOnes(VF.getFixedValue()),
-                  /*Insert*/ false, /*Extract*/ true, Config.CostKind) +
-              (TTI.getCFInstrCost(Instruction::CondBr, Config.CostKind) *
-               VF.getFixedValue()));
-    }
-
     if (I->getParent() == TheLoop->getLoopLatch() || VF.isScalar())
       // The back-edge branch will remain, as will all scalar branches.
       return TTI.getCFInstrCost(Instruction::UncondBr, Config.CostKind);
