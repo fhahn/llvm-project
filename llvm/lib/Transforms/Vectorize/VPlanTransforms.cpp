@@ -2849,7 +2849,6 @@ void VPlanTransforms::optimize(VPlan &Plan) {
   RUN_VPLAN_PASS(removeDeadRecipes, Plan);
 
   RUN_VPLAN_PASS(createAndOptimizeReplicateRegions, Plan);
-  RUN_VPLAN_PASS(mergeBlocksIntoPredecessors, Plan);
   VPDominatorTree VPDT(Plan);
   RUN_VPLAN_PASS(licm, Plan, VPDT);
   RUN_VPLAN_PASS(cse, Plan, VPDT);
