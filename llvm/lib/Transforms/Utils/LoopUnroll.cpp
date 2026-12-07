@@ -1097,17 +1097,16 @@ llvm::UnrollLoop(Loop *L, UnrollLoopOptions ULO, LoopInfo *LI,
 
   // We are going to make changes to this loop. SCEV may be keeping cached info
   // about it, in particular about backedge taken count. The changes we make
-  // are guaranteed to invalidate this information for our loop. It is tempting
-  // to only invalidate the loop being unrolled, but it is incorrect as long as
-  // all exiting branches from all inner loops have impact on the outer loops,
-  // and if something changes inside them then any of outer loops may also
-  // change. When we forget outermost loop, we also forget all contained loops
-  // and this is what we need here.
+  // are guaranteed to invalidate this information for our loop. Enclosing
+  // loops keep the SCEVs of their values: unrolling preserves their meaning,
+  // and any value it deletes or replaces is dropped by SCEV's value handles.
+  // Their exit counts may name exiting blocks inside L or among its exit
+  // blocks, which unrolling can remove or change, so those are forgotten.
   if (SE) {
     if (ULO.ForgetAllSCEV)
       SE->forgetAllLoops();
     else {
-      SE->forgetTopmostLoop(L);
+      SE->forgetLoopAndEnclosingExitCounts(L);
       SE->forgetBlockAndLoopDispositions();
     }
   }

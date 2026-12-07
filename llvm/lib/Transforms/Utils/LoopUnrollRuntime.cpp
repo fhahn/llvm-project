@@ -1071,7 +1071,7 @@ bool llvm::UnrollRuntimeLoopRemainder(
 
   // If this loop is nested, then the loop unroller changes the code in the any
   // of its parent loops, so the Scalar Evolution pass needs to be run again.
-  SE->forgetTopmostLoop(L);
+  SE->forgetLoopAndEnclosingExitCounts(L);
 
   // Verify that the Dom Tree and Loop Info are correct.
 #if defined(EXPENSIVE_CHECKS) && !defined(NDEBUG)
