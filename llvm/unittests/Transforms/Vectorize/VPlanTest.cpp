@@ -1255,6 +1255,25 @@ TEST_F(VPRecipeTest, CastVPReplicateRecipeToVPUser) {
   delete Fn;
 }
 
+TEST_F(VPRecipeTest, ClonePredicatedVPReplicateRecipe) {
+  VPlan &Plan = getPlan();
+  IntegerType *Int32 = IntegerType::get(C, 32);
+  auto *AI = BinaryOperator::CreateAdd(PoisonValue::get(Int32),
+                                       PoisonValue::get(Int32));
+  VPValue *Op1 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 1));
+  VPValue *Op2 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 2));
+  VPValue *Mask = Plan.getOrAddLiveIn(ConstantInt::getTrue(C));
+  VPReplicateRecipe Recipe(AI, {Op1, Op2}, /*IsSingleScalar=*/false, Mask);
+
+  VPReplicateRecipe *Clone = Recipe.clone();
+  EXPECT_TRUE(Clone->isPredicated());
+  EXPECT_EQ(Clone->getNumOperands(), Recipe.getNumOperands());
+  EXPECT_EQ(Clone->getMask(), Mask);
+
+  delete Clone;
+  delete AI;
+}
+
 TEST_F(VPRecipeTest, CastVPBranchOnMaskRecipeToVPUser) {
   VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);

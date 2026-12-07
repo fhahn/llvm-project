@@ -3482,7 +3482,9 @@ public:
   static Type *computeScalarType(const Instruction *I,
                                  ArrayRef<VPValue *> Operands);
 
-  VPReplicateRecipe *clone() override { return cloneWithOperands(operands()); }
+  VPReplicateRecipe *clone() override {
+    return cloneWithOperands(operandsWithoutMask());
+  }
 
   VPReplicateRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
     return new VPReplicateRecipe(
