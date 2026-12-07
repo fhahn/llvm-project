@@ -16207,10 +16207,13 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   Guards.PreserveNSW = true;
   for (const SCEV *Expr : ExprsToRewrite) {
     const SCEV *RewriteTo = Guards.RewriteMap[Expr];
+    // A full range contains all ranges, no need to compute RewriteTo's range.
+    ConstantRange URange = SE.getUnsignedRange(Expr);
     Guards.PreserveNUW &=
-        SE.getUnsignedRange(Expr).contains(SE.getUnsignedRange(RewriteTo));
+        URange.isFullSet() || URange.contains(SE.getUnsignedRange(RewriteTo));
+    ConstantRange SRange = SE.getSignedRange(Expr);
     Guards.PreserveNSW &=
-        SE.getSignedRange(Expr).contains(SE.getSignedRange(RewriteTo));
+        SRange.isFullSet() || SRange.contains(SE.getSignedRange(RewriteTo));
   }
 
   // Now that all rewrite information is collect, rewrite the collected
