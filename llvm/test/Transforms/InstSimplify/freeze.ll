@@ -499,3 +499,14 @@ declare void @f1(i1)
 declare void @f2()
 declare void @f3(ptr)
 declare void @f4(i8)
+
+define i8 @freeze_assume_range(i8 %x) {
+; CHECK-LABEL: @freeze_assume_range(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i8 [[X:%.*]], i8 0, i8 10) ]
+; CHECK-NEXT:    [[X_FR:%.*]] = freeze i8 [[X]]
+; CHECK-NEXT:    ret i8 [[X_FR]]
+;
+  call void @llvm.assume(i1 true) [ "range"(i8 %x, i8 0, i8 10) ]
+  %x.fr = freeze i8 %x
+  ret i8 %x.fr
+}

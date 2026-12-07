@@ -95,6 +95,9 @@ llvm::getKnowledgeFromBundle(AssumeInst &Assume,
     case Attribute::None:
       Result.ArgValue = 0;
       break;
+    case Attribute::Range:
+      // A range cannot be represented as a single integer argument.
+      return RetainedKnowledge::none();
     default:
       llvm_unreachable("Attribute kind does not support argument");
     }
