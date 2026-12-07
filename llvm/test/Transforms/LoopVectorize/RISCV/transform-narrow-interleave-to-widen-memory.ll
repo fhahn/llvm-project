@@ -346,3 +346,245 @@ loop:
 exit:
   ret void
 }
+
+; The cost model chooses strided accesses over interleave groups, which could be
+; narrowed to wide loads and stores without tail folding.
+; TODO: Also consider interleave groups of strided accesses for narrowing.
+define void @load_store_interleave_group_i16_factor_8(ptr noalias %out, ptr noalias %in, i64 %n) vscale_range(2, 1024) {
+; CHECK-LABEL: define void @load_store_interleave_group_i16_factor_8(
+; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 4
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 4
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 6
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 6
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 8
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 10
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 10
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[IN]], i64 12
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[OUT]], i64 12
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[IN]], i64 14
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[OUT]], i64 14
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CURRENT_ITERATION_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[AVL:%.*]] = phi i64 [ [[N]], %[[VECTOR_PH]] ], [ [[AVL_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP14:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[AVL]], i32 8, i1 true)
+; CHECK-NEXT:    [[TMP15:%.*]] = shl i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP17:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP16]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 [[TMP15]]
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP17]], ptr align 2 [[TMP18]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr nuw i8, ptr [[TMP0]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP20:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP19]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr nuw i8, ptr [[TMP1]], i64 [[TMP15]]
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP20]], ptr align 2 [[TMP21]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr nuw i8, ptr [[TMP2]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP23:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP22]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr nuw i8, ptr [[TMP3]], i64 [[TMP15]]
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP23]], ptr align 2 [[TMP24]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr nuw i8, ptr [[TMP4]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP26:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP25]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr nuw i8, ptr [[TMP5]], i64 [[TMP15]]
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP26]], ptr align 2 [[TMP27]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr nuw i8, ptr [[TMP6]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP29:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP28]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr nuw i8, ptr [[TMP7]], i64 [[TMP15]]
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP29]], ptr align 2 [[TMP30]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP31:%.*]] = getelementptr nuw i8, ptr [[TMP8]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP32:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP31]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr nuw i8, ptr [[TMP9]], i64 [[TMP15]]
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP32]], ptr align 2 [[TMP33]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP10]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP35:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP34]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP11]], i64 [[TMP15]]
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP35]], ptr align 2 [[TMP36]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr i8, ptr [[TMP12]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP38:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP37]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP13]], i64 [[TMP15]]
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP38]], ptr align 2 [[TMP39]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP14]])
+; CHECK-NEXT:    [[TMP40:%.*]] = zext i32 [[TMP14]] to i64
+; CHECK-NEXT:    [[CURRENT_ITERATION_NEXT]] = add i64 [[TMP40]], [[INDEX]]
+; CHECK-NEXT:    [[AVL_NEXT]] = sub nuw i64 [[AVL]], [[TMP40]]
+; CHECK-NEXT:    [[TMP41:%.*]] = icmp eq i64 [[AVL_NEXT]], 0
+; CHECK-NEXT:    br i1 [[TMP41]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+; EPILOGUE-LABEL: define void @load_store_interleave_group_i16_factor_8(
+; EPILOGUE-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; EPILOGUE-NEXT:  [[ENTRY:.*]]:
+; EPILOGUE-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
+; EPILOGUE-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 3
+; EPILOGUE-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], [[TMP1]]
+; EPILOGUE-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; EPILOGUE:       [[VECTOR_PH]]:
+; EPILOGUE-NEXT:    [[N_MOD_VF:%.*]] = urem i64 [[N]], [[TMP1]]
+; EPILOGUE-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[N_MOD_VF]]
+; EPILOGUE-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
+; EPILOGUE-NEXT:    [[TMP3:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 2
+; EPILOGUE-NEXT:    [[TMP4:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 2
+; EPILOGUE-NEXT:    [[TMP42:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 4
+; EPILOGUE-NEXT:    [[TMP6:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 4
+; EPILOGUE-NEXT:    [[TMP7:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 6
+; EPILOGUE-NEXT:    [[TMP8:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 6
+; EPILOGUE-NEXT:    [[TMP9:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 8
+; EPILOGUE-NEXT:    [[TMP10:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 8
+; EPILOGUE-NEXT:    [[TMP11:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 10
+; EPILOGUE-NEXT:    [[TMP12:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 10
+; EPILOGUE-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[IN]], i64 12
+; EPILOGUE-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[OUT]], i64 12
+; EPILOGUE-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[IN]], i64 14
+; EPILOGUE-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[OUT]], i64 14
+; EPILOGUE-NEXT:    br label %[[VECTOR_BODY:.*]]
+; EPILOGUE:       [[VECTOR_BODY]]:
+; EPILOGUE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; EPILOGUE-NEXT:    [[TMP17:%.*]] = shl i64 [[INDEX]], 4
+; EPILOGUE-NEXT:    [[TMP18:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    [[TMP19:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP18]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP20:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP19]], ptr align 2 [[TMP20]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP21:%.*]] = getelementptr nuw i8, ptr [[TMP3]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    [[TMP22:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP21]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP23:%.*]] = getelementptr nuw i8, ptr [[TMP4]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP22]], ptr align 2 [[TMP23]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP24:%.*]] = getelementptr nuw i8, ptr [[TMP42]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    [[TMP25:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP24]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP26:%.*]] = getelementptr nuw i8, ptr [[TMP6]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP25]], ptr align 2 [[TMP26]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP27:%.*]] = getelementptr nuw i8, ptr [[TMP7]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    [[TMP28:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP27]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP29:%.*]] = getelementptr nuw i8, ptr [[TMP8]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP28]], ptr align 2 [[TMP29]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP30:%.*]] = getelementptr nuw i8, ptr [[TMP9]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    [[TMP31:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP30]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP32:%.*]] = getelementptr nuw i8, ptr [[TMP10]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP31]], ptr align 2 [[TMP32]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP33:%.*]] = getelementptr nuw i8, ptr [[TMP11]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    [[TMP34:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP33]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP35:%.*]] = getelementptr nuw i8, ptr [[TMP12]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP34]], ptr align 2 [[TMP35]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP13]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    [[TMP37:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP36]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP14]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP37]], ptr align 2 [[TMP38]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP15]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    [[TMP40:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP39]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP16]], i64 [[TMP17]]
+; EPILOGUE-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP40]], ptr align 2 [[TMP41]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
+; EPILOGUE-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
+; EPILOGUE-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; EPILOGUE-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; EPILOGUE:       [[MIDDLE_BLOCK]]:
+; EPILOGUE-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; EPILOGUE-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; EPILOGUE:       [[SCALAR_PH]]:
+; EPILOGUE-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; EPILOGUE-NEXT:    br label %[[LOOP:.*]]
+; EPILOGUE:       [[LOOP]]:
+; EPILOGUE-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; EPILOGUE-NEXT:    [[BASE:%.*]] = shl nuw nsw i64 [[IV]], 3
+; EPILOGUE-NEXT:    [[GEP_IN_0:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[BASE]]
+; EPILOGUE-NEXT:    [[L_0:%.*]] = load i16, ptr [[GEP_IN_0]], align 2
+; EPILOGUE-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[BASE]]
+; EPILOGUE-NEXT:    store i16 [[L_0]], ptr [[GEP_OUT_0]], align 2
+; EPILOGUE-NEXT:    [[OFF_1:%.*]] = or disjoint i64 [[BASE]], 1
+; EPILOGUE-NEXT:    [[GEP_IN_1:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[OFF_1]]
+; EPILOGUE-NEXT:    [[L_1:%.*]] = load i16, ptr [[GEP_IN_1]], align 2
+; EPILOGUE-NEXT:    [[GEP_OUT_1:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[OFF_1]]
+; EPILOGUE-NEXT:    store i16 [[L_1]], ptr [[GEP_OUT_1]], align 2
+; EPILOGUE-NEXT:    [[OFF_2:%.*]] = or disjoint i64 [[BASE]], 2
+; EPILOGUE-NEXT:    [[GEP_IN_2:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[OFF_2]]
+; EPILOGUE-NEXT:    [[L_2:%.*]] = load i16, ptr [[GEP_IN_2]], align 2
+; EPILOGUE-NEXT:    [[GEP_OUT_2:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[OFF_2]]
+; EPILOGUE-NEXT:    store i16 [[L_2]], ptr [[GEP_OUT_2]], align 2
+; EPILOGUE-NEXT:    [[OFF_3:%.*]] = or disjoint i64 [[BASE]], 3
+; EPILOGUE-NEXT:    [[GEP_IN_3:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[OFF_3]]
+; EPILOGUE-NEXT:    [[L_3:%.*]] = load i16, ptr [[GEP_IN_3]], align 2
+; EPILOGUE-NEXT:    [[GEP_OUT_3:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[OFF_3]]
+; EPILOGUE-NEXT:    store i16 [[L_3]], ptr [[GEP_OUT_3]], align 2
+; EPILOGUE-NEXT:    [[OFF_4:%.*]] = or disjoint i64 [[BASE]], 4
+; EPILOGUE-NEXT:    [[GEP_IN_4:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[OFF_4]]
+; EPILOGUE-NEXT:    [[L_4:%.*]] = load i16, ptr [[GEP_IN_4]], align 2
+; EPILOGUE-NEXT:    [[GEP_OUT_4:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[OFF_4]]
+; EPILOGUE-NEXT:    store i16 [[L_4]], ptr [[GEP_OUT_4]], align 2
+; EPILOGUE-NEXT:    [[OFF_5:%.*]] = or disjoint i64 [[BASE]], 5
+; EPILOGUE-NEXT:    [[GEP_IN_5:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[OFF_5]]
+; EPILOGUE-NEXT:    [[L_5:%.*]] = load i16, ptr [[GEP_IN_5]], align 2
+; EPILOGUE-NEXT:    [[GEP_OUT_5:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[OFF_5]]
+; EPILOGUE-NEXT:    store i16 [[L_5]], ptr [[GEP_OUT_5]], align 2
+; EPILOGUE-NEXT:    [[OFF_6:%.*]] = or disjoint i64 [[BASE]], 6
+; EPILOGUE-NEXT:    [[GEP_IN_6:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[OFF_6]]
+; EPILOGUE-NEXT:    [[L_6:%.*]] = load i16, ptr [[GEP_IN_6]], align 2
+; EPILOGUE-NEXT:    [[GEP_OUT_6:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[OFF_6]]
+; EPILOGUE-NEXT:    store i16 [[L_6]], ptr [[GEP_OUT_6]], align 2
+; EPILOGUE-NEXT:    [[OFF_7:%.*]] = or disjoint i64 [[BASE]], 7
+; EPILOGUE-NEXT:    [[GEP_IN_7:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[OFF_7]]
+; EPILOGUE-NEXT:    [[L_7:%.*]] = load i16, ptr [[GEP_IN_7]], align 2
+; EPILOGUE-NEXT:    [[GEP_OUT_7:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[OFF_7]]
+; EPILOGUE-NEXT:    store i16 [[L_7]], ptr [[GEP_OUT_7]], align 2
+; EPILOGUE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; EPILOGUE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; EPILOGUE-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP9:![0-9]+]]
+; EPILOGUE:       [[EXIT]]:
+; EPILOGUE-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %base = shl nuw nsw i64 %iv, 3
+  %gep.in.0 = getelementptr inbounds nuw i16, ptr %in, i64 %base
+  %l.0 = load i16, ptr %gep.in.0, align 2
+  %gep.out.0 = getelementptr inbounds nuw i16, ptr %out, i64 %base
+  store i16 %l.0, ptr %gep.out.0, align 2
+  %off.1 = or disjoint i64 %base, 1
+  %gep.in.1 = getelementptr inbounds nuw i16, ptr %in, i64 %off.1
+  %l.1 = load i16, ptr %gep.in.1, align 2
+  %gep.out.1 = getelementptr inbounds nuw i16, ptr %out, i64 %off.1
+  store i16 %l.1, ptr %gep.out.1, align 2
+  %off.2 = or disjoint i64 %base, 2
+  %gep.in.2 = getelementptr inbounds nuw i16, ptr %in, i64 %off.2
+  %l.2 = load i16, ptr %gep.in.2, align 2
+  %gep.out.2 = getelementptr inbounds nuw i16, ptr %out, i64 %off.2
+  store i16 %l.2, ptr %gep.out.2, align 2
+  %off.3 = or disjoint i64 %base, 3
+  %gep.in.3 = getelementptr inbounds nuw i16, ptr %in, i64 %off.3
+  %l.3 = load i16, ptr %gep.in.3, align 2
+  %gep.out.3 = getelementptr inbounds nuw i16, ptr %out, i64 %off.3
+  store i16 %l.3, ptr %gep.out.3, align 2
+  %off.4 = or disjoint i64 %base, 4
+  %gep.in.4 = getelementptr inbounds nuw i16, ptr %in, i64 %off.4
+  %l.4 = load i16, ptr %gep.in.4, align 2
+  %gep.out.4 = getelementptr inbounds nuw i16, ptr %out, i64 %off.4
+  store i16 %l.4, ptr %gep.out.4, align 2
+  %off.5 = or disjoint i64 %base, 5
+  %gep.in.5 = getelementptr inbounds nuw i16, ptr %in, i64 %off.5
+  %l.5 = load i16, ptr %gep.in.5, align 2
+  %gep.out.5 = getelementptr inbounds nuw i16, ptr %out, i64 %off.5
+  store i16 %l.5, ptr %gep.out.5, align 2
+  %off.6 = or disjoint i64 %base, 6
+  %gep.in.6 = getelementptr inbounds nuw i16, ptr %in, i64 %off.6
+  %l.6 = load i16, ptr %gep.in.6, align 2
+  %gep.out.6 = getelementptr inbounds nuw i16, ptr %out, i64 %off.6
+  store i16 %l.6, ptr %gep.out.6, align 2
+  %off.7 = or disjoint i64 %base, 7
+  %gep.in.7 = getelementptr inbounds nuw i16, ptr %in, i64 %off.7
+  %l.7 = load i16, ptr %gep.in.7, align 2
+  %gep.out.7 = getelementptr inbounds nuw i16, ptr %out, i64 %off.7
+  store i16 %l.7, ptr %gep.out.7, align 2
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

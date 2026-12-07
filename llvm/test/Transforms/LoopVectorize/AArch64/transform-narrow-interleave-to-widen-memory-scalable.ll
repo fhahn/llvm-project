@@ -641,6 +641,92 @@ exit:
   ret void
 }
 
+; The cost model chooses gathers and scatters over interleave groups for
+; scalable VFs, which can be narrowed to wide loads and stores.
+define void @test_8xi16_gather_scatter(ptr noalias %out, ptr noalias %in, i64 %n) vscale_range(1,16) {
+; CHECK-LABEL: define void @test_8xi16_gather_scatter(
+; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 8
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = shl nuw nsw i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i16, ptr [[IN]], i64 [[TMP0]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i16>, ptr [[TMP1]], align 2
+; CHECK-NEXT:    [[TMP2:%.*]] = add nsw <8 x i16> [[WIDE_LOAD]], splat (i16 3)
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i16, ptr [[OUT]], i64 [[TMP0]]
+; CHECK-NEXT:    store <8 x i16> [[TMP2]], ptr [[TMP3]], align 2
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP26:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br [[EXIT:label %.*]]
+; CHECK:       [[SCALAR_PH]]:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %base = shl nuw nsw i64 %iv, 3
+  %gep.in.0 = getelementptr inbounds nuw i16, ptr %in, i64 %base
+  %l.0 = load i16, ptr %gep.in.0, align 2
+  %a.0 = add nsw i16 %l.0, 3
+  %gep.out.0 = getelementptr inbounds nuw i16, ptr %out, i64 %base
+  store i16 %a.0, ptr %gep.out.0, align 2
+  %off.1 = or disjoint i64 %base, 1
+  %gep.in.1 = getelementptr inbounds nuw i16, ptr %in, i64 %off.1
+  %l.1 = load i16, ptr %gep.in.1, align 2
+  %a.1 = add nsw i16 %l.1, 3
+  %gep.out.1 = getelementptr inbounds nuw i16, ptr %out, i64 %off.1
+  store i16 %a.1, ptr %gep.out.1, align 2
+  %off.2 = or disjoint i64 %base, 2
+  %gep.in.2 = getelementptr inbounds nuw i16, ptr %in, i64 %off.2
+  %l.2 = load i16, ptr %gep.in.2, align 2
+  %a.2 = add nsw i16 %l.2, 3
+  %gep.out.2 = getelementptr inbounds nuw i16, ptr %out, i64 %off.2
+  store i16 %a.2, ptr %gep.out.2, align 2
+  %off.3 = or disjoint i64 %base, 3
+  %gep.in.3 = getelementptr inbounds nuw i16, ptr %in, i64 %off.3
+  %l.3 = load i16, ptr %gep.in.3, align 2
+  %a.3 = add nsw i16 %l.3, 3
+  %gep.out.3 = getelementptr inbounds nuw i16, ptr %out, i64 %off.3
+  store i16 %a.3, ptr %gep.out.3, align 2
+  %off.4 = or disjoint i64 %base, 4
+  %gep.in.4 = getelementptr inbounds nuw i16, ptr %in, i64 %off.4
+  %l.4 = load i16, ptr %gep.in.4, align 2
+  %a.4 = add nsw i16 %l.4, 3
+  %gep.out.4 = getelementptr inbounds nuw i16, ptr %out, i64 %off.4
+  store i16 %a.4, ptr %gep.out.4, align 2
+  %off.5 = or disjoint i64 %base, 5
+  %gep.in.5 = getelementptr inbounds nuw i16, ptr %in, i64 %off.5
+  %l.5 = load i16, ptr %gep.in.5, align 2
+  %a.5 = add nsw i16 %l.5, 3
+  %gep.out.5 = getelementptr inbounds nuw i16, ptr %out, i64 %off.5
+  store i16 %a.5, ptr %gep.out.5, align 2
+  %off.6 = or disjoint i64 %base, 6
+  %gep.in.6 = getelementptr inbounds nuw i16, ptr %in, i64 %off.6
+  %l.6 = load i16, ptr %gep.in.6, align 2
+  %a.6 = add nsw i16 %l.6, 3
+  %gep.out.6 = getelementptr inbounds nuw i16, ptr %out, i64 %off.6
+  store i16 %a.6, ptr %gep.out.6, align 2
+  %off.7 = or disjoint i64 %base, 7
+  %gep.in.7 = getelementptr inbounds nuw i16, ptr %in, i64 %off.7
+  %l.7 = load i16, ptr %gep.in.7, align 2
+  %a.7 = add nsw i16 %l.7, 3
+  %gep.out.7 = getelementptr inbounds nuw i16, ptr %out, i64 %off.7
+  store i16 %a.7, ptr %gep.out.7, align 2
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 !0 = distinct !{!0, !1, !2}
 !1 = !{!"llvm.loop.vectorize.width", i32 4}
 !2 = !{!"llvm.loop.vectorize.scalable.enable"}
