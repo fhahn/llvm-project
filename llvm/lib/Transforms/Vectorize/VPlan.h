@@ -3484,8 +3484,12 @@ public:
   static Type *computeScalarType(const Instruction *I,
                                  ArrayRef<VPValue *> Operands);
 
-  VPReplicateRecipe *clone() override { return cloneWithOperands(operands()); }
+  VPReplicateRecipe *clone() override {
+    return cloneWithOperands(operandsWithoutMask());
+  }
 
+  /// Clone the recipe with \p NewOperands, which must not include the mask. A
+  /// predicated recipe keeps its mask.
   VPReplicateRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
     return new VPReplicateRecipe(
         getUnderlyingInstr(), NewOperands, IsSingleScalar,
