@@ -15700,6 +15700,10 @@ void ScalarEvolution::LoopGuards::collectFromPHI(
     if (!SE.DT.isReachableFromEntry(InBlock))
       return {nullptr, scCouldNotCompute};
 
+    // Constants are never rewritten, no need to collect guards for them.
+    if (isa<ConstantInt>(Phi.getIncomingValue(IncomingIdx)))
+      return {nullptr, scCouldNotCompute};
+
     auto [G, Inserted] = IncomingGuards.try_emplace(InBlock, LoopGuards(SE));
     if (Inserted)
       collectFromBlock(SE, G->second, Phi.getParent(), InBlock, VisitedBlocks,
