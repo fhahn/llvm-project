@@ -16356,8 +16356,8 @@ const SCEV *ScalarEvolution::LoopGuards::rewrite(
           if (match(Expr->getOperand(0), m_scev_AllOnes())) {
             S = lookup(Expr->getOperand(1));
           } else {
-            const SCEV *NewC =
-                SE.getAddExpr(Expr->getOperand(0), SE.getOne(Expr->getType()));
+            const SCEV *NewC = SE.getConstant(
+                cast<SCEVConstant>(Expr->getOperand(0))->getAPInt() + 1);
             S = lookup(SE.getAddExpr(NewC, Expr->getOperand(1)));
           }
           if (S)
