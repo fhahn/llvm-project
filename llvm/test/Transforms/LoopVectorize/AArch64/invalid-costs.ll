@@ -171,5 +171,150 @@ exit:
   ret void
 }
 
+; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 1): frem
+; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 2): frem
+; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 4): frem
+; The cost of frem is invalid for all scalable VFs. The interleave groups can be
+; narrowed for vscale x 4, which is moved to a separate VPlan. The remarks start
+; with the smallest VF.
+define void @narrowed_group_with_invalid_costs(ptr noalias %dst, ptr noalias %src, i64 %n) #2 {
+; CHECK-LABEL: define void @narrowed_group_with_invalid_costs(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]]) #[[ATTR2:[0-9]+]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 1
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[SRC]], i64 [[INDEX]], i64 0
+; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <8 x float>, ptr [[TMP1]], align 4
+; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <8 x float> [[WIDE_VEC]], <8 x float> poison, <2 x i32> <i32 0, i32 4>
+; CHECK-NEXT:    [[STRIDED_VEC1:%.*]] = shufflevector <8 x float> [[WIDE_VEC]], <8 x float> poison, <2 x i32> <i32 1, i32 5>
+; CHECK-NEXT:    [[STRIDED_VEC2:%.*]] = shufflevector <8 x float> [[WIDE_VEC]], <8 x float> poison, <2 x i32> <i32 2, i32 6>
+; CHECK-NEXT:    [[STRIDED_VEC3:%.*]] = shufflevector <8 x float> [[WIDE_VEC]], <8 x float> poison, <2 x i32> <i32 3, i32 7>
+; CHECK-NEXT:    [[TMP2:%.*]] = frem <2 x float> [[STRIDED_VEC]], splat (float 3.000000e+00)
+; CHECK-NEXT:    [[TMP3:%.*]] = frem <2 x float> [[STRIDED_VEC1]], splat (float 3.000000e+00)
+; CHECK-NEXT:    [[TMP4:%.*]] = frem <2 x float> [[STRIDED_VEC2]], splat (float 3.000000e+00)
+; CHECK-NEXT:    [[TMP5:%.*]] = frem <2 x float> [[STRIDED_VEC3]], splat (float 3.000000e+00)
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[DST]], i64 [[INDEX]], i64 0
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <2 x float> [[TMP2]], <2 x float> [[TMP3]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <2 x float> [[TMP4]], <2 x float> [[TMP5]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <4 x float> [[TMP7]], <4 x float> [[TMP8]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = shufflevector <8 x float> [[TMP9]], <8 x float> poison, <8 x i32> <i32 0, i32 2, i32 4, i32 6, i32 1, i32 3, i32 5, i32 7>
+; CHECK-NEXT:    store <8 x float> [[INTERLEAVED_VEC]], ptr [[TMP6]], align 4
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
+; CHECK:       [[SCALAR_PH]]:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.0 = getelementptr inbounds nuw [4 x float], ptr %src, i64 %iv, i64 0
+  %l.0 = load float, ptr %gep.0, align 4
+  %gep.1 = getelementptr inbounds nuw [4 x float], ptr %src, i64 %iv, i64 1
+  %l.1 = load float, ptr %gep.1, align 4
+  %gep.2 = getelementptr inbounds nuw [4 x float], ptr %src, i64 %iv, i64 2
+  %l.2 = load float, ptr %gep.2, align 4
+  %gep.3 = getelementptr inbounds nuw [4 x float], ptr %src, i64 %iv, i64 3
+  %l.3 = load float, ptr %gep.3, align 4
+  %r.0 = frem float %l.0, 3.0
+  %r.1 = frem float %l.1, 3.0
+  %r.2 = frem float %l.2, 3.0
+  %r.3 = frem float %l.3, 3.0
+  %gep.dst.0 = getelementptr inbounds nuw [4 x float], ptr %dst, i64 %iv, i64 0
+  store float %r.0, ptr %gep.dst.0, align 4
+  %gep.dst.1 = getelementptr inbounds nuw [4 x float], ptr %dst, i64 %iv, i64 1
+  store float %r.1, ptr %gep.dst.1, align 4
+  %gep.dst.2 = getelementptr inbounds nuw [4 x float], ptr %dst, i64 %iv, i64 2
+  store float %r.2, ptr %gep.dst.2, align 4
+  %gep.dst.3 = getelementptr inbounds nuw [4 x float], ptr %dst, i64 %iv, i64 3
+  store float %r.3, ptr %gep.dst.3, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 1): frem
+; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 4): frem
+; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 2): frem
+; Same as above, but the groups can be narrowed for vscale x 2. The load of %p is
+; hoisted, but its type increases the largest VF to vscale x 4.
+; TODO: The remarks should also start with the smallest VF.
+define void @narrowed_group_with_invalid_costs_not_largest_vf(ptr noalias %dst, ptr noalias %src, ptr noalias %p, i64 %n) #2 {
+; CHECK-LABEL: define void @narrowed_group_with_invalid_costs_not_largest_vf(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], ptr noalias [[P:%.*]], i64 [[N:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[P]], align 4, !alias.scope [[META8:![0-9]+]]
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x float> poison, float [[TMP1]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x float> [[BROADCAST_SPLATINSERT]], <4 x float> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = fpext <4 x float> [[BROADCAST_SPLAT]] to <4 x double>
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw [2 x double], ptr [[SRC]], i64 [[INDEX]], i64 0
+; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <8 x double>, ptr [[TMP3]], align 8
+; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <8 x double> [[WIDE_VEC]], <8 x double> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
+; CHECK-NEXT:    [[STRIDED_VEC1:%.*]] = shufflevector <8 x double> [[WIDE_VEC]], <8 x double> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
+; CHECK-NEXT:    [[TMP4:%.*]] = frem <4 x double> [[STRIDED_VEC]], [[TMP2]]
+; CHECK-NEXT:    [[TMP5:%.*]] = frem <4 x double> [[STRIDED_VEC1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw [2 x double], ptr [[DST]], i64 [[INDEX]], i64 0
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x double> [[TMP4]], <4 x double> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = shufflevector <8 x double> [[TMP7]], <8 x double> poison, <8 x i32> <i32 0, i32 4, i32 1, i32 5, i32 2, i32 6, i32 3, i32 7>
+; CHECK-NEXT:    store <8 x double> [[INTERLEAVED_VEC]], ptr [[TMP6]], align 8, !noalias [[META8]]
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP11:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
+; CHECK:       [[SCALAR_PH]]:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %l.p = load float, ptr %p, align 4, !alias.scope !0
+  %ext = fpext float %l.p to double
+  %gep.0 = getelementptr inbounds nuw [2 x double], ptr %src, i64 %iv, i64 0
+  %l.0 = load double, ptr %gep.0, align 8
+  %gep.1 = getelementptr inbounds nuw [2 x double], ptr %src, i64 %iv, i64 1
+  %l.1 = load double, ptr %gep.1, align 8
+  %r.0 = frem double %l.0, %ext
+  %r.1 = frem double %l.1, %ext
+  %gep.dst.0 = getelementptr inbounds nuw [2 x double], ptr %dst, i64 %iv, i64 0
+  store double %r.0, ptr %gep.dst.0, align 8, !noalias !0
+  %gep.dst.1 = getelementptr inbounds nuw [2 x double], ptr %dst, i64 %iv, i64 1
+  store double %r.1, ptr %gep.dst.1, align 8, !noalias !0
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 attributes #0 = { "target-cpu"="neoverse-512tvb" vscale_range(1,16) }
 attributes #1 = { vscale_range(1, 16) "target-features"="+sve,+sme" "aarch64_pstate_sm_enabled" }
+attributes #2 = { "target-features"="+sve" }
+
+!0 = !{!1}
+!1 = distinct !{!1, !2}
+!2 = distinct !{!2}
