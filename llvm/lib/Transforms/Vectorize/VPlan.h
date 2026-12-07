@@ -5115,6 +5115,15 @@ public:
   VPSymbolicValue &getVF() { return VF; };
   const VPSymbolicValue &getVF() const { return VF; };
 
+  /// Returns the number of original iterations processed per part for \p VF:
+  /// 1 (or vscale) if narrowInterleaveGroups replaced VF, and \p VF otherwise.
+  /// Must be called before unrolling.
+  ElementCount getEffectiveVF(ElementCount VF) const {
+    assert(!UF.isMaterialized() && "must be called before unrolling");
+    return getVF().isMaterialized() ? ElementCount::get(1, VF.isScalable())
+                                    : VF;
+  }
+
   /// Returns the UF of the vector loop region.
   VPSymbolicValue &getUF() { return UF; };
 
