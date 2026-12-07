@@ -8600,6 +8600,29 @@ void ScalarEvolution::forgetTopmostLoop(const Loop *L) {
   forgetLoop(L->getOutermostLoop());
 }
 
+void ScalarEvolution::forgetLoopAndEnclosingExitCounts(const Loop *L) {
+  forgetLoop(L);
+  // An enclosing loop has exiting blocks inside L or among its exit blocks iff
+  // an exit block of L or one of its successors is outside it. Its exit counts
+  // may then depend on blocks the client changed, even if no exit count is
+  // known for them. Loops are nested, so these are the innermost enclosing
+  // loops up to the first one containing all of them.
+  SmallVector<BasicBlock *> ExitBlocks;
+  L->getUniqueExitBlocks(ExitBlocks);
+  auto IsLeft = [&ExitBlocks](const Loop *P) {
+    return any_of(ExitBlocks, [P](BasicBlock *Exit) {
+      return !P->contains(Exit) ||
+             any_of(successors(Exit),
+                    [P](BasicBlock *Succ) { return !P->contains(Succ); });
+    });
+  };
+  for (const Loop *P = L->getParentLoop(); P && IsLeft(P);
+       P = P->getParentLoop()) {
+    forgetBackedgeTakenCounts(P, /*Predicated=*/false);
+    forgetBackedgeTakenCounts(P, /*Predicated=*/true);
+  }
+}
+
 void ScalarEvolution::forgetValue(Value *V) {
   Instruction *I = dyn_cast<Instruction>(V);
   if (!I) return;
