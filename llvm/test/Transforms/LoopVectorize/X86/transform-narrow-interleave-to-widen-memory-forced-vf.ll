@@ -2,6 +2,9 @@
 ; RUN: opt -p loop-vectorize -force-vector-width=8 -S %s | FileCheck --check-prefix=VF8 %s
 ; RUN: opt -p loop-vectorize -epilogue-vectorization-force-VF=8 -S %s | FileCheck --check-prefix=EPI-VF8 %s
 ; RUN: opt -p loop-vectorize -force-vector-width=16 -epilogue-vectorization-force-VF=8 -S %s | FileCheck --check-prefix=VF16-EPI-VF8 %s
+; RUN: opt -p loop-vectorize -force-vector-width=8 -epilogue-vectorization-force-VF=16 -S %s | FileCheck --check-prefix=VF8-EPI-VF16 %s
+; RUN: opt -p loop-vectorize -force-vector-width=8 -epilogue-vectorization-force-VF=8 -S %s | FileCheck --check-prefix=VF8-EPI-VF8 %s
+; RUN: opt -p loop-vectorize -force-vector-width=8 -force-vector-interleave=2 -epilogue-vectorization-force-VF=8 -S %s | FileCheck --check-prefix=VF8-IC2-EPI-VF8 %s
 
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux"
@@ -12,67 +15,44 @@ define void @test_8xi32_gather_scatter(ptr noalias %out, ptr noalias %in, i64 %n
 ; VF8-LABEL: define void @test_8xi32_gather_scatter(
 ; VF8-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; VF8-NEXT:  [[ENTRY:.*]]:
-; VF8-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 8
+; VF8-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 32
 ; VF8-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; VF8:       [[VECTOR_PH]]:
-; VF8-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 7
+; VF8-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
 ; VF8-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; VF8-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF8:       [[VECTOR_BODY]]:
 ; VF8-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; VF8-NEXT:    [[VEC_IND:%.*]] = phi <8 x i64> [ <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; VF8-NEXT:    [[TMP1:%.*]] = shl nuw nsw <8 x i64> [[VEC_IND]], splat (i64 3)
-; VF8-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP1]]
-; VF8-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF8-NEXT:    [[TMP2:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER]], splat (i32 3)
-; VF8-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP1]]
-; VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP2]], <8 x ptr> align 4 [[WIDE_GEP1]], <8 x i1> splat (i1 true))
-; VF8-NEXT:    [[TMP3:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 1)
-; VF8-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP3]]
-; VF8-NEXT:    [[WIDE_MASKED_GATHER3:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP2]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF8-NEXT:    [[TMP4:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER3]], splat (i32 3)
-; VF8-NEXT:    [[WIDE_GEP4:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP3]]
-; VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP4]], <8 x ptr> align 4 [[WIDE_GEP4]], <8 x i1> splat (i1 true))
-; VF8-NEXT:    [[TMP5:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 2)
-; VF8-NEXT:    [[WIDE_GEP5:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP5]]
-; VF8-NEXT:    [[WIDE_MASKED_GATHER6:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP5]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF8-NEXT:    [[TMP6:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER6]], splat (i32 3)
-; VF8-NEXT:    [[WIDE_GEP7:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP5]]
-; VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP6]], <8 x ptr> align 4 [[WIDE_GEP7]], <8 x i1> splat (i1 true))
-; VF8-NEXT:    [[TMP7:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 3)
-; VF8-NEXT:    [[WIDE_GEP8:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP7]]
-; VF8-NEXT:    [[WIDE_MASKED_GATHER9:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP8]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF8-NEXT:    [[TMP8:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER9]], splat (i32 3)
-; VF8-NEXT:    [[WIDE_GEP10:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP7]]
-; VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP8]], <8 x ptr> align 4 [[WIDE_GEP10]], <8 x i1> splat (i1 true))
-; VF8-NEXT:    [[TMP9:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 4)
-; VF8-NEXT:    [[WIDE_GEP11:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP9]]
-; VF8-NEXT:    [[WIDE_MASKED_GATHER12:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP11]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF8-NEXT:    [[TMP10:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER12]], splat (i32 3)
-; VF8-NEXT:    [[WIDE_GEP13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP9]]
-; VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP10]], <8 x ptr> align 4 [[WIDE_GEP13]], <8 x i1> splat (i1 true))
-; VF8-NEXT:    [[TMP11:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 5)
-; VF8-NEXT:    [[WIDE_GEP14:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP11]]
-; VF8-NEXT:    [[WIDE_MASKED_GATHER15:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP14]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF8-NEXT:    [[TMP12:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER15]], splat (i32 3)
-; VF8-NEXT:    [[WIDE_GEP16:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP11]]
-; VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP12]], <8 x ptr> align 4 [[WIDE_GEP16]], <8 x i1> splat (i1 true))
-; VF8-NEXT:    [[TMP13:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 6)
-; VF8-NEXT:    [[WIDE_GEP17:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP13]]
-; VF8-NEXT:    [[WIDE_MASKED_GATHER18:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP17]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF8-NEXT:    [[TMP14:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER18]], splat (i32 3)
-; VF8-NEXT:    [[WIDE_GEP19:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP13]]
-; VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP14]], <8 x ptr> align 4 [[WIDE_GEP19]], <8 x i1> splat (i1 true))
-; VF8-NEXT:    [[TMP15:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 7)
-; VF8-NEXT:    [[WIDE_GEP20:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP15]]
-; VF8-NEXT:    [[WIDE_MASKED_GATHER21:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP20]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF8-NEXT:    [[TMP16:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER21]], splat (i32 3)
-; VF8-NEXT:    [[WIDE_GEP22:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP15]]
-; VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP16]], <8 x ptr> align 4 [[WIDE_GEP22]], <8 x i1> splat (i1 true))
-; VF8-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
-; VF8-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <8 x i64> [[VEC_IND]], splat (i64 8)
-; VF8-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; VF8-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; VF8-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; VF8-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 2
+; VF8-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 3
+; VF8-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 3
+; VF8-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[TMP1]], 3
+; VF8-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP2]], 3
+; VF8-NEXT:    [[TMP7:%.*]] = shl nuw nsw i64 [[TMP3]], 3
+; VF8-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP4]]
+; VF8-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP5]]
+; VF8-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP6]]
+; VF8-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP7]]
+; VF8-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP8]], align 4
+; VF8-NEXT:    [[WIDE_LOAD1:%.*]] = load <8 x i32>, ptr [[TMP9]], align 4
+; VF8-NEXT:    [[WIDE_LOAD2:%.*]] = load <8 x i32>, ptr [[TMP10]], align 4
+; VF8-NEXT:    [[WIDE_LOAD3:%.*]] = load <8 x i32>, ptr [[TMP11]], align 4
+; VF8-NEXT:    [[TMP12:%.*]] = add nsw <8 x i32> [[WIDE_LOAD]], splat (i32 3)
+; VF8-NEXT:    [[TMP13:%.*]] = add nsw <8 x i32> [[WIDE_LOAD1]], splat (i32 3)
+; VF8-NEXT:    [[TMP14:%.*]] = add nsw <8 x i32> [[WIDE_LOAD2]], splat (i32 3)
+; VF8-NEXT:    [[TMP15:%.*]] = add nsw <8 x i32> [[WIDE_LOAD3]], splat (i32 3)
+; VF8-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP4]]
+; VF8-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP5]]
+; VF8-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP6]]
+; VF8-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP7]]
+; VF8-NEXT:    store <8 x i32> [[TMP12]], ptr [[TMP16]], align 4
+; VF8-NEXT:    store <8 x i32> [[TMP13]], ptr [[TMP17]], align 4
+; VF8-NEXT:    store <8 x i32> [[TMP14]], ptr [[TMP18]], align 4
+; VF8-NEXT:    store <8 x i32> [[TMP15]], ptr [[TMP19]], align 4
+; VF8-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF8-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; VF8-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; VF8:       [[MIDDLE_BLOCK]]:
 ; VF8-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; VF8-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
@@ -137,76 +117,75 @@ define void @test_8xi32_gather_scatter(ptr noalias %out, ptr noalias %in, i64 %n
 ;
 ; EPI-VF8-LABEL: define void @test_8xi32_gather_scatter(
 ; EPI-VF8-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
-; EPI-VF8-NEXT:  [[ENTRY:.*]]:
+; EPI-VF8-NEXT:  [[ITER_CHECK:.*]]:
 ; EPI-VF8-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 8
-; EPI-VF8-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; EPI-VF8-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; EPI-VF8:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; EPI-VF8-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 32
+; EPI-VF8-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
 ; EPI-VF8:       [[VECTOR_PH]]:
-; EPI-VF8-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 7
+; EPI-VF8-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
 ; EPI-VF8-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; EPI-VF8-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; EPI-VF8:       [[VECTOR_BODY]]:
 ; EPI-VF8-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; EPI-VF8-NEXT:    [[VEC_IND:%.*]] = phi <8 x i64> [ <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; EPI-VF8-NEXT:    [[TMP1:%.*]] = shl nuw nsw <8 x i64> [[VEC_IND]], splat (i64 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP1]]
-; EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; EPI-VF8-NEXT:    [[TMP2:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER]], splat (i32 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP1]]
-; EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP2]], <8 x ptr> align 4 [[WIDE_GEP1]], <8 x i1> splat (i1 true))
-; EPI-VF8-NEXT:    [[TMP3:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 1)
-; EPI-VF8-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP3]]
-; EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER3:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP2]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; EPI-VF8-NEXT:    [[TMP4:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER3]], splat (i32 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP4:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP3]]
-; EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP4]], <8 x ptr> align 4 [[WIDE_GEP4]], <8 x i1> splat (i1 true))
-; EPI-VF8-NEXT:    [[TMP5:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 2)
-; EPI-VF8-NEXT:    [[WIDE_GEP5:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP5]]
-; EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER6:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP5]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; EPI-VF8-NEXT:    [[TMP6:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER6]], splat (i32 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP7:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP5]]
-; EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP6]], <8 x ptr> align 4 [[WIDE_GEP7]], <8 x i1> splat (i1 true))
-; EPI-VF8-NEXT:    [[TMP7:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP8:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP7]]
-; EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER9:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP8]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; EPI-VF8-NEXT:    [[TMP8:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER9]], splat (i32 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP10:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP7]]
-; EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP8]], <8 x ptr> align 4 [[WIDE_GEP10]], <8 x i1> splat (i1 true))
-; EPI-VF8-NEXT:    [[TMP9:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 4)
-; EPI-VF8-NEXT:    [[WIDE_GEP11:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP9]]
-; EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER12:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP11]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; EPI-VF8-NEXT:    [[TMP10:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER12]], splat (i32 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP9]]
-; EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP10]], <8 x ptr> align 4 [[WIDE_GEP13]], <8 x i1> splat (i1 true))
-; EPI-VF8-NEXT:    [[TMP11:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 5)
-; EPI-VF8-NEXT:    [[WIDE_GEP14:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP11]]
-; EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER15:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP14]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; EPI-VF8-NEXT:    [[TMP12:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER15]], splat (i32 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP16:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP11]]
-; EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP12]], <8 x ptr> align 4 [[WIDE_GEP16]], <8 x i1> splat (i1 true))
-; EPI-VF8-NEXT:    [[TMP13:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 6)
-; EPI-VF8-NEXT:    [[WIDE_GEP17:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP13]]
-; EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER18:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP17]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; EPI-VF8-NEXT:    [[TMP14:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER18]], splat (i32 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP19:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP13]]
-; EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP14]], <8 x ptr> align 4 [[WIDE_GEP19]], <8 x i1> splat (i1 true))
-; EPI-VF8-NEXT:    [[TMP15:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 7)
-; EPI-VF8-NEXT:    [[WIDE_GEP20:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP15]]
-; EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER21:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP20]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; EPI-VF8-NEXT:    [[TMP16:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER21]], splat (i32 3)
-; EPI-VF8-NEXT:    [[WIDE_GEP22:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP15]]
-; EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP16]], <8 x ptr> align 4 [[WIDE_GEP22]], <8 x i1> splat (i1 true))
-; EPI-VF8-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
-; EPI-VF8-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <8 x i64> [[VEC_IND]], splat (i64 8)
-; EPI-VF8-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; EPI-VF8-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; EPI-VF8-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; EPI-VF8-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 2
+; EPI-VF8-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 3
+; EPI-VF8-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 3
+; EPI-VF8-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[TMP1]], 3
+; EPI-VF8-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP2]], 3
+; EPI-VF8-NEXT:    [[TMP7:%.*]] = shl nuw nsw i64 [[TMP3]], 3
+; EPI-VF8-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP4]]
+; EPI-VF8-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP5]]
+; EPI-VF8-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP6]]
+; EPI-VF8-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP7]]
+; EPI-VF8-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP8]], align 4
+; EPI-VF8-NEXT:    [[WIDE_LOAD2:%.*]] = load <8 x i32>, ptr [[TMP9]], align 4
+; EPI-VF8-NEXT:    [[WIDE_LOAD3:%.*]] = load <8 x i32>, ptr [[TMP10]], align 4
+; EPI-VF8-NEXT:    [[WIDE_LOAD4:%.*]] = load <8 x i32>, ptr [[TMP11]], align 4
+; EPI-VF8-NEXT:    [[TMP12:%.*]] = add nsw <8 x i32> [[WIDE_LOAD]], splat (i32 3)
+; EPI-VF8-NEXT:    [[TMP13:%.*]] = add nsw <8 x i32> [[WIDE_LOAD2]], splat (i32 3)
+; EPI-VF8-NEXT:    [[TMP14:%.*]] = add nsw <8 x i32> [[WIDE_LOAD3]], splat (i32 3)
+; EPI-VF8-NEXT:    [[TMP15:%.*]] = add nsw <8 x i32> [[WIDE_LOAD4]], splat (i32 3)
+; EPI-VF8-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP4]]
+; EPI-VF8-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP5]]
+; EPI-VF8-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP6]]
+; EPI-VF8-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP7]]
+; EPI-VF8-NEXT:    store <8 x i32> [[TMP12]], ptr [[TMP16]], align 4
+; EPI-VF8-NEXT:    store <8 x i32> [[TMP13]], ptr [[TMP17]], align 4
+; EPI-VF8-NEXT:    store <8 x i32> [[TMP14]], ptr [[TMP18]], align 4
+; EPI-VF8-NEXT:    store <8 x i32> [[TMP15]], ptr [[TMP19]], align 4
+; EPI-VF8-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; EPI-VF8-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; EPI-VF8-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; EPI-VF8:       [[MIDDLE_BLOCK]]:
 ; EPI-VF8-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
-; EPI-VF8-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
-; EPI-VF8:       [[SCALAR_PH]]:
-; EPI-VF8-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; EPI-VF8-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; EPI-VF8:       [[VEC_EPILOG_ITER_CHECK]]:
+; EPI-VF8-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 8
+; EPI-VF8-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3:![0-9]+]]
+; EPI-VF8:       [[VEC_EPILOG_PH]]:
+; EPI-VF8-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; EPI-VF8-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; EPI-VF8:       [[VEC_EPILOG_VECTOR_BODY]]:
+; EPI-VF8-NEXT:    [[INDEX5:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT7:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; EPI-VF8-NEXT:    [[TMP21:%.*]] = shl nuw nsw i64 [[INDEX5]], 3
+; EPI-VF8-NEXT:    [[TMP22:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP21]]
+; EPI-VF8-NEXT:    [[WIDE_LOAD6:%.*]] = load <8 x i32>, ptr [[TMP22]], align 4
+; EPI-VF8-NEXT:    [[TMP23:%.*]] = add nsw <8 x i32> [[WIDE_LOAD6]], splat (i32 3)
+; EPI-VF8-NEXT:    [[TMP24:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP21]]
+; EPI-VF8-NEXT:    store <8 x i32> [[TMP23]], ptr [[TMP24]], align 4
+; EPI-VF8-NEXT:    [[INDEX_NEXT7]] = add nuw i64 [[INDEX5]], 1
+; EPI-VF8-NEXT:    [[TMP25:%.*]] = icmp eq i64 [[INDEX_NEXT7]], [[N]]
+; EPI-VF8-NEXT:    br i1 [[TMP25]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; EPI-VF8:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; EPI-VF8-NEXT:    br i1 true, label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; EPI-VF8:       [[VEC_EPILOG_SCALAR_PH]]:
+; EPI-VF8-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
 ; EPI-VF8-NEXT:    br label %[[LOOP:.*]]
 ; EPI-VF8:       [[LOOP]]:
-; EPI-VF8-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; EPI-VF8-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; EPI-VF8-NEXT:    [[BASE:%.*]] = shl nuw nsw i64 [[IV]], 3
 ; EPI-VF8-NEXT:    [[GEP_IN_0:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[BASE]]
 ; EPI-VF8-NEXT:    [[L_0:%.*]] = load i32, ptr [[GEP_IN_0]], align 4
@@ -257,7 +236,7 @@ define void @test_8xi32_gather_scatter(ptr noalias %out, ptr noalias %in, i64 %n
 ; EPI-VF8-NEXT:    store i32 [[A_7]], ptr [[GEP_OUT_7]], align 4
 ; EPI-VF8-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; EPI-VF8-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; EPI-VF8-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
+; EPI-VF8-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
 ; EPI-VF8:       [[EXIT]]:
 ; EPI-VF8-NEXT:    ret void
 ;
@@ -336,72 +315,22 @@ define void @test_8xi32_gather_scatter(ptr noalias %out, ptr noalias %in, i64 %n
 ; VF16-EPI-VF8-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3:![0-9]+]]
 ; VF16-EPI-VF8:       [[VEC_EPILOG_PH]]:
 ; VF16-EPI-VF8-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; VF16-EPI-VF8-NEXT:    [[TMP18:%.*]] = and i64 [[N]], 7
-; VF16-EPI-VF8-NEXT:    [[N_VEC24:%.*]] = sub i64 [[N]], [[TMP18]]
-; VF16-EPI-VF8-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <8 x i64> poison, i64 [[VEC_EPILOG_RESUME_VAL]], i64 0
-; VF16-EPI-VF8-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <8 x i64> [[BROADCAST_SPLATINSERT]], <8 x i64> poison, <8 x i32> zeroinitializer
-; VF16-EPI-VF8-NEXT:    [[INDUCTION:%.*]] = add nuw nsw <8 x i64> [[BROADCAST_SPLAT]], <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>
 ; VF16-EPI-VF8-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; VF16-EPI-VF8:       [[VEC_EPILOG_VECTOR_BODY]]:
-; VF16-EPI-VF8-NEXT:    [[INDEX25:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT51:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; VF16-EPI-VF8-NEXT:    [[VEC_IND26:%.*]] = phi <8 x i64> [ [[INDUCTION]], %[[VEC_EPILOG_PH]] ], [ [[VEC_IND_NEXT52:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; VF16-EPI-VF8-NEXT:    [[TMP19:%.*]] = shl nuw nsw <8 x i64> [[VEC_IND26]], splat (i64 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP27:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP19]]
-; VF16-EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER28:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP27]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF16-EPI-VF8-NEXT:    [[TMP20:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER28]], splat (i32 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP29:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP19]]
-; VF16-EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP20]], <8 x ptr> align 4 [[WIDE_GEP29]], <8 x i1> splat (i1 true))
-; VF16-EPI-VF8-NEXT:    [[TMP21:%.*]] = or disjoint <8 x i64> [[TMP19]], splat (i64 1)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP30:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP21]]
-; VF16-EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER31:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP30]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF16-EPI-VF8-NEXT:    [[TMP22:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER31]], splat (i32 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP32:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP21]]
-; VF16-EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP22]], <8 x ptr> align 4 [[WIDE_GEP32]], <8 x i1> splat (i1 true))
-; VF16-EPI-VF8-NEXT:    [[TMP23:%.*]] = or disjoint <8 x i64> [[TMP19]], splat (i64 2)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP33:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP23]]
-; VF16-EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER34:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP33]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF16-EPI-VF8-NEXT:    [[TMP24:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER34]], splat (i32 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP35:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP23]]
-; VF16-EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP24]], <8 x ptr> align 4 [[WIDE_GEP35]], <8 x i1> splat (i1 true))
-; VF16-EPI-VF8-NEXT:    [[TMP25:%.*]] = or disjoint <8 x i64> [[TMP19]], splat (i64 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP36:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP25]]
-; VF16-EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER37:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP36]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF16-EPI-VF8-NEXT:    [[TMP26:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER37]], splat (i32 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP38:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP25]]
-; VF16-EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP26]], <8 x ptr> align 4 [[WIDE_GEP38]], <8 x i1> splat (i1 true))
-; VF16-EPI-VF8-NEXT:    [[TMP27:%.*]] = or disjoint <8 x i64> [[TMP19]], splat (i64 4)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP39:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP27]]
-; VF16-EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER40:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP39]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF16-EPI-VF8-NEXT:    [[TMP28:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER40]], splat (i32 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP41:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP27]]
-; VF16-EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP28]], <8 x ptr> align 4 [[WIDE_GEP41]], <8 x i1> splat (i1 true))
-; VF16-EPI-VF8-NEXT:    [[TMP29:%.*]] = or disjoint <8 x i64> [[TMP19]], splat (i64 5)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP42:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP29]]
-; VF16-EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER43:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP42]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF16-EPI-VF8-NEXT:    [[TMP30:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER43]], splat (i32 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP44:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP29]]
-; VF16-EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP30]], <8 x ptr> align 4 [[WIDE_GEP44]], <8 x i1> splat (i1 true))
-; VF16-EPI-VF8-NEXT:    [[TMP31:%.*]] = or disjoint <8 x i64> [[TMP19]], splat (i64 6)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP45:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP31]]
-; VF16-EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER46:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP45]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF16-EPI-VF8-NEXT:    [[TMP32:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER46]], splat (i32 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP47:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP31]]
-; VF16-EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP32]], <8 x ptr> align 4 [[WIDE_GEP47]], <8 x i1> splat (i1 true))
-; VF16-EPI-VF8-NEXT:    [[TMP33:%.*]] = or disjoint <8 x i64> [[TMP19]], splat (i64 7)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP48:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP33]]
-; VF16-EPI-VF8-NEXT:    [[WIDE_MASKED_GATHER49:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP48]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; VF16-EPI-VF8-NEXT:    [[TMP34:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER49]], splat (i32 3)
-; VF16-EPI-VF8-NEXT:    [[WIDE_GEP50:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP33]]
-; VF16-EPI-VF8-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP34]], <8 x ptr> align 4 [[WIDE_GEP50]], <8 x i1> splat (i1 true))
-; VF16-EPI-VF8-NEXT:    [[INDEX_NEXT51]] = add nuw i64 [[INDEX25]], 8
-; VF16-EPI-VF8-NEXT:    [[VEC_IND_NEXT52]] = add nuw nsw <8 x i64> [[VEC_IND26]], splat (i64 8)
-; VF16-EPI-VF8-NEXT:    [[TMP35:%.*]] = icmp eq i64 [[INDEX_NEXT51]], [[N_VEC24]]
-; VF16-EPI-VF8-NEXT:    br i1 [[TMP35]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; VF16-EPI-VF8-NEXT:    [[INDEX24:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT25:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; VF16-EPI-VF8-NEXT:    [[TMP18:%.*]] = shl nuw nsw i64 [[INDEX24]], 3
+; VF16-EPI-VF8-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP18]]
+; VF16-EPI-VF8-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP19]], align 4
+; VF16-EPI-VF8-NEXT:    [[TMP20:%.*]] = add nsw <8 x i32> [[WIDE_LOAD]], splat (i32 3)
+; VF16-EPI-VF8-NEXT:    [[TMP21:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP18]]
+; VF16-EPI-VF8-NEXT:    store <8 x i32> [[TMP20]], ptr [[TMP21]], align 4
+; VF16-EPI-VF8-NEXT:    [[INDEX_NEXT25]] = add nuw i64 [[INDEX24]], 1
+; VF16-EPI-VF8-NEXT:    [[TMP22:%.*]] = icmp eq i64 [[INDEX_NEXT25]], [[N]]
+; VF16-EPI-VF8-NEXT:    br i1 [[TMP22]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; VF16-EPI-VF8:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
-; VF16-EPI-VF8-NEXT:    [[CMP_N53:%.*]] = icmp eq i64 [[N]], [[N_VEC24]]
-; VF16-EPI-VF8-NEXT:    br i1 [[CMP_N53]], label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; VF16-EPI-VF8-NEXT:    br i1 true, label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
 ; VF16-EPI-VF8:       [[VEC_EPILOG_SCALAR_PH]]:
-; VF16-EPI-VF8-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC24]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
+; VF16-EPI-VF8-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
 ; VF16-EPI-VF8-NEXT:    br label %[[LOOP:.*]]
 ; VF16-EPI-VF8:       [[LOOP]]:
 ; VF16-EPI-VF8-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
@@ -458,6 +387,345 @@ define void @test_8xi32_gather_scatter(ptr noalias %out, ptr noalias %in, i64 %n
 ; VF16-EPI-VF8-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
 ; VF16-EPI-VF8:       [[EXIT]]:
 ; VF16-EPI-VF8-NEXT:    ret void
+;
+; VF8-EPI-VF16-LABEL: define void @test_8xi32_gather_scatter(
+; VF8-EPI-VF16-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
+; VF8-EPI-VF16-NEXT:  [[ENTRY:.*]]:
+; VF8-EPI-VF16-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 32
+; VF8-EPI-VF16-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; VF8-EPI-VF16:       [[VECTOR_PH]]:
+; VF8-EPI-VF16-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; VF8-EPI-VF16-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; VF8-EPI-VF16-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF8-EPI-VF16:       [[VECTOR_BODY]]:
+; VF8-EPI-VF16-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF8-EPI-VF16-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; VF8-EPI-VF16-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 2
+; VF8-EPI-VF16-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 3
+; VF8-EPI-VF16-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 3
+; VF8-EPI-VF16-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[TMP1]], 3
+; VF8-EPI-VF16-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP2]], 3
+; VF8-EPI-VF16-NEXT:    [[TMP7:%.*]] = shl nuw nsw i64 [[TMP3]], 3
+; VF8-EPI-VF16-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP4]]
+; VF8-EPI-VF16-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP5]]
+; VF8-EPI-VF16-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP6]]
+; VF8-EPI-VF16-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP7]]
+; VF8-EPI-VF16-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP8]], align 4
+; VF8-EPI-VF16-NEXT:    [[WIDE_LOAD1:%.*]] = load <8 x i32>, ptr [[TMP9]], align 4
+; VF8-EPI-VF16-NEXT:    [[WIDE_LOAD2:%.*]] = load <8 x i32>, ptr [[TMP10]], align 4
+; VF8-EPI-VF16-NEXT:    [[WIDE_LOAD3:%.*]] = load <8 x i32>, ptr [[TMP11]], align 4
+; VF8-EPI-VF16-NEXT:    [[TMP12:%.*]] = add nsw <8 x i32> [[WIDE_LOAD]], splat (i32 3)
+; VF8-EPI-VF16-NEXT:    [[TMP13:%.*]] = add nsw <8 x i32> [[WIDE_LOAD1]], splat (i32 3)
+; VF8-EPI-VF16-NEXT:    [[TMP14:%.*]] = add nsw <8 x i32> [[WIDE_LOAD2]], splat (i32 3)
+; VF8-EPI-VF16-NEXT:    [[TMP15:%.*]] = add nsw <8 x i32> [[WIDE_LOAD3]], splat (i32 3)
+; VF8-EPI-VF16-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP4]]
+; VF8-EPI-VF16-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP5]]
+; VF8-EPI-VF16-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP6]]
+; VF8-EPI-VF16-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP7]]
+; VF8-EPI-VF16-NEXT:    store <8 x i32> [[TMP12]], ptr [[TMP16]], align 4
+; VF8-EPI-VF16-NEXT:    store <8 x i32> [[TMP13]], ptr [[TMP17]], align 4
+; VF8-EPI-VF16-NEXT:    store <8 x i32> [[TMP14]], ptr [[TMP18]], align 4
+; VF8-EPI-VF16-NEXT:    store <8 x i32> [[TMP15]], ptr [[TMP19]], align 4
+; VF8-EPI-VF16-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF8-EPI-VF16-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; VF8-EPI-VF16-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; VF8-EPI-VF16:       [[MIDDLE_BLOCK]]:
+; VF8-EPI-VF16-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; VF8-EPI-VF16-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; VF8-EPI-VF16:       [[SCALAR_PH]]:
+; VF8-EPI-VF16-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; VF8-EPI-VF16-NEXT:    br label %[[LOOP:.*]]
+; VF8-EPI-VF16:       [[LOOP]]:
+; VF8-EPI-VF16-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; VF8-EPI-VF16-NEXT:    [[BASE:%.*]] = shl nuw nsw i64 [[IV]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_IN_0:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[BASE]]
+; VF8-EPI-VF16-NEXT:    [[L_0:%.*]] = load i32, ptr [[GEP_IN_0]], align 4
+; VF8-EPI-VF16-NEXT:    [[A_0:%.*]] = add nsw i32 [[L_0]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[BASE]]
+; VF8-EPI-VF16-NEXT:    store i32 [[A_0]], ptr [[GEP_OUT_0]], align 4
+; VF8-EPI-VF16-NEXT:    [[OFF_1:%.*]] = or disjoint i64 [[BASE]], 1
+; VF8-EPI-VF16-NEXT:    [[GEP_IN_1:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_1]]
+; VF8-EPI-VF16-NEXT:    [[L_1:%.*]] = load i32, ptr [[GEP_IN_1]], align 4
+; VF8-EPI-VF16-NEXT:    [[A_1:%.*]] = add nsw i32 [[L_1]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_OUT_1:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_1]]
+; VF8-EPI-VF16-NEXT:    store i32 [[A_1]], ptr [[GEP_OUT_1]], align 4
+; VF8-EPI-VF16-NEXT:    [[OFF_2:%.*]] = or disjoint i64 [[BASE]], 2
+; VF8-EPI-VF16-NEXT:    [[GEP_IN_2:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_2]]
+; VF8-EPI-VF16-NEXT:    [[L_2:%.*]] = load i32, ptr [[GEP_IN_2]], align 4
+; VF8-EPI-VF16-NEXT:    [[A_2:%.*]] = add nsw i32 [[L_2]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_OUT_2:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_2]]
+; VF8-EPI-VF16-NEXT:    store i32 [[A_2]], ptr [[GEP_OUT_2]], align 4
+; VF8-EPI-VF16-NEXT:    [[OFF_3:%.*]] = or disjoint i64 [[BASE]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_IN_3:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_3]]
+; VF8-EPI-VF16-NEXT:    [[L_3:%.*]] = load i32, ptr [[GEP_IN_3]], align 4
+; VF8-EPI-VF16-NEXT:    [[A_3:%.*]] = add nsw i32 [[L_3]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_OUT_3:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_3]]
+; VF8-EPI-VF16-NEXT:    store i32 [[A_3]], ptr [[GEP_OUT_3]], align 4
+; VF8-EPI-VF16-NEXT:    [[OFF_4:%.*]] = or disjoint i64 [[BASE]], 4
+; VF8-EPI-VF16-NEXT:    [[GEP_IN_4:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_4]]
+; VF8-EPI-VF16-NEXT:    [[L_4:%.*]] = load i32, ptr [[GEP_IN_4]], align 4
+; VF8-EPI-VF16-NEXT:    [[A_4:%.*]] = add nsw i32 [[L_4]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_OUT_4:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_4]]
+; VF8-EPI-VF16-NEXT:    store i32 [[A_4]], ptr [[GEP_OUT_4]], align 4
+; VF8-EPI-VF16-NEXT:    [[OFF_5:%.*]] = or disjoint i64 [[BASE]], 5
+; VF8-EPI-VF16-NEXT:    [[GEP_IN_5:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_5]]
+; VF8-EPI-VF16-NEXT:    [[L_5:%.*]] = load i32, ptr [[GEP_IN_5]], align 4
+; VF8-EPI-VF16-NEXT:    [[A_5:%.*]] = add nsw i32 [[L_5]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_OUT_5:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_5]]
+; VF8-EPI-VF16-NEXT:    store i32 [[A_5]], ptr [[GEP_OUT_5]], align 4
+; VF8-EPI-VF16-NEXT:    [[OFF_6:%.*]] = or disjoint i64 [[BASE]], 6
+; VF8-EPI-VF16-NEXT:    [[GEP_IN_6:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_6]]
+; VF8-EPI-VF16-NEXT:    [[L_6:%.*]] = load i32, ptr [[GEP_IN_6]], align 4
+; VF8-EPI-VF16-NEXT:    [[A_6:%.*]] = add nsw i32 [[L_6]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_OUT_6:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_6]]
+; VF8-EPI-VF16-NEXT:    store i32 [[A_6]], ptr [[GEP_OUT_6]], align 4
+; VF8-EPI-VF16-NEXT:    [[OFF_7:%.*]] = or disjoint i64 [[BASE]], 7
+; VF8-EPI-VF16-NEXT:    [[GEP_IN_7:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_7]]
+; VF8-EPI-VF16-NEXT:    [[L_7:%.*]] = load i32, ptr [[GEP_IN_7]], align 4
+; VF8-EPI-VF16-NEXT:    [[A_7:%.*]] = add nsw i32 [[L_7]], 3
+; VF8-EPI-VF16-NEXT:    [[GEP_OUT_7:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_7]]
+; VF8-EPI-VF16-NEXT:    store i32 [[A_7]], ptr [[GEP_OUT_7]], align 4
+; VF8-EPI-VF16-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; VF8-EPI-VF16-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; VF8-EPI-VF16-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
+; VF8-EPI-VF16:       [[EXIT]]:
+; VF8-EPI-VF16-NEXT:    ret void
+;
+; VF8-EPI-VF8-LABEL: define void @test_8xi32_gather_scatter(
+; VF8-EPI-VF8-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
+; VF8-EPI-VF8-NEXT:  [[ITER_CHECK:.*]]:
+; VF8-EPI-VF8-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 8
+; VF8-EPI-VF8-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; VF8-EPI-VF8:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; VF8-EPI-VF8-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 32
+; VF8-EPI-VF8-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
+; VF8-EPI-VF8:       [[VECTOR_PH]]:
+; VF8-EPI-VF8-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; VF8-EPI-VF8-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; VF8-EPI-VF8-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF8-EPI-VF8:       [[VECTOR_BODY]]:
+; VF8-EPI-VF8-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF8-EPI-VF8-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; VF8-EPI-VF8-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 2
+; VF8-EPI-VF8-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 3
+; VF8-EPI-VF8-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 3
+; VF8-EPI-VF8-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[TMP1]], 3
+; VF8-EPI-VF8-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP2]], 3
+; VF8-EPI-VF8-NEXT:    [[TMP7:%.*]] = shl nuw nsw i64 [[TMP3]], 3
+; VF8-EPI-VF8-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP4]]
+; VF8-EPI-VF8-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP5]]
+; VF8-EPI-VF8-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP6]]
+; VF8-EPI-VF8-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP7]]
+; VF8-EPI-VF8-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP8]], align 4
+; VF8-EPI-VF8-NEXT:    [[WIDE_LOAD2:%.*]] = load <8 x i32>, ptr [[TMP9]], align 4
+; VF8-EPI-VF8-NEXT:    [[WIDE_LOAD3:%.*]] = load <8 x i32>, ptr [[TMP10]], align 4
+; VF8-EPI-VF8-NEXT:    [[WIDE_LOAD4:%.*]] = load <8 x i32>, ptr [[TMP11]], align 4
+; VF8-EPI-VF8-NEXT:    [[TMP12:%.*]] = add nsw <8 x i32> [[WIDE_LOAD]], splat (i32 3)
+; VF8-EPI-VF8-NEXT:    [[TMP13:%.*]] = add nsw <8 x i32> [[WIDE_LOAD2]], splat (i32 3)
+; VF8-EPI-VF8-NEXT:    [[TMP14:%.*]] = add nsw <8 x i32> [[WIDE_LOAD3]], splat (i32 3)
+; VF8-EPI-VF8-NEXT:    [[TMP15:%.*]] = add nsw <8 x i32> [[WIDE_LOAD4]], splat (i32 3)
+; VF8-EPI-VF8-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP4]]
+; VF8-EPI-VF8-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP5]]
+; VF8-EPI-VF8-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP6]]
+; VF8-EPI-VF8-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP7]]
+; VF8-EPI-VF8-NEXT:    store <8 x i32> [[TMP12]], ptr [[TMP16]], align 4
+; VF8-EPI-VF8-NEXT:    store <8 x i32> [[TMP13]], ptr [[TMP17]], align 4
+; VF8-EPI-VF8-NEXT:    store <8 x i32> [[TMP14]], ptr [[TMP18]], align 4
+; VF8-EPI-VF8-NEXT:    store <8 x i32> [[TMP15]], ptr [[TMP19]], align 4
+; VF8-EPI-VF8-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF8-EPI-VF8-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; VF8-EPI-VF8-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; VF8-EPI-VF8:       [[MIDDLE_BLOCK]]:
+; VF8-EPI-VF8-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; VF8-EPI-VF8-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; VF8-EPI-VF8:       [[VEC_EPILOG_ITER_CHECK]]:
+; VF8-EPI-VF8-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 8
+; VF8-EPI-VF8-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3:![0-9]+]]
+; VF8-EPI-VF8:       [[VEC_EPILOG_PH]]:
+; VF8-EPI-VF8-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; VF8-EPI-VF8-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; VF8-EPI-VF8:       [[VEC_EPILOG_VECTOR_BODY]]:
+; VF8-EPI-VF8-NEXT:    [[INDEX5:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT7:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; VF8-EPI-VF8-NEXT:    [[TMP21:%.*]] = shl nuw nsw i64 [[INDEX5]], 3
+; VF8-EPI-VF8-NEXT:    [[TMP22:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP21]]
+; VF8-EPI-VF8-NEXT:    [[WIDE_LOAD6:%.*]] = load <8 x i32>, ptr [[TMP22]], align 4
+; VF8-EPI-VF8-NEXT:    [[TMP23:%.*]] = add nsw <8 x i32> [[WIDE_LOAD6]], splat (i32 3)
+; VF8-EPI-VF8-NEXT:    [[TMP24:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP21]]
+; VF8-EPI-VF8-NEXT:    store <8 x i32> [[TMP23]], ptr [[TMP24]], align 4
+; VF8-EPI-VF8-NEXT:    [[INDEX_NEXT7]] = add nuw i64 [[INDEX5]], 1
+; VF8-EPI-VF8-NEXT:    [[TMP25:%.*]] = icmp eq i64 [[INDEX_NEXT7]], [[N]]
+; VF8-EPI-VF8-NEXT:    br i1 [[TMP25]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; VF8-EPI-VF8:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; VF8-EPI-VF8-NEXT:    br i1 true, label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; VF8-EPI-VF8:       [[VEC_EPILOG_SCALAR_PH]]:
+; VF8-EPI-VF8-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
+; VF8-EPI-VF8-NEXT:    br label %[[LOOP:.*]]
+; VF8-EPI-VF8:       [[LOOP]]:
+; VF8-EPI-VF8-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; VF8-EPI-VF8-NEXT:    [[BASE:%.*]] = shl nuw nsw i64 [[IV]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_IN_0:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[BASE]]
+; VF8-EPI-VF8-NEXT:    [[L_0:%.*]] = load i32, ptr [[GEP_IN_0]], align 4
+; VF8-EPI-VF8-NEXT:    [[A_0:%.*]] = add nsw i32 [[L_0]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[BASE]]
+; VF8-EPI-VF8-NEXT:    store i32 [[A_0]], ptr [[GEP_OUT_0]], align 4
+; VF8-EPI-VF8-NEXT:    [[OFF_1:%.*]] = or disjoint i64 [[BASE]], 1
+; VF8-EPI-VF8-NEXT:    [[GEP_IN_1:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_1]]
+; VF8-EPI-VF8-NEXT:    [[L_1:%.*]] = load i32, ptr [[GEP_IN_1]], align 4
+; VF8-EPI-VF8-NEXT:    [[A_1:%.*]] = add nsw i32 [[L_1]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_OUT_1:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_1]]
+; VF8-EPI-VF8-NEXT:    store i32 [[A_1]], ptr [[GEP_OUT_1]], align 4
+; VF8-EPI-VF8-NEXT:    [[OFF_2:%.*]] = or disjoint i64 [[BASE]], 2
+; VF8-EPI-VF8-NEXT:    [[GEP_IN_2:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_2]]
+; VF8-EPI-VF8-NEXT:    [[L_2:%.*]] = load i32, ptr [[GEP_IN_2]], align 4
+; VF8-EPI-VF8-NEXT:    [[A_2:%.*]] = add nsw i32 [[L_2]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_OUT_2:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_2]]
+; VF8-EPI-VF8-NEXT:    store i32 [[A_2]], ptr [[GEP_OUT_2]], align 4
+; VF8-EPI-VF8-NEXT:    [[OFF_3:%.*]] = or disjoint i64 [[BASE]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_IN_3:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_3]]
+; VF8-EPI-VF8-NEXT:    [[L_3:%.*]] = load i32, ptr [[GEP_IN_3]], align 4
+; VF8-EPI-VF8-NEXT:    [[A_3:%.*]] = add nsw i32 [[L_3]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_OUT_3:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_3]]
+; VF8-EPI-VF8-NEXT:    store i32 [[A_3]], ptr [[GEP_OUT_3]], align 4
+; VF8-EPI-VF8-NEXT:    [[OFF_4:%.*]] = or disjoint i64 [[BASE]], 4
+; VF8-EPI-VF8-NEXT:    [[GEP_IN_4:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_4]]
+; VF8-EPI-VF8-NEXT:    [[L_4:%.*]] = load i32, ptr [[GEP_IN_4]], align 4
+; VF8-EPI-VF8-NEXT:    [[A_4:%.*]] = add nsw i32 [[L_4]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_OUT_4:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_4]]
+; VF8-EPI-VF8-NEXT:    store i32 [[A_4]], ptr [[GEP_OUT_4]], align 4
+; VF8-EPI-VF8-NEXT:    [[OFF_5:%.*]] = or disjoint i64 [[BASE]], 5
+; VF8-EPI-VF8-NEXT:    [[GEP_IN_5:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_5]]
+; VF8-EPI-VF8-NEXT:    [[L_5:%.*]] = load i32, ptr [[GEP_IN_5]], align 4
+; VF8-EPI-VF8-NEXT:    [[A_5:%.*]] = add nsw i32 [[L_5]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_OUT_5:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_5]]
+; VF8-EPI-VF8-NEXT:    store i32 [[A_5]], ptr [[GEP_OUT_5]], align 4
+; VF8-EPI-VF8-NEXT:    [[OFF_6:%.*]] = or disjoint i64 [[BASE]], 6
+; VF8-EPI-VF8-NEXT:    [[GEP_IN_6:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_6]]
+; VF8-EPI-VF8-NEXT:    [[L_6:%.*]] = load i32, ptr [[GEP_IN_6]], align 4
+; VF8-EPI-VF8-NEXT:    [[A_6:%.*]] = add nsw i32 [[L_6]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_OUT_6:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_6]]
+; VF8-EPI-VF8-NEXT:    store i32 [[A_6]], ptr [[GEP_OUT_6]], align 4
+; VF8-EPI-VF8-NEXT:    [[OFF_7:%.*]] = or disjoint i64 [[BASE]], 7
+; VF8-EPI-VF8-NEXT:    [[GEP_IN_7:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_7]]
+; VF8-EPI-VF8-NEXT:    [[L_7:%.*]] = load i32, ptr [[GEP_IN_7]], align 4
+; VF8-EPI-VF8-NEXT:    [[A_7:%.*]] = add nsw i32 [[L_7]], 3
+; VF8-EPI-VF8-NEXT:    [[GEP_OUT_7:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_7]]
+; VF8-EPI-VF8-NEXT:    store i32 [[A_7]], ptr [[GEP_OUT_7]], align 4
+; VF8-EPI-VF8-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; VF8-EPI-VF8-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; VF8-EPI-VF8-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
+; VF8-EPI-VF8:       [[EXIT]]:
+; VF8-EPI-VF8-NEXT:    ret void
+;
+; VF8-IC2-EPI-VF8-LABEL: define void @test_8xi32_gather_scatter(
+; VF8-IC2-EPI-VF8-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
+; VF8-IC2-EPI-VF8-NEXT:  [[ITER_CHECK:.*]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 8
+; VF8-IC2-EPI-VF8-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; VF8-IC2-EPI-VF8:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 16
+; VF8-IC2-EPI-VF8-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
+; VF8-IC2-EPI-VF8:       [[VECTOR_PH]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 1
+; VF8-IC2-EPI-VF8-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; VF8-IC2-EPI-VF8-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF8-IC2-EPI-VF8:       [[VECTOR_BODY]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP2:%.*]] = shl nuw nsw i64 [[INDEX]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP3:%.*]] = shl nuw nsw i64 [[TMP1]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP2]]
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP3]]
+; VF8-IC2-EPI-VF8-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP4]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[WIDE_LOAD2:%.*]] = load <8 x i32>, ptr [[TMP5]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP6:%.*]] = add nsw <8 x i32> [[WIDE_LOAD]], splat (i32 3)
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP7:%.*]] = add nsw <8 x i32> [[WIDE_LOAD2]], splat (i32 3)
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP2]]
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP3]]
+; VF8-IC2-EPI-VF8-NEXT:    store <8 x i32> [[TMP6]], ptr [[TMP8]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    store <8 x i32> [[TMP7]], ptr [[TMP9]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; VF8-IC2-EPI-VF8-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; VF8-IC2-EPI-VF8:       [[MIDDLE_BLOCK]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; VF8-IC2-EPI-VF8-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; VF8-IC2-EPI-VF8:       [[VEC_EPILOG_ITER_CHECK]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 8
+; VF8-IC2-EPI-VF8-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3:![0-9]+]]
+; VF8-IC2-EPI-VF8:       [[VEC_EPILOG_PH]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; VF8-IC2-EPI-VF8-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; VF8-IC2-EPI-VF8:       [[VEC_EPILOG_VECTOR_BODY]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[INDEX3:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT5:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP11:%.*]] = shl nuw nsw i64 [[INDEX3]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP11]]
+; VF8-IC2-EPI-VF8-NEXT:    [[WIDE_LOAD4:%.*]] = load <8 x i32>, ptr [[TMP12]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP13:%.*]] = add nsw <8 x i32> [[WIDE_LOAD4]], splat (i32 3)
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP11]]
+; VF8-IC2-EPI-VF8-NEXT:    store <8 x i32> [[TMP13]], ptr [[TMP14]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[INDEX_NEXT5]] = add nuw i64 [[INDEX3]], 1
+; VF8-IC2-EPI-VF8-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[INDEX_NEXT5]], [[N]]
+; VF8-IC2-EPI-VF8-NEXT:    br i1 [[TMP15]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; VF8-IC2-EPI-VF8:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; VF8-IC2-EPI-VF8-NEXT:    br i1 true, label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; VF8-IC2-EPI-VF8:       [[VEC_EPILOG_SCALAR_PH]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
+; VF8-IC2-EPI-VF8-NEXT:    br label %[[LOOP:.*]]
+; VF8-IC2-EPI-VF8:       [[LOOP]]:
+; VF8-IC2-EPI-VF8-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; VF8-IC2-EPI-VF8-NEXT:    [[BASE:%.*]] = shl nuw nsw i64 [[IV]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_IN_0:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[BASE]]
+; VF8-IC2-EPI-VF8-NEXT:    [[L_0:%.*]] = load i32, ptr [[GEP_IN_0]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[A_0:%.*]] = add nsw i32 [[L_0]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[BASE]]
+; VF8-IC2-EPI-VF8-NEXT:    store i32 [[A_0]], ptr [[GEP_OUT_0]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[OFF_1:%.*]] = or disjoint i64 [[BASE]], 1
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_IN_1:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_1]]
+; VF8-IC2-EPI-VF8-NEXT:    [[L_1:%.*]] = load i32, ptr [[GEP_IN_1]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[A_1:%.*]] = add nsw i32 [[L_1]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_OUT_1:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_1]]
+; VF8-IC2-EPI-VF8-NEXT:    store i32 [[A_1]], ptr [[GEP_OUT_1]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[OFF_2:%.*]] = or disjoint i64 [[BASE]], 2
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_IN_2:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_2]]
+; VF8-IC2-EPI-VF8-NEXT:    [[L_2:%.*]] = load i32, ptr [[GEP_IN_2]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[A_2:%.*]] = add nsw i32 [[L_2]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_OUT_2:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_2]]
+; VF8-IC2-EPI-VF8-NEXT:    store i32 [[A_2]], ptr [[GEP_OUT_2]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[OFF_3:%.*]] = or disjoint i64 [[BASE]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_IN_3:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_3]]
+; VF8-IC2-EPI-VF8-NEXT:    [[L_3:%.*]] = load i32, ptr [[GEP_IN_3]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[A_3:%.*]] = add nsw i32 [[L_3]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_OUT_3:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_3]]
+; VF8-IC2-EPI-VF8-NEXT:    store i32 [[A_3]], ptr [[GEP_OUT_3]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[OFF_4:%.*]] = or disjoint i64 [[BASE]], 4
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_IN_4:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_4]]
+; VF8-IC2-EPI-VF8-NEXT:    [[L_4:%.*]] = load i32, ptr [[GEP_IN_4]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[A_4:%.*]] = add nsw i32 [[L_4]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_OUT_4:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_4]]
+; VF8-IC2-EPI-VF8-NEXT:    store i32 [[A_4]], ptr [[GEP_OUT_4]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[OFF_5:%.*]] = or disjoint i64 [[BASE]], 5
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_IN_5:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_5]]
+; VF8-IC2-EPI-VF8-NEXT:    [[L_5:%.*]] = load i32, ptr [[GEP_IN_5]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[A_5:%.*]] = add nsw i32 [[L_5]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_OUT_5:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_5]]
+; VF8-IC2-EPI-VF8-NEXT:    store i32 [[A_5]], ptr [[GEP_OUT_5]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[OFF_6:%.*]] = or disjoint i64 [[BASE]], 6
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_IN_6:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_6]]
+; VF8-IC2-EPI-VF8-NEXT:    [[L_6:%.*]] = load i32, ptr [[GEP_IN_6]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[A_6:%.*]] = add nsw i32 [[L_6]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_OUT_6:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_6]]
+; VF8-IC2-EPI-VF8-NEXT:    store i32 [[A_6]], ptr [[GEP_OUT_6]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[OFF_7:%.*]] = or disjoint i64 [[BASE]], 7
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_IN_7:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[OFF_7]]
+; VF8-IC2-EPI-VF8-NEXT:    [[L_7:%.*]] = load i32, ptr [[GEP_IN_7]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[A_7:%.*]] = add nsw i32 [[L_7]], 3
+; VF8-IC2-EPI-VF8-NEXT:    [[GEP_OUT_7:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[OFF_7]]
+; VF8-IC2-EPI-VF8-NEXT:    store i32 [[A_7]], ptr [[GEP_OUT_7]], align 4
+; VF8-IC2-EPI-VF8-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; VF8-IC2-EPI-VF8-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; VF8-IC2-EPI-VF8-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
+; VF8-IC2-EPI-VF8:       [[EXIT]]:
+; VF8-IC2-EPI-VF8-NEXT:    ret void
 ;
 entry:
   br label %loop

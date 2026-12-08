@@ -983,13 +983,14 @@ public:
   /// interleaving should be avoided up-front, no plans are generated.
   void plan(ElementCount UserVF, unsigned UserIC);
 
-  /// Return the VPlan for \p VF. At the moment, there is always a single VPlan
-  /// for each VF.
+  /// Return the VPlan for \p VF. Must not be called for a VF of several VPlans,
+  /// which exist until computeBestVF.
   VPlan &getPlanFor(ElementCount VF) const;
 
   /// Compute and return the most profitable vectorization factor and the
   /// corresponding best VPlan. Also collect all profitable VFs in
-  /// ProfitableVFs.
+  /// ProfitableVFs. VFs of several VPlans are kept only in the most profitable
+  /// one, and VPlans left without VFs are removed.
   std::pair<VectorizationFactor, VPlan *> computeBestVF();
 
   /// \return The desired interleave count.

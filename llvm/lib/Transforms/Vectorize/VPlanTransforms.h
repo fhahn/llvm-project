@@ -596,6 +596,17 @@ struct VPlanTransforms {
   static DenseMap<const SCEV *, Value *> expandSCEVs(VPlan &Plan,
                                                      ScalarEvolution &SE);
 
+  /// For each VF of \p Plan at which interleave groups of \p IAI whose members
+  /// are unmasked gathers/scatters could be narrowed (see
+  /// narrowInterleaveGroups), add a copy of \p Plan with that single VF and
+  /// these groups formed via \p U. Tail-folded VPlans get no copies, as their
+  /// members are masked. The copies keep the address recipes built for gathers
+  /// until optimize narrows them to single scalars.
+  static void
+  addPlansWithNarrowableInterleaveGroups(VPlan &Plan, VPlanPassUpdater &U,
+                                         const InterleavedAccessInfo &IAI,
+                                         const TargetTransformInfo &TTI);
+
   /// Try to find a single VF among \p Plan's VFs for which all interleave
   /// groups (with known minimum VF elements) can be replaced by wide loads and
   /// stores processing VF elements, if all transformed interleave groups access

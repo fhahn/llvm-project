@@ -5385,12 +5385,21 @@ LoopVectorizationPlanner::computeBestVF() {
     return {VectorizationFactor(FirstPlan.getSingleVF(), 0, 0), &FirstPlan};
   }
 
-  if (hasPlanWithVF(UserVF) && hasForcedEpilogueVF() && VPlans.size() == 2) {
-    assert(VPlans[0]->getSingleVF() == UserVF &&
-           "expected second plan to be for the forced UserVF");
-    assert(VPlans[1]->getSingleVF() == EpilogueVectorizationForceVF &&
-           "expected first plan to be for the forced epilogue VF");
-    return {VectorizationFactor(UserVF, 0, 0), VPlans[0].get()};
+  // Without a scalar VF, VPlans were built for the user VF and the forced
+  // epilogue VF only, each with a single VF. The user VF is used and only VFs
+  // of several VPlans are costed, to keep the most profitable VPlan for them.
+  ElementCount ScalarVF = ElementCount::getFixed(1);
+  bool UseUserVF = !FirstPlan.hasVF(ScalarVF);
+  assert((!UseUserVF || hasPlanWithVF(UserVF)) &&
+         "VPlans without scalar VF must be built for the user VF");
+  SmallDenseSet<ElementCount> SharedVFs;
+  if (UseUserVF) {
+    SmallDenseSet<ElementCount> SeenVFs;
+    for (const VPlanPtr &P : VPlans)
+      if (!SeenVFs.insert(P->getSingleVF()).second)
+        SharedVFs.insert(P->getSingleVF());
+    if (SharedVFs.empty())
+      return {VectorizationFactor(UserVF, 0, 0), &getPlanFor(UserVF)};
   }
 
   LLVM_DEBUG(dbgs() << "LV: Computing best VF using cost kind: "
@@ -5402,10 +5411,6 @@ LoopVectorizationPlanner::computeBestVF() {
                         : Config.CostKind == TTI::TCK_SizeAndLatency
                             ? "Code Size and Latency\n"
                             : "Unknown\n"));
-
-  ElementCount ScalarVF = ElementCount::getFixed(1);
-  assert(FirstPlan.hasVF(ScalarVF) &&
-         "More than a single plan/VF w/o any plan having scalar VF");
 
   // TODO: Compute scalar cost using VPlan-based cost model.
   InstructionCost ScalarCost = CM->expectedCost(ScalarVF);
@@ -5425,7 +5430,11 @@ LoopVectorizationPlanner::computeBestVF() {
   VPlan *PlanForBestVF = &FirstPlan;
   ElementCount ExactTC = getSmallConstantTripCount(PSE.getSE(), OrigLoop);
 
+  // The most profitable factor and VPlan for each costed VF.
+  MapVector<ElementCount, std::pair<VectorizationFactor, VPlan *>> BestForVF;
   for (auto &P : VPlans) {
+    if (UseUserVF && !SharedVFs.contains(P->getSingleVF()))
+      continue;
     ArrayRef<ElementCount> VFs(P->vectorFactors().begin(),
                                P->vectorFactors().end());
 
@@ -5469,18 +5478,41 @@ LoopVectorizationPlanner::computeBestVF() {
       InstructionCost Cost =
           cost(*P, VF, ConsiderRegPressure ? &RUs[I] : nullptr, *CM);
       VectorizationFactor CurrentFactor(VF, Cost, ScalarCost);
-
-      if (isMoreProfitable(CurrentFactor, *P, BestFactor, *PlanForBestVF,
-                           P->hasScalarTail())) {
-        BestFactor = CurrentFactor;
-        PlanForBestVF = P.get();
-      }
-
-      // If profitable add it to ProfitableVF list.
-      if (isMoreProfitable(CurrentFactor, *P, ScalarFactor, FirstPlan,
-                           P->hasScalarTail()))
-        ProfitableVFs.push_back(CurrentFactor);
+      auto [It, Inserted] = BestForVF.try_emplace(VF, CurrentFactor, P.get());
+      if (!Inserted && isMoreProfitable(CurrentFactor, *P, It->second.first,
+                                        *It->second.second, P->hasScalarTail()))
+        It->second = {CurrentFactor, P.get()};
     }
+  }
+
+  // Keep each VF only in its most profitable VPlan, or in the first VPlan with
+  // it if it was not costed.
+  DenseMap<ElementCount, VPlan *> PlanForVF;
+  for (const auto &[VF, Best] : BestForVF)
+    PlanForVF[VF] = Best.second;
+  for (auto &P : VPlans)
+    for (ElementCount VF : to_vector(P->vectorFactors()))
+      if (PlanForVF.try_emplace(VF, P.get()).first->second != P.get())
+        P->removeVF(VF);
+  // Erase VPlans left without VFs. FirstPlan (unless UseUserVF) and the VPlans
+  // in BestForVF keep a VF.
+  erase_if(VPlans,
+           [](const VPlanPtr &P) { return P->vectorFactors().empty(); });
+  if (UseUserVF)
+    return {VectorizationFactor(UserVF, 0, 0), &getPlanFor(UserVF)};
+
+  for (const auto &[VF, Best] : BestForVF) {
+    const auto &[CurrentFactor, P] = Best;
+    if (isMoreProfitable(CurrentFactor, *P, BestFactor, *PlanForBestVF,
+                         P->hasScalarTail())) {
+      BestFactor = CurrentFactor;
+      PlanForBestVF = P;
+    }
+
+    // If profitable add it to ProfitableVF list.
+    if (isMoreProfitable(CurrentFactor, *P, ScalarFactor, FirstPlan,
+                         P->hasScalarTail()))
+      ProfitableVFs.push_back(CurrentFactor);
   }
 
   VPlan &BestPlan = *PlanForBestVF;
@@ -6233,6 +6265,10 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
 
   TailFoldingStyle Style = PlanCM.getTailFoldingStyle();
   VPlanPassManager PM;
+  PM.addPass([&](VPlan &Plan, VPlanPassUpdater &U) {
+    RUN_VPLAN_PASS(VPlanTransforms::addPlansWithNarrowableInterleaveGroups,
+                   Plan, U, PlanCM.InterleaveInfo, TTI);
+  });
   PM.addPass([&](VPlan &Plan) {
     RUN_VPLAN_PASS(VPlanTransforms::hoistPredicatedLoads, Plan, PSE, OrigLoop);
   });
