@@ -90,4 +90,40 @@ TEST(DepthFirstIteratorTest, MultiPassSafeWithInternalSet) {
 
   EXPECT_EQ(NodesFirstPass, NodesSecondPass);
 }
+
+TEST(DepthFirstIteratorTest, ExtTraversal) {
+  using NodeT = Graph<3>::NodeType;
+  Graph<3> G;
+  G.AddEdge(0, 1);
+  G.AddEdge(1, 2);
+  df_iterator_default_set<NodeT *> S;
+  S.insert(G.AccessNode(1));
+
+  // Node 1 is already in the set, so node 2 is not reached.
+  SmallVector<NodeT *> Nodes(from_range, depth_first_ext(G, S));
+  EXPECT_EQ(Nodes, SmallVector<NodeT *>({G.AccessNode(0)}));
+  EXPECT_TRUE(S.contains(G.AccessNode(0)));
+  EXPECT_FALSE(S.contains(G.AccessNode(2)));
+
+  // The start node is already in the set, so nothing is visited.
+  auto DFT = depth_first_ext(G, S);
+  EXPECT_TRUE(DFT.begin() == DFT.end());
+}
+
+TEST(DepthFirstIteratorTest, AddEdgeDuringTraversal) {
+  using NodeT = Graph<3>::NodeType;
+  Graph<3> G;
+  G.AddEdge(0, 1);
+
+  // Children of a node are queried after visiting it, so edges added while
+  // visiting it are followed.
+  SmallVector<NodeT *> Nodes;
+  for (NodeT *N : depth_first(G)) {
+    if (N == G.AccessNode(1))
+      G.AddEdge(1, 2);
+    Nodes.push_back(N);
+  }
+  EXPECT_EQ(Nodes, SmallVector<NodeT *>({G.AccessNode(0), G.AccessNode(1),
+                                         G.AccessNode(2)}));
+}
 }
