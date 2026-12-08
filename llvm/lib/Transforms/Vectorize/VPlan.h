@@ -4935,8 +4935,12 @@ class VPlan {
   /// VPlanTransforms::modelGeneratedMainLoopBlocks).
   VPBasicBlock *Entry;
 
-  /// VPIRBasicBlock wrapping the header of the original scalar loop.
-  VPIRBasicBlock *ScalarHeader;
+  /// VPIRBasicBlock wrapping the header of the original scalar loop, or nullptr
+  /// for plans without a loop.
+  VPIRBasicBlock *ScalarHeader = nullptr;
+
+  /// The function of the code the plan vectorizes.
+  Function *F;
 
   /// Immutable list of VPIRBasicBlocks wrapping the exit blocks of the original
   /// scalar loop. Note that some exit blocks may be unreachable at the moment,
@@ -4981,7 +4985,8 @@ class VPlan {
   /// wrapping the original header of the scalar loop. The vector loop will have
   /// index type \p IdxTy.
   VPlan(VPBasicBlock *Entry, VPIRBasicBlock *ScalarHeader, Type *IdxTy)
-      : Entry(Entry), ScalarHeader(ScalarHeader), VectorTripCount(IdxTy),
+      : Entry(Entry), ScalarHeader(ScalarHeader),
+        F(ScalarHeader->getIRBasicBlock()->getParent()), VectorTripCount(IdxTy),
         VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {
     Entry->setPlan(this);
     assert(ScalarHeader->getNumSuccessors() == 0 &&
@@ -4998,9 +5003,17 @@ public:
   /// Construct a VPlan with a new VPBasicBlock as entry, a VPIRBasicBlock
   /// wrapping \p ScalarHeaderBB and vector loop index of type \p IdxTy.
   VPlan(BasicBlock *ScalarHeaderBB, Type *IdxTy)
-      : VectorTripCount(IdxTy), VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {
+      : F(ScalarHeaderBB->getParent()), VectorTripCount(IdxTy), VF(IdxTy),
+        UF(IdxTy), VFxUF(IdxTy) {
     setEntry(createVPBasicBlock("preheader"));
     ScalarHeader = createVPIRBasicBlock(ScalarHeaderBB);
+  }
+
+  /// Construct a VPlan of code in \p Fn without a loop, e.g. of a single block,
+  /// with a new VPBasicBlock as entry and index type \p IdxTy.
+  VPlan(Function &Fn, Type *IdxTy)
+      : F(&Fn), VectorTripCount(IdxTy), VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {
+    setEntry(createVPBasicBlock("entry"));
   }
 
   LLVM_ABI_FOR_TEST ~VPlan();
@@ -5010,7 +5023,8 @@ public:
     VPBB->setPlan(this);
   }
 
-  /// Generate the IR code for this VPlan.
+  /// Generate the IR code for this VPlan. A plan without a loop, a single
+  /// block, is executed at the insert point of the builder of \p State.
   void execute(VPTransformState *State);
 
   /// Return the cost of this plan.
@@ -5077,7 +5091,8 @@ public:
         getScalarHeader()->getSinglePredecessor());
   }
 
-  /// Return the VPIRBasicBlock wrapping the header of the scalar loop.
+  /// Return the VPIRBasicBlock wrapping the header of the scalar loop, or
+  /// nullptr for plans without a loop.
   VPIRBasicBlock *getScalarHeader() const { return ScalarHeader; }
 
   /// Return an ArrayRef containing VPIRBasicBlocks wrapping the exit blocks of
@@ -5121,17 +5136,11 @@ public:
   /// Returns VF * UF of the vector loop region.
   VPSymbolicValue &getVFxUF() { return VFxUF; }
 
-  LLVMContext &getContext() const {
-    return getScalarHeader()->getIRBasicBlock()->getContext();
-  }
+  LLVMContext &getContext() const { return F->getContext(); }
 
-  const DataLayout &getDataLayout() const {
-    return getScalarHeader()->getIRBasicBlock()->getDataLayout();
-  }
+  const DataLayout &getDataLayout() const { return F->getDataLayout(); }
 
-  Function *getIRFunction() const {
-    return getScalarHeader()->getIRBasicBlock()->getParent();
-  }
+  Function *getIRFunction() const { return F; }
 
   void addVF(ElementCount VF) { VFs.insert(VF); }
 

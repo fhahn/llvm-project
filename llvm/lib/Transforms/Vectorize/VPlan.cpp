@@ -884,7 +884,8 @@ VPInstruction *VPRegionBlock::getOrCreateCanonicalIVIncrement() {
 }
 
 VPlan::VPlan(Loop *L, Type *IdxTy)
-    : VectorTripCount(IdxTy), VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {
+    : F(L->getHeader()->getParent()), VectorTripCount(IdxTy), VF(IdxTy),
+      UF(IdxTy), VFxUF(IdxTy) {
   setEntry(createVPIRBasicBlock(L->getLoopPreheader()));
   ScalarHeader = createVPIRBasicBlock(L->getHeader());
 
@@ -925,6 +926,13 @@ static void printFinalVPlan(VPlan &) {}
 void VPlan::execute(VPTransformState *State) {
   assert(none_of(vp_depth_first_shallow(getEntry()), IsaPred<VPRegionBlock>) &&
          "all region blocks must be dissolved before ::execute");
+
+  if (!getScalarHeader()) {
+    assert(getEntry()->getNumSuccessors() == 0 &&
+           "Expected a single block for a plan without a loop");
+    getEntry()->executeRecipes(State, State->Builder.GetInsertBlock());
+    return;
+  }
 
   // Initialize CFG state.
   State->CFG.ExitBB = State->CFG.PrevBB->getSingleSuccessor();

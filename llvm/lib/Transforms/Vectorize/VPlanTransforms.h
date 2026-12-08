@@ -60,7 +60,7 @@ struct VPlanTransforms {
 #ifndef NDEBUG
     static DenseMap<std::pair<Function *, StringRef /* Pass */>, unsigned>
         PassCounter;
-    Function *Fn = Plan.getScalarHeader()->getIRBasicBlock()->getParent();
+    Function *Fn = Plan.getIRFunction();
     // Computing these is expensive, so only do it if any VPlan printing has
     // been requested.
     unsigned Instance;
