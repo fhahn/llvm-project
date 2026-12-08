@@ -91,6 +91,53 @@ define void @loads_metadata_in_all_lanes(ptr %p, ptr %q) {
   ret void
 }
 
+; Stores of fadds of loads with !fpmath of different accuracy, and debug
+; locations.
+define void @fadds_metadata(ptr %p, ptr %q, ptr %r) !dbg !28 {
+; VPLAN-LABEL: define void @fadds_metadata(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] !dbg [[DBG15:![0-9]+]] {
+; VPLAN-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[TMP3:%.*]] = fadd <4 x float> [[TMP1]], [[TMP2]], !dbg [[DBG16:![0-9]+]], !fpmath [[META17:![0-9]+]]
+; VPLAN-NEXT:    store <4 x float> [[TMP3]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @fadds_metadata(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] !dbg [[DBG18:![0-9]+]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = fadd <4 x float> [[TMP1]], [[TMP2]], !dbg [[DBG19:![0-9]+]], !fpmath [[META20:![0-9]+]]
+; LEGACY-NEXT:    store <4 x float> [[TMP3]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds float, ptr %q, i64 1
+  %q2 = getelementptr inbounds float, ptr %q, i64 2
+  %q3 = getelementptr inbounds float, ptr %q, i64 3
+  %r1 = getelementptr inbounds float, ptr %r, i64 1
+  %r2 = getelementptr inbounds float, ptr %r, i64 2
+  %r3 = getelementptr inbounds float, ptr %r, i64 3
+  %q.0 = load float, ptr %q, align 4
+  %q.1 = load float, ptr %q1, align 4
+  %q.2 = load float, ptr %q2, align 4
+  %q.3 = load float, ptr %q3, align 4
+  %r.0 = load float, ptr %r, align 4
+  %r.1 = load float, ptr %r1, align 4
+  %r.2 = load float, ptr %r2, align 4
+  %r.3 = load float, ptr %r3, align 4
+  %add.0 = fadd float %q.0, %r.0, !fpmath !33, !dbg !29
+  %add.1 = fadd float %q.1, %r.1, !fpmath !33, !dbg !30
+  %add.2 = fadd float %q.2, %r.2, !fpmath !34, !dbg !31
+  %add.3 = fadd float %q.3, %r.3, !fpmath !33, !dbg !32
+  %p1 = getelementptr inbounds float, ptr %p, i64 1
+  %p2 = getelementptr inbounds float, ptr %p, i64 2
+  %p3 = getelementptr inbounds float, ptr %p, i64 3
+  store float %add.0, ptr %p, align 4
+  store float %add.1, ptr %p1, align 4
+  store float %add.2, ptr %p2, align 4
+  store float %add.3, ptr %p3, align 4
+  ret void
+}
+
 !llvm.dbg.cu = !{!12}
 !llvm.module.flags = !{!14}
 
@@ -122,6 +169,13 @@ define void @loads_metadata_in_all_lanes(ptr %p, ptr %q) {
 !25 = !{!"scope p", !22}
 !26 = !{!25}
 !27 = !{i32 0, i32 100}
+!28 = distinct !DISubprogram(name: "fadds_metadata", scope: !13, file: !13, line: 20, type: !6, spFlags: DISPFlagDefinition, unit: !12)
+!29 = !DILocation(line: 21, scope: !28)
+!30 = !DILocation(line: 22, scope: !28)
+!31 = !DILocation(line: 23, scope: !28)
+!32 = !DILocation(line: 24, scope: !28)
+!33 = !{float 2.5}
+!34 = !{float 1.0}
 ;.
 ; VPLAN: attributes #[[ATTR0]] = { "target-cpu"="skylake" }
 ;.
@@ -142,6 +196,9 @@ define void @loads_metadata_in_all_lanes(ptr %p, ptr %q) {
 ; VPLAN: [[META12]] = !{!"domain", i1 false}
 ; VPLAN: [[META13]] = !{[[META14:![0-9]+]]}
 ; VPLAN: [[META14]] = !{!"scope p", [[META12]]}
+; VPLAN: [[DBG15]] = distinct !DISubprogram(name: "fadds_metadata", scope: [[META1]], file: [[META1]], line: 20, type: [[META4]], spFlags: DISPFlagDefinition, unit: [[META0]])
+; VPLAN: [[DBG16]] = !DILocation(line: 21, scope: [[DBG15]])
+; VPLAN: [[META17]] = !{float 1.000000e+00}
 ;.
 ; LEGACY: [[META0:![0-9]+]] = distinct !DICompileUnit(language: DW_LANG_C99, file: [[META1:![0-9]+]], isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)
 ; LEGACY: [[META1]] = !DIFile(filename: "{{.*}}t.c", directory: {{.*}})
@@ -161,4 +218,7 @@ define void @loads_metadata_in_all_lanes(ptr %p, ptr %q) {
 ; LEGACY: [[META15]] = !{!"domain", i1 false}
 ; LEGACY: [[META16]] = !{[[META17:![0-9]+]]}
 ; LEGACY: [[META17]] = !{!"scope p", [[META15]]}
+; LEGACY: [[DBG18]] = distinct !DISubprogram(name: "fadds_metadata", scope: [[META1]], file: [[META1]], line: 20, type: [[META4]], spFlags: DISPFlagDefinition, unit: [[META0]])
+; LEGACY: [[DBG19]] = !DILocation(line: 21, scope: [[DBG18]])
+; LEGACY: [[META20]] = !{float 1.000000e+00}
 ;.

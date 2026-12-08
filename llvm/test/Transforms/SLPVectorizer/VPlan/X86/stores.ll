@@ -2278,4 +2278,718 @@ define void @loads_may_throw_between(ptr %p, ptr %q) {
   ret void
 }
 
+; Stores of adds of arguments and constants.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 4
+define void @adds_of_args_and_constants(ptr %p, i32 %a, i32 %b, i32 %c, i32 %d) {
+; CHECK-LABEL: define void @adds_of_args_and_constants(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i32 [[D:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[B]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[C]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[D]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP4]], <i32 1, i32 2, i32 3, i32 4>
+; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %a0 = add i32 %a, 1
+  %a1 = add i32 %b, 2
+  %a2 = add i32 %c, 3
+  %a3 = add i32 %d, 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of loads and of alternating adds and subs of arguments.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 6
+define void @adds_of_loads_and_mixed_opcodes(ptr %p, ptr %q, i32 %a, i32 %b) {
+; CHECK-LABEL: define void @adds_of_loads_and_mixed_opcodes(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[B]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 1>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 1, i32 1, i32 0, i32 0>
+; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> [[TMP6]], <4 x i32> <i32 0, i32 5, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i32> [[TMP8]], [[TMP7]]
+; CHECK-NEXT:    store <4 x i32> [[TMP9]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %m0 = add i32 %a, %b
+  %m1 = sub i32 %a, %b
+  %m2 = add i32 %b, %a
+  %m3 = sub i32 %b, %a
+  %a0 = add i32 %l0, %m0
+  %a1 = add i32 %l1, %m1
+  %a2 = add i32 %l2, %m2
+  %a3 = add i32 %l3, %m3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of an add and of loads.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 2
+define void @add_and_loads(ptr %p, ptr %q, i32 %a, i32 %b) {
+; CHECK-LABEL: define void @add_and_loads(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    [[X0:%.*]] = add i32 [[A]], [[B]]
+; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[Q3]], align 4
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[Q1]], align 4
+; CHECK-NEXT:    store i32 [[X0]], ptr [[P]], align 4
+; CHECK-NEXT:    store <2 x i32> [[TMP1]], ptr [[P1]], align 4
+; CHECK-NEXT:    store i32 [[L3]], ptr [[P3]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %x0 = add i32 %a, %b
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %x0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of loads, nuw in all lanes and nsw in some.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 4
+define void @adds_of_loads_flags(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @adds_of_loads_flags(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = add nuw <4 x i32> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 1
+  %r2 = getelementptr inbounds i32, ptr %r, i64 2
+  %r3 = getelementptr inbounds i32, ptr %r, i64 3
+  %lq0 = load i32, ptr %q, align 4
+  %lq1 = load i32, ptr %q1, align 4
+  %lq2 = load i32, ptr %q2, align 4
+  %lq3 = load i32, ptr %q3, align 4
+  %lr0 = load i32, ptr %r, align 4
+  %lr1 = load i32, ptr %r1, align 4
+  %lr2 = load i32, ptr %r2, align 4
+  %lr3 = load i32, ptr %r3, align 4
+  %a0 = add nuw nsw i32 %lq0, %lr0
+  %a1 = add nuw i32 %lq1, %lr1
+  %a2 = add nuw nsw i32 %lq2, %lr2
+  %a3 = add nuw i32 %lq3, %lr3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of lshrs of loads, exact in some lanes.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -11 and with tree size 4
+define void @lshrs_of_loads_flags(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @lshrs_of_loads_flags(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = lshr <4 x i32> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 1
+  %r2 = getelementptr inbounds i32, ptr %r, i64 2
+  %r3 = getelementptr inbounds i32, ptr %r, i64 3
+  %lq0 = load i32, ptr %q, align 4
+  %lq1 = load i32, ptr %q1, align 4
+  %lq2 = load i32, ptr %q2, align 4
+  %lq3 = load i32, ptr %q3, align 4
+  %lr0 = load i32, ptr %r, align 4
+  %lr1 = load i32, ptr %r1, align 4
+  %lr2 = load i32, ptr %r2, align 4
+  %lr3 = load i32, ptr %r3, align 4
+  %a0 = lshr exact i32 %lq0, %lr0
+  %a1 = lshr i32 %lq1, %lr1
+  %a2 = lshr exact i32 %lq2, %lr2
+  %a3 = lshr exact i32 %lq3, %lr3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of ors of loads, disjoint in some lanes.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 4
+define void @ors_of_loads_flags(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @ors_of_loads_flags(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = or <4 x i32> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 1
+  %r2 = getelementptr inbounds i32, ptr %r, i64 2
+  %r3 = getelementptr inbounds i32, ptr %r, i64 3
+  %lq0 = load i32, ptr %q, align 4
+  %lq1 = load i32, ptr %q1, align 4
+  %lq2 = load i32, ptr %q2, align 4
+  %lq3 = load i32, ptr %q3, align 4
+  %lr0 = load i32, ptr %r, align 4
+  %lr1 = load i32, ptr %r1, align 4
+  %lr2 = load i32, ptr %r2, align 4
+  %lr3 = load i32, ptr %r3, align 4
+  %a0 = or disjoint i32 %lq0, %lr0
+  %a1 = or disjoint i32 %lq1, %lr1
+  %a2 = or i32 %lq2, %lr2
+  %a3 = or disjoint i32 %lq3, %lr3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of fadds of loads with different fast-math flags.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 4
+define void @fadds_of_loads_flags(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @fadds_of_loads_flags(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = fadd nnan ninf <4 x float> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    store <4 x float> [[TMP3]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds float, ptr %q, i64 1
+  %q2 = getelementptr inbounds float, ptr %q, i64 2
+  %q3 = getelementptr inbounds float, ptr %q, i64 3
+  %r1 = getelementptr inbounds float, ptr %r, i64 1
+  %r2 = getelementptr inbounds float, ptr %r, i64 2
+  %r3 = getelementptr inbounds float, ptr %r, i64 3
+  %lq0 = load float, ptr %q, align 4
+  %lq1 = load float, ptr %q1, align 4
+  %lq2 = load float, ptr %q2, align 4
+  %lq3 = load float, ptr %q3, align 4
+  %lr0 = load float, ptr %r, align 4
+  %lr1 = load float, ptr %r1, align 4
+  %lr2 = load float, ptr %r2, align 4
+  %lr3 = load float, ptr %r3, align 4
+  %a0 = fadd fast float %lq0, %lr0
+  %a1 = fadd nnan ninf float %lq1, %lr1
+  %a2 = fadd nnan ninf nsz float %lq2, %lr2
+  %a3 = fadd fast float %lq3, %lr3
+  %p1 = getelementptr inbounds float, ptr %p, i64 1
+  %p2 = getelementptr inbounds float, ptr %p, i64 2
+  %p3 = getelementptr inbounds float, ptr %p, i64 3
+  store float %a0, ptr %p, align 4
+  store float %a1, ptr %p1, align 4
+  store float %a2, ptr %p2, align 4
+  store float %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of loads, one of which has an outside user.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -11 and with tree size 4
+define i32 @add_outside_user(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define i32 @add_outside_user(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x i32> [[TMP3]], i64 2
+; CHECK-NEXT:    ret i32 [[TMP4]]
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 1
+  %r2 = getelementptr inbounds i32, ptr %r, i64 2
+  %r3 = getelementptr inbounds i32, ptr %r, i64 3
+  %lq0 = load i32, ptr %q, align 4
+  %lq1 = load i32, ptr %q1, align 4
+  %lq2 = load i32, ptr %q2, align 4
+  %lq3 = load i32, ptr %q3, align 4
+  %lr0 = load i32, ptr %r, align 4
+  %lr1 = load i32, ptr %r1, align 4
+  %lr2 = load i32, ptr %r2, align 4
+  %lr3 = load i32, ptr %r3, align 4
+  %a0 = add i32 %lq0, %lr0
+  %a1 = add i32 %lq1, %lr1
+  %a2 = add i32 %lq2, %lr2
+  %a3 = add i32 %lq3, %lr3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret i32 %a2
+}
+
+; Stores of adds of loads, the same add in two lanes.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
+define void @add_in_two_lanes(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @add_in_two_lanes(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <3 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <3 x i32> [[TMP1]], <3 x i32> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 2>
+; CHECK-NEXT:    [[TMP3:%.*]] = load <3 x i32>, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <3 x i32> [[TMP3]], <3 x i32> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 2>
+; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP2]], [[TMP4]]
+; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %r1 = getelementptr inbounds i32, ptr %r, i64 1
+  %r2 = getelementptr inbounds i32, ptr %r, i64 2
+  %lq0 = load i32, ptr %q, align 4
+  %lq1 = load i32, ptr %q1, align 4
+  %lq2 = load i32, ptr %q2, align 4
+  %lr0 = load i32, ptr %r, align 4
+  %lr1 = load i32, ptr %r1, align 4
+  %lr2 = load i32, ptr %r2, align 4
+  %a0 = add i32 %lq0, %lr0
+  %a1 = add i32 %lq1, %lr1
+  %a2 = add i32 %lq2, %lr2
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a0, ptr %p1, align 4
+  store i32 %a1, ptr %p2, align 4
+  store i32 %a2, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of loads to themselves.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -9 and with tree size 4
+define void @adds_of_same_loads(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @adds_of_same_loads(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP1]], [[TMP1]]
+; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %a0 = add i32 %l0, %l0
+  %a1 = add i32 %l1, %l1
+  %a2 = add i32 %l2, %l2
+  %a3 = add i32 %l3, %l3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of loads and of the same loads with the lanes of each pair
+; swapped.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -8 and with tree size 4
+define void @adds_of_swapped_loads(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @adds_of_swapped_loads(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <4 x i32> <i32 1, i32 0, i32 3, i32 2>
+; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %a0 = add i32 %l0, %l1
+  %a1 = add i32 %l1, %l0
+  %a2 = add i32 %l2, %l3
+  %a3 = add i32 %l3, %l2
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of loads and of a load and arguments.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 4
+define void @adds_of_loads_and_load_and_args(ptr %p, ptr %q, i32 %b, i32 %c, i32 %d) {
+; CHECK-LABEL: define void @adds_of_loads_and_load_and_args(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i32 [[D:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[B]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[C]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[D]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP1]], [[TMP4]]
+; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %a0 = add i32 %l0, %l0
+  %a1 = add i32 %l1, %b
+  %a2 = add i32 %l2, %c
+  %a3 = add i32 %l3, %d
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of alternating adds and subs of loads and of the same loads.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 6
+define void @adds_of_mixed_opcodes_of_loads_and_loads(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @adds_of_mixed_opcodes_of_loads_and_loads(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP1]], <i32 1, i32 -1, i32 1, i32 -1>
+; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP2]], [[TMP1]]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %m0 = add i32 %l0, 1
+  %m1 = sub i32 %l1, 1
+  %m2 = add i32 %l2, 1
+  %m3 = sub i32 %l3, 1
+  %a0 = add i32 %m0, %l0
+  %a1 = add i32 %m1, %l1
+  %a2 = add i32 %m2, %l2
+  %a3 = add i32 %m3, %l3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of muls of loads and of the loads of their first operands.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -14 and with tree size 6
+define void @adds_of_muls_of_loads_and_loads(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @adds_of_muls_of_loads_and_loads(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = mul <4 x i32> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = add <4 x i32> [[TMP3]], [[TMP1]]
+; CHECK-NEXT:    store <4 x i32> [[TMP4]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 1
+  %r2 = getelementptr inbounds i32, ptr %r, i64 2
+  %r3 = getelementptr inbounds i32, ptr %r, i64 3
+  %x0 = load i32, ptr %q, align 4
+  %x1 = load i32, ptr %q1, align 4
+  %x2 = load i32, ptr %q2, align 4
+  %x3 = load i32, ptr %q3, align 4
+  %y0 = load i32, ptr %r, align 4
+  %y1 = load i32, ptr %r1, align 4
+  %y2 = load i32, ptr %r2, align 4
+  %y3 = load i32, ptr %r3, align 4
+  %m0 = mul i32 %x0, %y0
+  %m1 = mul i32 %x1, %y1
+  %m2 = mul i32 %x2, %y2
+  %m3 = mul i32 %x3, %y3
+  %a0 = add i32 %m0, %x0
+  %a1 = add i32 %m1, %x1
+  %a2 = add i32 %m2, %x2
+  %a3 = add i32 %m3, %x3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of muls of an add and arguments and of adds of loads, the add one of
+; them.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -10 and with tree size 6
+define void @muls_of_add_and_args_and_adds(ptr %p, ptr %q, ptr %r, i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define void @muls_of_add_and_args_and_adds(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 1
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP4]], i32 [[B]], i64 2
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x i32> [[TMP5]], i32 [[C]], i64 3
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> [[TMP3]], <4 x i32> <i32 5, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP8:%.*]] = mul <4 x i32> [[TMP7]], [[TMP3]]
+; CHECK-NEXT:    store <4 x i32> [[TMP8]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 1
+  %r2 = getelementptr inbounds i32, ptr %r, i64 2
+  %r3 = getelementptr inbounds i32, ptr %r, i64 3
+  %q.0 = load i32, ptr %q, align 4
+  %q.1 = load i32, ptr %q1, align 4
+  %q.2 = load i32, ptr %q2, align 4
+  %q.3 = load i32, ptr %q3, align 4
+  %r.0 = load i32, ptr %r, align 4
+  %r.1 = load i32, ptr %r1, align 4
+  %r.2 = load i32, ptr %r2, align 4
+  %r.3 = load i32, ptr %r3, align 4
+  %add.0 = add i32 %q.0, %r.0
+  %add.1 = add i32 %q.1, %r.1
+  %add.2 = add i32 %q.2, %r.2
+  %add.3 = add i32 %q.3, %r.3
+  %mul.0 = mul i32 %add.1, %add.0
+  %mul.1 = mul i32 %a, %add.1
+  %mul.2 = mul i32 %b, %add.2
+  %mul.3 = mul i32 %c, %add.3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %mul.0, ptr %p, align 4
+  store i32 %mul.1, ptr %p1, align 4
+  store i32 %mul.2, ptr %p2, align 4
+  store i32 %mul.3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of muls of a zext of i8 in lane 0 and of arguments by constants.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -1 and with tree size 4
+define void @muls_of_zext_and_args(ptr %p, i8 %b, i32 %a1, i32 %a2, i32 %a3) {
+; CHECK-LABEL: define void @muls_of_zext_and_args(
+; CHECK-SAME: ptr [[P:%.*]], i8 [[B:%.*]], i32 [[A1:%.*]], i32 [[A2:%.*]], i32 [[A3:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[B]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A1]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[A2]], i64 2
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[A3]], i64 3
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[Z]], i64 0
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], <i32 3, i32 100000, i32 100000, i32 100000>
+; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %z = zext i8 %b to i32
+  %m0 = mul i32 %z, 3
+  %m1 = mul i32 %a1, 100000
+  %m2 = mul i32 %a2, 100000
+  %m3 = mul i32 %a3, 100000
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %m0, ptr %p, align 4
+  store i32 %m1, ptr %p1, align 4
+  store i32 %m2, ptr %p2, align 4
+  store i32 %m3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of muls of arguments and of a zext of i8 in lane 3 by constants.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -1 and with tree size 4
+define void @muls_of_args_and_zext(ptr %p, i8 %b, i32 %a1, i32 %a2, i32 %a3) {
+; CHECK-LABEL: define void @muls_of_args_and_zext(
+; CHECK-SAME: ptr [[P:%.*]], i8 [[B:%.*]], i32 [[A1:%.*]], i32 [[A2:%.*]], i32 [[A3:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[B]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A1]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[A2]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[A3]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[Z]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], <i32 100000, i32 100000, i32 100000, i32 3>
+; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %z = zext i8 %b to i32
+  %m0 = mul i32 %a1, 100000
+  %m1 = mul i32 %a2, 100000
+  %m2 = mul i32 %a3, 100000
+  %m3 = mul i32 %z, 3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %m0, ptr %p, align 4
+  store i32 %m1, ptr %p1, align 4
+  store i32 %m2, ptr %p2, align 4
+  store i32 %m3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of muls of loads and of a load and other loads, the load of lane 0 in
+; both operands.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
+define void @muls_of_loads_and_load_and_other_loads(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @muls_of_loads_and_load_and_other_loads(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 5
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 9
+; CHECK-NEXT:    [[R3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 13
+; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[R1]], align 4
+; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[R2]], align 4
+; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[R3]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[X1]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X2]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[X3]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP1]], [[TMP4]]
+; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 5
+  %r2 = getelementptr inbounds i32, ptr %r, i64 9
+  %r3 = getelementptr inbounds i32, ptr %r, i64 13
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %x1 = load i32, ptr %r1, align 4
+  %x2 = load i32, ptr %r2, align 4
+  %x3 = load i32, ptr %r3, align 4
+  %m0 = mul i32 %l0, %l0
+  %m1 = mul i32 %l1, %x1
+  %m2 = mul i32 %l2, %x2
+  %m3 = mul i32 %l3, %x3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %m0, ptr %p, align 4
+  store i32 %m1, ptr %p1, align 4
+  store i32 %m2, ptr %p2, align 4
+  store i32 %m3, ptr %p3, align 4
+  ret void
+}
+
+; Like @muls_of_loads_and_load_and_other_loads, with the operands of lanes 1 to
+; 3 swapped.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
+define void @muls_of_loads_and_load_and_other_loads_swapped_operands(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @muls_of_loads_and_load_and_other_loads_swapped_operands(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 5
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 9
+; CHECK-NEXT:    [[R3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 13
+; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[R1]], align 4
+; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[R2]], align 4
+; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[R3]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[X1]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X2]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[X3]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], [[TMP1]]
+; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 5
+  %r2 = getelementptr inbounds i32, ptr %r, i64 9
+  %r3 = getelementptr inbounds i32, ptr %r, i64 13
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %x1 = load i32, ptr %r1, align 4
+  %x2 = load i32, ptr %r2, align 4
+  %x3 = load i32, ptr %r3, align 4
+  %m0 = mul i32 %l0, %l0
+  %m1 = mul i32 %x1, %l1
+  %m2 = mul i32 %x2, %l2
+  %m3 = mul i32 %x3, %l3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %m0, ptr %p, align 4
+  store i32 %m1, ptr %p1, align 4
+  store i32 %m2, ptr %p2, align 4
+  store i32 %m3, ptr %p3, align 4
+  ret void
+}
+
 declare void @may_throw() memory(none)

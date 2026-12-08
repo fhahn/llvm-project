@@ -641,7 +641,204 @@ define void @loads_may_throw_between(ptr %p, ptr %q) {
   ret void
 }
 
+; Stores of muls of adds of loads and of loads, three levels of operands.
+define void @muls_of_adds_of_loads(ptr %p, ptr %q, ptr %r, ptr %s) {
+; IMPORT-LABEL: VPlan for block in 'muls_of_adds_of_loads'
+; IMPORT:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; IMPORT-EMPTY:
+; IMPORT-NEXT:  entry:
+; IMPORT-NEXT:    EMIT store ir<%m0>, ir<%p>
+; IMPORT-NEXT:    EMIT store ir<%m1>, ir<%p1>
+; IMPORT-NEXT:    EMIT store ir<%m2>, ir<%p2>
+; IMPORT-NEXT:    EMIT store ir<%m3>, ir<%p3>
+; IMPORT-NEXT:  No successors
+; IMPORT-NEXT:  }
+;
+; WIDEN-LABEL: VPlan for block in 'muls_of_adds_of_loads'
+; WIDEN:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; WIDEN-EMPTY:
+; WIDEN-NEXT:  entry:
+; WIDEN-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%m0>, ir<%m1>, ir<%m2>, ir<%m3>
+; WIDEN-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; WIDEN-NEXT:  No successors
+; WIDEN-NEXT:  }
+;
+; IMPORT-OPERANDS-LABEL: VPlan for block in 'muls_of_adds_of_loads'
+; IMPORT-OPERANDS:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; IMPORT-OPERANDS-EMPTY:
+; IMPORT-OPERANDS-NEXT:  entry:
+; IMPORT-OPERANDS-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%m0>, ir<%m1>, ir<%m2>, ir<%m3>
+; IMPORT-OPERANDS-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; IMPORT-OPERANDS-NEXT:  No successors
+; IMPORT-OPERANDS-NEXT:  }
+;
+; WIDEN-OPERANDS-LABEL: VPlan for block in 'muls_of_adds_of_loads'
+; WIDEN-OPERANDS:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; WIDEN-OPERANDS-EMPTY:
+; WIDEN-OPERANDS-NEXT:  entry:
+; WIDEN-OPERANDS-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%m0>, ir<%m1>, ir<%m2>, ir<%m3>
+; WIDEN-OPERANDS-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; WIDEN-OPERANDS-NEXT:  No successors
+; WIDEN-OPERANDS-NEXT:  }
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %r1 = getelementptr inbounds i32, ptr %r, i64 1
+  %r2 = getelementptr inbounds i32, ptr %r, i64 2
+  %r3 = getelementptr inbounds i32, ptr %r, i64 3
+  %s1 = getelementptr inbounds i32, ptr %s, i64 1
+  %s2 = getelementptr inbounds i32, ptr %s, i64 2
+  %s3 = getelementptr inbounds i32, ptr %s, i64 3
+  %lq0 = load i32, ptr %q, align 4
+  %lq1 = load i32, ptr %q1, align 4
+  %lq2 = load i32, ptr %q2, align 4
+  %lq3 = load i32, ptr %q3, align 4
+  %lr0 = load i32, ptr %r, align 4
+  %lr1 = load i32, ptr %r1, align 4
+  %lr2 = load i32, ptr %r2, align 4
+  %lr3 = load i32, ptr %r3, align 4
+  %ls0 = load i32, ptr %s, align 4
+  %ls1 = load i32, ptr %s1, align 4
+  %ls2 = load i32, ptr %s2, align 4
+  %ls3 = load i32, ptr %s3, align 4
+  %a0 = add i32 %lq0, %lr0
+  %a1 = add i32 %lq1, %lr1
+  %a2 = add i32 %lq2, %lr2
+  %a3 = add i32 %lq3, %lr3
+  %m0 = mul i32 %a0, %ls0
+  %m1 = mul i32 %a1, %ls1
+  %m2 = mul i32 %a2, %ls2
+  %m3 = mul i32 %a3, %ls3
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %m0, ptr %p, align 4
+  store i32 %m1, ptr %p1, align 4
+  store i32 %m2, ptr %p2, align 4
+  store i32 %m3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of adds of loads and of the same loads with the lanes of each pair
+; swapped.
+define void @adds_of_swapped_loads(ptr %p, ptr %q) {
+; IMPORT-LABEL: VPlan for block in 'adds_of_swapped_loads'
+; IMPORT:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; IMPORT-EMPTY:
+; IMPORT-NEXT:  entry:
+; IMPORT-NEXT:    EMIT store ir<%a0>, ir<%p>
+; IMPORT-NEXT:    EMIT store ir<%a1>, ir<%p1>
+; IMPORT-NEXT:    EMIT store ir<%a2>, ir<%p2>
+; IMPORT-NEXT:    EMIT store ir<%a3>, ir<%p3>
+; IMPORT-NEXT:  No successors
+; IMPORT-NEXT:  }
+;
+; WIDEN-LABEL: VPlan for block in 'adds_of_swapped_loads'
+; WIDEN:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; WIDEN-EMPTY:
+; WIDEN-NEXT:  entry:
+; WIDEN-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%a0>, ir<%a1>, ir<%a2>, ir<%a3>
+; WIDEN-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; WIDEN-NEXT:  No successors
+; WIDEN-NEXT:  }
+;
+; IMPORT-OPERANDS-LABEL: VPlan for block in 'adds_of_swapped_loads'
+; IMPORT-OPERANDS:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; IMPORT-OPERANDS-EMPTY:
+; IMPORT-OPERANDS-NEXT:  entry:
+; IMPORT-OPERANDS-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%a0>, ir<%a1>, ir<%a2>, ir<%a3>
+; IMPORT-OPERANDS-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; IMPORT-OPERANDS-NEXT:  No successors
+; IMPORT-OPERANDS-NEXT:  }
+;
+; WIDEN-OPERANDS-LABEL: VPlan for block in 'adds_of_swapped_loads'
+; WIDEN-OPERANDS:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; WIDEN-OPERANDS-EMPTY:
+; WIDEN-OPERANDS-NEXT:  entry:
+; WIDEN-OPERANDS-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%a0>, ir<%a1>, ir<%a2>, ir<%a3>
+; WIDEN-OPERANDS-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; WIDEN-OPERANDS-NEXT:  No successors
+; WIDEN-OPERANDS-NEXT:  }
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %a0 = add i32 %l0, %l1
+  %a1 = add i32 %l1, %l0
+  %a2 = add i32 %l2, %l3
+  %a3 = add i32 %l3, %l2
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %a0, ptr %p, align 4
+  store i32 %a1, ptr %p1, align 4
+  store i32 %a2, ptr %p2, align 4
+  store i32 %a3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of udivs of arguments with a call between them that may not return.
+define void @udivs_call_between(ptr %p, i32 %a, i32 %b, i32 %c, i32 %d) {
+; IMPORT-LABEL: VPlan for block in 'udivs_call_between'
+; IMPORT:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; IMPORT-EMPTY:
+; IMPORT-NEXT:  entry:
+; IMPORT-NEXT:    EMIT store ir<%div.0>, ir<%p>
+; IMPORT-NEXT:    EMIT store ir<%div.1>, ir<%p1>
+; IMPORT-NEXT:    EMIT store ir<%div.2>, ir<%p2>
+; IMPORT-NEXT:    EMIT store ir<%div.3>, ir<%p3>
+; IMPORT-NEXT:  No successors
+; IMPORT-NEXT:  }
+;
+; WIDEN-LABEL: VPlan for block in 'udivs_call_between'
+; WIDEN:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; WIDEN-EMPTY:
+; WIDEN-NEXT:  entry:
+; WIDEN-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%div.0>, ir<%div.1>, ir<%div.2>, ir<%div.3>
+; WIDEN-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; WIDEN-NEXT:  No successors
+; WIDEN-NEXT:  }
+;
+; IMPORT-OPERANDS-LABEL: VPlan for block in 'udivs_call_between'
+; IMPORT-OPERANDS:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; IMPORT-OPERANDS-EMPTY:
+; IMPORT-OPERANDS-NEXT:  entry:
+; IMPORT-OPERANDS-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%div.0>, ir<%div.1>, ir<%div.2>, ir<%div.3>
+; IMPORT-OPERANDS-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; IMPORT-OPERANDS-NEXT:  No successors
+; IMPORT-OPERANDS-NEXT:  }
+;
+; WIDEN-OPERANDS-LABEL: VPlan for block in 'udivs_call_between'
+; WIDEN-OPERANDS:  VPlan 'SLP bundle for VF={4},UF={1}' {
+; WIDEN-OPERANDS-EMPTY:
+; WIDEN-OPERANDS-NEXT:  entry:
+; WIDEN-OPERANDS-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = buildvector ir<%div.0>, ir<%div.1>, ir<%div.2>, ir<%div.3>
+; WIDEN-OPERANDS-NEXT:    WIDEN store ir<%p>, vp<[[VP1]]>, align 4
+; WIDEN-OPERANDS-NEXT:  No successors
+; WIDEN-OPERANDS-NEXT:  }
+;
+  %div.0 = udiv i32 %a, %b
+  %div.1 = udiv i32 %b, %c
+  %div.2 = udiv i32 %c, %d
+  %div.3 = udiv i32 %d, %a
+  call void @may_not_return()
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %div.0, ptr %p, align 4
+  store i32 %div.1, ptr %p1, align 4
+  store i32 %div.2, ptr %p2, align 4
+  store i32 %div.3, ptr %p3, align 4
+  ret void
+}
+
 declare void @may_throw() memory(none)
+declare void @may_not_return()
 
 !0 = !{!1, !1, i64 0}
 !1 = !{!"int", !2, i64 0}
