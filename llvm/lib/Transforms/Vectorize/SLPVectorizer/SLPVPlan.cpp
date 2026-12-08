@@ -17,7 +17,8 @@
 //
 // Everything is emitted before the last root. Transforms creating operands
 // insert their recipes at the start of the block, in def-before-use order: an
-// instruction is imported only once all its users are widened.
+// instruction is imported only once all its users are widened. Extracts follow
+// the recipe they extract from.
 //
 //===----------------------------------------------------------------------===//
 
@@ -229,7 +230,7 @@ VPInstruction *BundlePlan::widenStores() {
 
 bool BundlePlan::canImport(Instruction &I) {
   auto *Load = dyn_cast<LoadInst>(&I);
-  if (!(Load && Load->isSimple()))
+  if (!(I.isBinaryOp() || (Load && Load->isSimple())))
     return false;
   if (I.getParent() != InsertPt->getParent())
     return false;
@@ -240,12 +241,15 @@ bool BundlePlan::canImport(Instruction &I) {
   return canExecuteAt(I);
 }
 
-void BundlePlan::importOperands(VPInstruction *BV) {
+bool BundlePlan::importOperands(VPInstruction *BV) {
   if (!all_of(BV->operands(), [this](VPValue *Lane) {
+        // A scalar was imported for another BuildVector of this level.
+        if (isa<VPInstruction>(Lane))
+          return true;
         auto *I = dyn_cast<Instruction>(Lane->getUnderlyingValue());
         return I && canImport(*I);
       }))
-    return;
+    return false;
   // An instruction in several lanes is imported once. Its scalar replaces all
   // uses of its live-in, keeping a single def of it in the plan.
   VPBuilder Builder(Plan->getEntry()->begin());
@@ -253,6 +257,7 @@ void BundlePlan::importOperands(VPInstruction *BV) {
     if (isa<VPIRValue>(Lane))
       Lane->replaceAllUsesWith(importScalar(
           Builder, *Plan, *cast<Instruction>(Lane->getLiveInIRValue())));
+  return true;
 }
 
 void BundlePlan::unimportScalars() {
@@ -287,8 +292,59 @@ bool BundlePlan::widenLoads(VPInstruction *BV) {
                            Loads.front()->getDebugLoc());
   BV->replaceAllUsesWith(WideLoad);
   BV->eraseFromParent();
+  extractRemainingUses(Loads, WideLoad);
   eraseReplacedScalars(Loads);
   return true;
+}
+
+SmallVector<VPInstruction *> BundlePlan::widenBinOps(VPInstruction *BV) {
+  SmallVector<VPInstruction *> BinOps;
+  for (VPValue *Lane : BV->operands()) {
+    auto *BinOp = dyn_cast<VPInstruction>(Lane);
+    if (!BinOp || !Instruction::isBinaryOp(BinOp->getOpcode()) ||
+        (!BinOps.empty() &&
+         BinOp->getOpcode() != BinOps.front()->getOpcode()) ||
+        is_contained(BinOps, BinOp))
+      return {};
+    BinOps.push_back(BinOp);
+  }
+  VPInstruction *Lane0 = BinOps.front();
+  VPBuilder Builder(Plan->getEntry()->begin());
+  SmallVector<VPInstruction *> OperandBVs;
+  for (unsigned Idx : seq(Lane0->getNumOperands())) {
+    VPInstruction *OperandBV =
+        createBuildVector(Builder,
+                          map_to_vector(BinOps,
+                                        [Idx](VPInstruction *BinOp) {
+                                          return BinOp->getOperand(Idx);
+                                        }),
+                          Plan->getDataLayout());
+    assert(OperandBV && "Expected operands of the type of the lanes of BV");
+    OperandBVs.push_back(OperandBV);
+  }
+  auto *WideBinOp = Builder.insert(new VPWidenRecipe(
+      Lane0->getOpcode(), to_vector_of<VPValue *>(OperandBVs), *Lane0,
+      vputils::getCommonMetadata(BinOps), Lane0->getDebugLoc()));
+  for (VPInstruction *BinOp : drop_begin(BinOps))
+    WideBinOp->intersectFlags(*BinOp);
+  BV->replaceAllUsesWith(WideBinOp);
+  BV->eraseFromParent();
+  extractRemainingUses(BinOps, WideBinOp);
+  eraseReplacedScalars(BinOps);
+  return OperandBVs;
+}
+
+void BundlePlan::extractRemainingUses(ArrayRef<VPInstruction *> Scalars,
+                                      VPSingleDefRecipe *Widened) {
+  VPBuilder Builder = VPBuilder::getToInsertAfter(Widened);
+  for (auto [Lane, Scalar] : enumerate(Scalars)) {
+    if (Scalar->getNumUsers() == 0)
+      continue;
+    VPValue *Extract = Builder.createNaryOp(
+        Instruction::ExtractElement,
+        {Widened, Plan->getConstantInt(Plan->getIndexType(), Lane)});
+    Scalar->replaceAllUsesWith(Extract);
+  }
 }
 
 std::unique_ptr<BundlePlan> BundlePlan::create(ArrayRef<Value *> Roots,
@@ -305,15 +361,33 @@ std::unique_ptr<BundlePlan> BundlePlan::create(ArrayRef<Value *> Roots,
       "widenStores", [&](VPlan &) { return BP->widenStores(); }, *BP->Plan);
   if (!BV)
     return nullptr;
-  VPlanTransforms::runPass(
-      "importOperands", [&](VPlan &) { BP->importOperands(BV); }, *BP->Plan);
-  VPlanTransforms::runPass(
-      "widenOperands",
-      [&](VPlan &) {
-        BP->widenLoads(BV);
-        BP->unimportScalars();
-      },
-      *BP->Plan);
+  // Import and widen the lanes of the BuildVectors level by level, the
+  // BuildVectors of the operands of the recipes widened on one level forming
+  // the next.
+  SmallVector<VPInstruction *> BVs = {BV};
+  while (!BVs.empty()) {
+    VPlanTransforms::runPass(
+        "importOperands",
+        [&](VPlan &) {
+          // Only the BuildVectors whose lanes are imported are widened.
+          erase_if(BVs,
+                   [&](VPInstruction *BV) { return !BP->importOperands(BV); });
+        },
+        *BP->Plan);
+    BVs = VPlanTransforms::runPass(
+        "widenOperands",
+        [&](VPlan &) {
+          SmallVector<VPInstruction *> OperandBVs;
+          for (VPInstruction *BV : BVs)
+            if (!BP->widenLoads(BV))
+              append_range(OperandBVs, BP->widenBinOps(BV));
+          // The BuildVectors of a level may share imported scalars, which are
+          // un-imported only once all of them are tried.
+          BP->unimportScalars();
+          return OperandBVs;
+        },
+        *BP->Plan);
+  }
   return BP;
 }
 

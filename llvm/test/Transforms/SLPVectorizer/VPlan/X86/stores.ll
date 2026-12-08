@@ -2,7 +2,7 @@
 ; RUN: opt -passes=slp-vectorizer -slp-use-vplan -S -mtriple=x86_64-unknown-linux-gnu -mcpu=skylake -pass-remarks=slp-vectorizer < %s 2>%t.vplan | FileCheck %s --check-prefixes=CHECK,VPLAN
 ; RUN: FileCheck %s --check-prefixes=REMARK,VPLAN-REMARK --implicit-check-not=remark < %t.vplan
 ; RUN: opt -passes=slp-vectorizer -slp-use-vplan=false -S -mtriple=x86_64-unknown-linux-gnu -mcpu=skylake -pass-remarks=slp-vectorizer < %s 2>%t.legacy | FileCheck %s --check-prefixes=CHECK,LEGACY
-; RUN: FileCheck %s --check-prefix=REMARK --implicit-check-not=remark < %t.legacy
+; RUN: FileCheck %s --check-prefixes=REMARK,LEGACY-REMARK --implicit-check-not=remark < %t.legacy
 
 ; Stores of constants.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 2
@@ -191,8 +191,11 @@ define void @constants_unordered(ptr %p) {
   ret void
 }
 
-; Stores of binary operators.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -4 and with tree size 4
+; Stores of binary operators. VPlan gathers the splat as insertelements, which
+; legacy SLP then vectorizes into the same output.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 4
+; VPLAN-REMARK: remark: {{.*}}SLP vectorized with cost -2 and with tree size 2
+; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -4 and with tree size 4
 define void @adds(ptr %p, i32 %x) {
 ; CHECK-LABEL: define void @adds(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
@@ -251,13 +254,21 @@ define void @loads(ptr %p, ptr %q) {
 ; Stores of adds of loads.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 4
 define void @adds_of_loads(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @adds_of_loads(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @adds_of_loads(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[WIDE_LOAD1]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @adds_of_loads(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -290,15 +301,25 @@ define void @adds_of_loads(ptr %p, ptr %q, ptr %r) {
 ; Stores of muls of adds of loads and loads, three levels of operands.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -17 and with tree size 6
 define void @muls_of_adds_of_loads(ptr %p, ptr %q, ptr %r, ptr %s) {
-; CHECK-LABEL: define void @muls_of_adds_of_loads(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], ptr [[S:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr [[S]], align 4
-; CHECK-NEXT:    [[TMP4:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], [[TMP3]]
-; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @muls_of_adds_of_loads(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], ptr [[S:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x i32>, ptr [[S]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[WIDE_LOAD1]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    [[TMP2:%.*]] = mul <4 x i32> [[TMP1]], [[WIDE_LOAD2]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP2]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @muls_of_adds_of_loads(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], ptr [[S:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr [[S]], align 4
+; LEGACY-NEXT:    [[TMP4:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
+; LEGACY-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], [[TMP3]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2278,7 +2299,8 @@ define void @loads_may_throw_between(ptr %p, ptr %q) {
   ret void
 }
 
-; Stores of adds of arguments and constants.
+; Stores of adds of arguments and constants: the arguments are gathered, the
+; constants folded.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 4
 define void @adds_of_args_and_constants(ptr %p, i32 %a, i32 %b, i32 %c, i32 %d) {
 ; CHECK-LABEL: define void @adds_of_args_and_constants(
@@ -2305,22 +2327,40 @@ define void @adds_of_args_and_constants(ptr %p, i32 %a, i32 %b, i32 %c, i32 %d) 
   ret void
 }
 
-; Stores of adds of loads and of alternating adds and subs of arguments.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 6
+; Stores of adds of loads and of alternating adds and subs of arguments. VPlan
+; gathers the adds and subs as insertelements, which legacy SLP then vectorizes
+; into the same output.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
+; VPLAN-REMARK: remark: {{.*}}SLP vectorized with cost -1 and with tree size 4
+; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 6
 define void @adds_of_loads_and_mixed_opcodes(ptr %p, ptr %q, i32 %a, i32 %b) {
-; CHECK-LABEL: define void @adds_of_loads_and_mixed_opcodes(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[B]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 1>
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 1, i32 1, i32 0, i32 0>
-; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP3]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP3]], [[TMP4]]
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> [[TMP6]], <4 x i32> <i32 0, i32 5, i32 2, i32 7>
-; CHECK-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i32> [[TMP8]], [[TMP7]]
-; CHECK-NEXT:    store <4 x i32> [[TMP9]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @adds_of_loads_and_mixed_opcodes(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 0
+; VPLAN-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[B]], i64 1
+; VPLAN-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 1>
+; VPLAN-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 1, i32 1, i32 0, i32 0>
+; VPLAN-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP3]], [[TMP4]]
+; VPLAN-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP3]], [[TMP4]]
+; VPLAN-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> [[TMP6]], <4 x i32> <i32 0, i32 5, i32 2, i32 7>
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP8:%.*]] = add <4 x i32> [[WIDE_LOAD]], [[TMP7]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP8]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @adds_of_loads_and_mixed_opcodes(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 0
+; LEGACY-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[B]], i64 1
+; LEGACY-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 1>
+; LEGACY-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 1, i32 1, i32 0, i32 0>
+; LEGACY-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP3]], [[TMP4]]
+; LEGACY-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP3]], [[TMP4]]
+; LEGACY-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> [[TMP6]], <4 x i32> <i32 0, i32 5, i32 2, i32 7>
+; LEGACY-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP9:%.*]] = add <4 x i32> [[TMP8]], [[TMP7]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP9]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2347,7 +2387,7 @@ define void @adds_of_loads_and_mixed_opcodes(ptr %p, ptr %q, i32 %a, i32 %b) {
   ret void
 }
 
-; Stores of an add and of loads.
+; Stores of an add and of loads, gathered by VPlan, which is not profitable.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 2
 define void @add_and_loads(ptr %p, ptr %q, i32 %a, i32 %b) {
 ; CHECK-LABEL: define void @add_and_loads(
@@ -2381,16 +2421,25 @@ define void @add_and_loads(ptr %p, ptr %q, i32 %a, i32 %b) {
   ret void
 }
 
-; Stores of adds of loads, nuw in all lanes and nsw in some.
+; Stores of adds of loads, nuw in all lanes and nsw in some: the widened add
+; keeps nuw.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 4
 define void @adds_of_loads_flags(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @adds_of_loads_flags(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = add nuw <4 x i32> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @adds_of_loads_flags(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = add nuw <4 x i32> [[WIDE_LOAD1]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @adds_of_loads_flags(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = add nuw <4 x i32> [[TMP1]], [[TMP2]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2420,16 +2469,24 @@ define void @adds_of_loads_flags(ptr %p, ptr %q, ptr %r) {
   ret void
 }
 
-; Stores of lshrs of loads, exact in some lanes.
+; Stores of lshrs of loads, exact in some lanes: the widened lshr drops exact.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -11 and with tree size 4
 define void @lshrs_of_loads_flags(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @lshrs_of_loads_flags(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = lshr <4 x i32> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @lshrs_of_loads_flags(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = lshr <4 x i32> [[WIDE_LOAD1]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @lshrs_of_loads_flags(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = lshr <4 x i32> [[TMP1]], [[TMP2]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2459,16 +2516,25 @@ define void @lshrs_of_loads_flags(ptr %p, ptr %q, ptr %r) {
   ret void
 }
 
-; Stores of ors of loads, disjoint in some lanes.
+; Stores of ors of loads, disjoint in some lanes: the widened or drops
+; disjoint.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 4
 define void @ors_of_loads_flags(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @ors_of_loads_flags(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = or <4 x i32> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @ors_of_loads_flags(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = or <4 x i32> [[WIDE_LOAD1]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @ors_of_loads_flags(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = or <4 x i32> [[TMP1]], [[TMP2]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP3]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2498,16 +2564,25 @@ define void @ors_of_loads_flags(ptr %p, ptr %q, ptr %r) {
   ret void
 }
 
-; Stores of fadds of loads with different fast-math flags.
+; Stores of fadds of loads with different fast-math flags: the widened fadd
+; keeps the common ones.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 4
 define void @fadds_of_loads_flags(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @fadds_of_loads_flags(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = fadd nnan ninf <4 x float> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <4 x float> [[TMP3]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @fadds_of_loads_flags(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x float>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x float>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = fadd nnan ninf <4 x float> [[WIDE_LOAD1]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    store <4 x float> [[TMP1]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @fadds_of_loads_flags(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = fadd nnan ninf <4 x float> [[TMP1]], [[TMP2]]
+; LEGACY-NEXT:    store <4 x float> [[TMP3]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds float, ptr %q, i64 1
   %q2 = getelementptr inbounds float, ptr %q, i64 2
@@ -2537,7 +2612,8 @@ define void @fadds_of_loads_flags(ptr %p, ptr %q, ptr %r) {
   ret void
 }
 
-; Stores of adds of loads, one of which has an outside user.
+; Stores of adds of loads, one of which has an outside user, gathered by VPlan,
+; which is not profitable.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -11 and with tree size 4
 define i32 @add_outside_user(ptr %p, ptr %q, ptr %r) {
 ; CHECK-LABEL: define i32 @add_outside_user(
@@ -2577,7 +2653,8 @@ define i32 @add_outside_user(ptr %p, ptr %q, ptr %r) {
   ret i32 %a2
 }
 
-; Stores of adds of loads, the same add in two lanes.
+; Stores of adds of loads, the same add in two lanes, gathered by VPlan, which
+; is not profitable.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
 define void @add_in_two_lanes(ptr %p, ptr %q, ptr %r) {
 ; CHECK-LABEL: define void @add_in_two_lanes(
@@ -2613,7 +2690,8 @@ define void @add_in_two_lanes(ptr %p, ptr %q, ptr %r) {
   ret void
 }
 
-; Stores of adds of loads to themselves.
+; Stores of adds of loads to themselves. VPlan builds the second operand from
+; extracts of the widened load, which is not profitable.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -9 and with tree size 4
 define void @adds_of_same_loads(ptr %p, ptr %q) {
 ; CHECK-LABEL: define void @adds_of_same_loads(
@@ -2645,7 +2723,8 @@ define void @adds_of_same_loads(ptr %p, ptr %q) {
 }
 
 ; Stores of adds of loads and of the same loads with the lanes of each pair
-; swapped.
+; swapped. VPlan builds the swapped operand from extracts of the widened load,
+; which is not profitable; legacy SLP shuffles it.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -8 and with tree size 4
 define void @adds_of_swapped_loads(ptr %p, ptr %q) {
 ; CHECK-LABEL: define void @adds_of_swapped_loads(
@@ -2677,18 +2756,33 @@ define void @adds_of_swapped_loads(ptr %p, ptr %q) {
   ret void
 }
 
-; Stores of adds of loads and of a load and arguments.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 4
+; Stores of adds of loads and of a load and arguments. VPlan gathers an extract
+; of the widened load and the arguments; legacy SLP inserts the arguments into
+; the load.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -3 and with tree size 5
+; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 4
 define void @adds_of_loads_and_load_and_args(ptr %p, ptr %q, i32 %b, i32 %c, i32 %d) {
-; CHECK-LABEL: define void @adds_of_loads_and_load_and_args(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i32 [[D:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[B]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[C]], i64 2
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[D]], i64 3
-; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP1]], [[TMP4]]
-; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @adds_of_loads_and_load_and_args(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i32 [[D:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = extractelement <4 x i32> [[WIDE_LOAD]], i64 0
+; VPLAN-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> poison, i32 [[TMP1]], i64 0
+; VPLAN-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[B]], i64 1
+; VPLAN-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[C]], i64 2
+; VPLAN-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP4]], i32 [[D]], i64 3
+; VPLAN-NEXT:    [[TMP6:%.*]] = add <4 x i32> [[WIDE_LOAD]], [[TMP5]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP6]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @adds_of_loads_and_load_and_args(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i32 [[D:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[B]], i64 1
+; LEGACY-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[C]], i64 2
+; LEGACY-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[D]], i64 3
+; LEGACY-NEXT:    [[TMP5:%.*]] = add <4 x i32> [[TMP1]], [[TMP4]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2712,6 +2806,8 @@ define void @adds_of_loads_and_load_and_args(ptr %p, ptr %q, i32 %b, i32 %c, i32
 }
 
 ; Stores of adds of alternating adds and subs of loads and of the same loads.
+; VPlan gathers the loads, as their other users are not widened, which is not
+; profitable.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -12 and with tree size 6
 define void @adds_of_mixed_opcodes_of_loads_and_loads(ptr %p, ptr %q) {
 ; CHECK-LABEL: define void @adds_of_mixed_opcodes_of_loads_and_loads(
@@ -2748,16 +2844,29 @@ define void @adds_of_mixed_opcodes_of_loads_and_loads(ptr %p, ptr %q) {
 }
 
 ; Stores of adds of muls of loads and of the loads of their first operands.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -14 and with tree size 6
+; VPlan builds the loads of the adds from extracts of the widened load, which
+; legacy SLP then vectorizes.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 10
+; VPLAN-REMARK: remark: {{.*}}SLP vectorized with cost -8 and with tree size 1
+; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -14 and with tree size 6
 define void @adds_of_muls_of_loads_and_loads(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @adds_of_muls_of_loads_and_loads(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = mul <4 x i32> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = add <4 x i32> [[TMP3]], [[TMP1]]
-; CHECK-NEXT:    store <4 x i32> [[TMP4]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @adds_of_muls_of_loads_and_loads(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = mul <4 x i32> [[WIDE_LOAD1]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP1]], [[WIDE_LOAD1]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP2]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @adds_of_muls_of_loads_and_loads(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = mul <4 x i32> [[TMP1]], [[TMP2]]
+; LEGACY-NEXT:    [[TMP4:%.*]] = add <4 x i32> [[TMP3]], [[TMP1]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP4]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2792,21 +2901,37 @@ define void @adds_of_muls_of_loads_and_loads(ptr %p, ptr %q, ptr %r) {
 }
 
 ; Stores of muls of an add and arguments and of adds of loads, the add one of
-; them.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -10 and with tree size 6
+; them. VPlan gathers an extract of the widened add with the arguments; legacy
+; SLP shuffles the add into the arguments.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -8 and with tree size 7
+; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -10 and with tree size 6
 define void @muls_of_add_and_args_and_adds(ptr %p, ptr %q, ptr %r, i32 %a, i32 %b, i32 %c) {
-; CHECK-LABEL: define void @muls_of_add_and_args_and_adds(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 1
-; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP4]], i32 [[B]], i64 2
-; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x i32> [[TMP5]], i32 [[C]], i64 3
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> [[TMP3]], <4 x i32> <i32 5, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP8:%.*]] = mul <4 x i32> [[TMP7]], [[TMP3]]
-; CHECK-NEXT:    store <4 x i32> [[TMP8]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @muls_of_add_and_args_and_adds(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[WIDE_LOAD1]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    [[TMP2:%.*]] = extractelement <4 x i32> [[TMP1]], i64 1
+; VPLAN-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> poison, i32 [[TMP2]], i64 0
+; VPLAN-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[A]], i64 1
+; VPLAN-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP4]], i32 [[B]], i64 2
+; VPLAN-NEXT:    [[TMP6:%.*]] = insertelement <4 x i32> [[TMP5]], i32 [[C]], i64 3
+; VPLAN-NEXT:    [[TMP7:%.*]] = mul <4 x i32> [[TMP6]], [[TMP1]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP7]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @muls_of_add_and_args_and_adds(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP1]], [[TMP2]]
+; LEGACY-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 1
+; LEGACY-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP4]], i32 [[B]], i64 2
+; LEGACY-NEXT:    [[TMP6:%.*]] = insertelement <4 x i32> [[TMP5]], i32 [[C]], i64 3
+; LEGACY-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> [[TMP3]], <4 x i32> <i32 5, i32 1, i32 2, i32 3>
+; LEGACY-NEXT:    [[TMP8:%.*]] = mul <4 x i32> [[TMP7]], [[TMP3]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP8]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2840,19 +2965,31 @@ define void @muls_of_add_and_args_and_adds(ptr %p, ptr %q, ptr %r, i32 %a, i32 %
   ret void
 }
 
-; Stores of muls of a zext of i8 in lane 0 and of arguments by constants.
+; Stores of muls of a zext of i8 in lane 0 and of arguments by constants: VPlan
+; costs them like with the zext in lane 3.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -1 and with tree size 4
 define void @muls_of_zext_and_args(ptr %p, i8 %b, i32 %a1, i32 %a2, i32 %a3) {
-; CHECK-LABEL: define void @muls_of_zext_and_args(
-; CHECK-SAME: ptr [[P:%.*]], i8 [[B:%.*]], i32 [[A1:%.*]], i32 [[A2:%.*]], i32 [[A3:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[B]] to i32
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A1]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[A2]], i64 2
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[A3]], i64 3
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[Z]], i64 0
-; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], <i32 3, i32 100000, i32 100000, i32 100000>
-; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @muls_of_zext_and_args(
+; VPLAN-SAME: ptr [[P:%.*]], i8 [[B:%.*]], i32 [[A1:%.*]], i32 [[A2:%.*]], i32 [[A3:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[Z:%.*]] = zext i8 [[B]] to i32
+; VPLAN-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[Z]], i64 0
+; VPLAN-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[A1]], i64 1
+; VPLAN-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[A2]], i64 2
+; VPLAN-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[A3]], i64 3
+; VPLAN-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], <i32 3, i32 100000, i32 100000, i32 100000>
+; VPLAN-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @muls_of_zext_and_args(
+; LEGACY-SAME: ptr [[P:%.*]], i8 [[B:%.*]], i32 [[A1:%.*]], i32 [[A2:%.*]], i32 [[A3:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[Z:%.*]] = zext i8 [[B]] to i32
+; LEGACY-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A1]], i64 1
+; LEGACY-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[A2]], i64 2
+; LEGACY-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[A3]], i64 3
+; LEGACY-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[Z]], i64 0
+; LEGACY-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], <i32 3, i32 100000, i32 100000, i32 100000>
+; LEGACY-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %z = zext i8 %b to i32
   %m0 = mul i32 %z, 3
@@ -2899,24 +3036,44 @@ define void @muls_of_args_and_zext(ptr %p, i8 %b, i32 %a1, i32 %a2, i32 %a3) {
 }
 
 ; Stores of muls of loads and of a load and other loads, the load of lane 0 in
-; both operands.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
+; both operands. VPlan gathers an extract of the widened load and the other
+; loads; legacy SLP inserts the other loads into the load.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 5
+; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
 define void @muls_of_loads_and_load_and_other_loads(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @muls_of_loads_and_load_and_other_loads(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 5
-; CHECK-NEXT:    [[R2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 9
-; CHECK-NEXT:    [[R3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 13
-; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[R1]], align 4
-; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[R2]], align 4
-; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[R3]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[X1]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X2]], i64 2
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[X3]], i64 3
-; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP1]], [[TMP4]]
-; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @muls_of_loads_and_load_and_other_loads(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[R1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 5
+; VPLAN-NEXT:    [[R2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 9
+; VPLAN-NEXT:    [[R3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 13
+; VPLAN-NEXT:    [[X1:%.*]] = load i32, ptr [[R1]], align 4
+; VPLAN-NEXT:    [[X2:%.*]] = load i32, ptr [[R2]], align 4
+; VPLAN-NEXT:    [[X3:%.*]] = load i32, ptr [[R3]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = extractelement <4 x i32> [[WIDE_LOAD]], i64 0
+; VPLAN-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> poison, i32 [[TMP1]], i64 0
+; VPLAN-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X1]], i64 1
+; VPLAN-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[X2]], i64 2
+; VPLAN-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP4]], i32 [[X3]], i64 3
+; VPLAN-NEXT:    [[TMP6:%.*]] = mul <4 x i32> [[WIDE_LOAD]], [[TMP5]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP6]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @muls_of_loads_and_load_and_other_loads(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[R1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 5
+; LEGACY-NEXT:    [[R2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 9
+; LEGACY-NEXT:    [[R3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 13
+; LEGACY-NEXT:    [[X1:%.*]] = load i32, ptr [[R1]], align 4
+; LEGACY-NEXT:    [[X2:%.*]] = load i32, ptr [[R2]], align 4
+; LEGACY-NEXT:    [[X3:%.*]] = load i32, ptr [[R3]], align 4
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[X1]], i64 1
+; LEGACY-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X2]], i64 2
+; LEGACY-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[X3]], i64 3
+; LEGACY-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP1]], [[TMP4]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2946,24 +3103,43 @@ define void @muls_of_loads_and_load_and_other_loads(ptr %p, ptr %q, ptr %r) {
 }
 
 ; Like @muls_of_loads_and_load_and_other_loads, with the operands of lanes 1 to
-; 3 swapped.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
+; 3 swapped: VPlan tries the gathered operand first and widens the same.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 5
+; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 4
 define void @muls_of_loads_and_load_and_other_loads_swapped_operands(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @muls_of_loads_and_load_and_other_loads_swapped_operands(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 5
-; CHECK-NEXT:    [[R2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 9
-; CHECK-NEXT:    [[R3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 13
-; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[R1]], align 4
-; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[R2]], align 4
-; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[R3]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[X1]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X2]], i64 2
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[X3]], i64 3
-; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], [[TMP1]]
-; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @muls_of_loads_and_load_and_other_loads_swapped_operands(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[R1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 5
+; VPLAN-NEXT:    [[R2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 9
+; VPLAN-NEXT:    [[R3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 13
+; VPLAN-NEXT:    [[X1:%.*]] = load i32, ptr [[R1]], align 4
+; VPLAN-NEXT:    [[X2:%.*]] = load i32, ptr [[R2]], align 4
+; VPLAN-NEXT:    [[X3:%.*]] = load i32, ptr [[R3]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = extractelement <4 x i32> [[WIDE_LOAD]], i64 0
+; VPLAN-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> poison, i32 [[TMP1]], i64 0
+; VPLAN-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X1]], i64 1
+; VPLAN-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[X2]], i64 2
+; VPLAN-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP4]], i32 [[X3]], i64 3
+; VPLAN-NEXT:    [[TMP6:%.*]] = mul <4 x i32> [[TMP5]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP6]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @muls_of_loads_and_load_and_other_loads_swapped_operands(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[R1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 5
+; LEGACY-NEXT:    [[R2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 9
+; LEGACY-NEXT:    [[R3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 13
+; LEGACY-NEXT:    [[X1:%.*]] = load i32, ptr [[R1]], align 4
+; LEGACY-NEXT:    [[X2:%.*]] = load i32, ptr [[R2]], align 4
+; LEGACY-NEXT:    [[X3:%.*]] = load i32, ptr [[R3]], align 4
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[X1]], i64 1
+; LEGACY-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X2]], i64 2
+; LEGACY-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[X3]], i64 3
+; LEGACY-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP4]], [[TMP1]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP5]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2

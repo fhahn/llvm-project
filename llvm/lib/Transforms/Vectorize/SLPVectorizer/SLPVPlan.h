@@ -31,6 +31,7 @@ class TargetLibraryInfo;
 class Value;
 class VPInstruction;
 class VPlan;
+class VPSingleDefRecipe;
 } // namespace llvm
 
 namespace llvm::slpvectorizer {
@@ -91,14 +92,15 @@ class BundlePlan {
   VPInstruction *widenStores();
 
   /// Returns true if \p I, an operand of imported scalars, may be imported: a
-  /// simple load that can execute at InsertPt, of the block of the roots, all
-  /// of whose users are replaced by widened recipes. An instruction of the plan
-  /// that is not widened stays in the IR, using its operands.
+  /// binary operator or a simple load that can execute at InsertPt, of the
+  /// block of the roots, all of whose users are replaced by widened recipes.
+  /// An instruction of the plan that is not widened stays in the IR, using its
+  /// operands.
   bool canImport(Instruction &I);
 
   /// Imports the lanes of \p BV, if all of them may be imported: each widening
-  /// replaces all lanes of a BuildVector.
-  void importOperands(VPInstruction *BV);
+  /// replaces all lanes of a BuildVector. Returns true if they are imported.
+  bool importOperands(VPInstruction *BV);
 
   /// Replaces the imported scalars that are not widened by the live-ins of
   /// their IR values and erases them, leaving the BuildVectors using them as
@@ -108,6 +110,16 @@ class BundlePlan {
   /// Replaces \p BV by a consecutive widened load, if its lanes are scalar
   /// loads of consecutive addresses in lane order, and returns true if it does.
   bool widenLoads(VPInstruction *BV);
+
+  /// Replaces \p BV by a widened binary operator of BuildVectors of the
+  /// operands of its lanes, if they are distinct scalar binary operators of the
+  /// same opcode, and returns these BuildVectors, or none.
+  SmallVector<VPInstruction *> widenBinOps(VPInstruction *BV);
+
+  /// Replaces the remaining uses of each of \p Scalars, imported scalars
+  /// replaced by \p Widened, by an extract of its lane of \p Widened.
+  void extractRemainingUses(ArrayRef<VPInstruction *> Scalars,
+                            VPSingleDefRecipe *Widened);
 
   /// Erases \p Scalars, replaced by widened recipes, and accounts for their
   /// cost.

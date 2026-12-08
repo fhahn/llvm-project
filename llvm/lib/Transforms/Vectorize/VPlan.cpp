@@ -1858,6 +1858,8 @@ VPCostContext::getOperandInfo(VPValue *V) const {
     return {};
   SmallVector<Value *> Lanes =
       vputils::getLiveInIRValues(*V->getDefiningRecipe());
+  if (Lanes.empty())
+    return {};
   return TTI::getOperandInfo(Lanes);
 }
 
