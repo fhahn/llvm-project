@@ -4232,18 +4232,14 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                   }) &&
            "all members in group must agree on IsSingleScalar");
 
-    // The address is used for the lanes of all loads in the group, so only
-    // keep flags valid for all their addresses.
-    if (auto *AddrR =
-            dyn_cast<VPRecipeWithIRFlags>(EarliestLoad->getOperand(0))) {
-      for (VPReplicateRecipe *Load : drop_begin(Group)) {
-        auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(Load->getOperand(0));
-        if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
-            vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
-          AddrR->intersectFlags(*OtherR);
-        else
-          AddrR->dropPoisonGeneratingFlags();
-      }
+    // The address is used for the lanes of all loads in the group, but unless
+    // all loads use it, its flags may only hold for the lanes of EarliestLoad.
+    VPValue *Addr = EarliestLoad->getOperand(0);
+    if (any_of(Group, [Addr](VPReplicateRecipe *Load) {
+          return Load->getOperand(0) != Addr;
+        })) {
+      SmallPtrSet<VPRecipeBase *, 16> Visited;
+      dropPoisonGeneratingFlagsInSlice(Addr, Visited);
     }
 
     // Create an unpredicated version of the earliest load with common
