@@ -3641,6 +3641,15 @@ bool VPlanTransforms::handleUncountableExits(
     return false;
   }
 
+  // All loads of a read-only loop are executed for lanes past the early exits.
+  if (ReadOnly) {
+    VPValue *Addr;
+    for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB))
+      for (VPRecipeBase &R : *VPBB)
+        if (match(&R, m_VPInstruction<Instruction::Load>(m_VPValue(Addr))))
+          dropFlagsOfSpeculatedAddress(Addr, PSE);
+  }
+
   VPBuilder LatchBuilder(LatchVPBB->getTerminator());
   SmallVector<EarlyExitInfo> Exits;
   for (auto [EarlyExitingVPBB, ExitBlock] :
