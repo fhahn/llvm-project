@@ -1380,4 +1380,695 @@ define void @i1(ptr %p) {
   ret void
 }
 
+; Stores of loads of non-consecutive addresses, loaded with a masked load by
+; legacy SLP.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -3 and with tree size 2
+define void @loads_gap(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @loads_gap(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = call <5 x i32> @llvm.masked.load.v5i32.p0(ptr align 4 [[Q]], <5 x i1> <i1 true, i1 true, i1 true, i1 false, i1 true>, <5 x i32> poison)
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <5 x i32> [[TMP1]], <5 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 4>
+; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q4 = getelementptr inbounds i32, ptr %q, i64 4
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q4, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of loads of consecutive addresses in reverse lane order, loaded and
+; reversed by legacy SLP.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 2
+define void @loads_reversed(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @loads_reversed(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
+; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q3, align 4
+  %l1 = load i32, ptr %q2, align 4
+  %l2 = load i32, ptr %q1, align 4
+  %l3 = load i32, ptr %q, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of consecutive loads, one of which has an outside user.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -5 and with tree size 2
+define i32 @load_outside_user(ptr %p, ptr %q) {
+; CHECK-LABEL: define i32 @load_outside_user(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 2
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[Q2]], align 4
+; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    ret i32 [[L2]]
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret i32 %l2
+}
+
+; Stores of consecutive loads of another block.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
+define void @loads_other_block(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @loads_other_block(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    br label %[[NEXT:.*]]
+; CHECK:       [[NEXT]]:
+; CHECK-NEXT:    store <4 x i32> [[TMP0]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  br label %next
+
+next:
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of loads of pointers of different address spaces and sizes.
+define void @loads_address_spaces(ptr %p, ptr addrspace(270) %q, ptr %r) {
+; CHECK-LABEL: define void @loads_address_spaces(
+; CHECK-SAME: ptr [[P:%.*]], ptr addrspace(270) [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[Q4:%.*]] = getelementptr inbounds i8, ptr addrspace(270) [[Q]], i32 4
+; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr addrspace(270) [[Q4]], align 4
+; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    store i32 [[L0]], ptr [[P]], align 4
+; CHECK-NEXT:    store i32 [[L1]], ptr [[P1]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q4 = getelementptr inbounds i8, ptr addrspace(270) %q, i32 4
+  %l0 = load i32, ptr addrspace(270) %q4, align 4
+  %l1 = load i32, ptr %r, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  ret void
+}
+
+; Stores of loads, the same load in two lanes, loaded and shuffled by legacy
+; SLP.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -3 and with tree size 2
+define void @load_in_two_lanes(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @load_in_two_lanes(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <3 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <3 x i32> [[TMP1]], <3 x i32> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 2>
+; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l0, ptr %p1, align 4
+  store i32 %l1, ptr %p2, align 4
+  store i32 %l2, ptr %p3, align 4
+  ret void
+}
+
+; Stores of loads of the addresses they store to, each load before the store of
+; its lane.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
+define void @loads_in_place(ptr %p) {
+; CHECK-LABEL: define void @loads_in_place(
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[P]], align 4
+; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  %l0 = load i32, ptr %p, align 4
+  store i32 %l0, ptr %p, align 4
+  %l1 = load i32, ptr %p1, align 4
+  store i32 %l1, ptr %p1, align 4
+  %l2 = load i32, ptr %p2, align 4
+  store i32 %l2, ptr %p2, align 4
+  %l3 = load i32, ptr %p3, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of loads, each load of the address the store of the lane before
+; writes, not vectorized.
+define void @loads_of_stores_of_earlier_lanes(ptr %p) {
+; CHECK-LABEL: define void @loads_of_stores_of_earlier_lanes(
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 4
+; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    store i32 [[L0]], ptr [[P1]], align 4
+; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
+; CHECK-NEXT:    store i32 [[L1]], ptr [[P2]], align 4
+; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
+; CHECK-NEXT:    store i32 [[L2]], ptr [[P3]], align 4
+; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
+; CHECK-NEXT:    store i32 [[L3]], ptr [[P4]], align 4
+; CHECK-NEXT:    ret void
+;
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  %p4 = getelementptr inbounds i32, ptr %p, i64 4
+  %l0 = load i32, ptr %p, align 4
+  store i32 %l0, ptr %p1, align 4
+  %l1 = load i32, ptr %p1, align 4
+  store i32 %l1, ptr %p2, align 4
+  %l2 = load i32, ptr %p2, align 4
+  store i32 %l2, ptr %p3, align 4
+  %l3 = load i32, ptr %p3, align 4
+  store i32 %l3, ptr %p4, align 4
+  ret void
+}
+
+; Stores of loads with a store between them that may write a loaded address.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
+define void @loads_aliasing_store_between(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @loads_aliasing_store_between(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    store i32 7, ptr [[R]], align 4
+; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  store i32 7, ptr %r, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of loads with a store between them that writes no loaded address.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
+define void @loads_noalias_store_between(ptr %p, ptr noalias %q, ptr noalias %r) {
+; CHECK-LABEL: define void @loads_noalias_store_between(
+; CHECK-SAME: ptr [[P:%.*]], ptr noalias [[Q:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    store i32 7, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  store i32 7, ptr %r, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of loads with 161 loads between the loads and the stores, more
+; accesses than legacy SLP checks for aliasing, none of which writes memory.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
+define void @loads_loads_between(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: define void @loads_loads_between(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[R0:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R1:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R2:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R3:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R4:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R5:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R6:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R7:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R8:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R9:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R10:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R11:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R12:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R13:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R14:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R15:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R16:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R17:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R18:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R19:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R20:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R21:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R22:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R23:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R24:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R25:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R26:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R27:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R28:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R29:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R30:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R31:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R32:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R33:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R34:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R35:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R36:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R37:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R38:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R39:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R40:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R41:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R42:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R43:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R44:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R45:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R46:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R47:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R48:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R49:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R50:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R51:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R52:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R53:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R54:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R55:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R56:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R57:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R58:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R59:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R60:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R61:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R62:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R63:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R64:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R65:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R66:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R67:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R68:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R69:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R70:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R71:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R72:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R73:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R74:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R75:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R76:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R77:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R78:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R79:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R80:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R81:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R82:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R83:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R84:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R85:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R86:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R87:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R88:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R89:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R90:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R91:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R92:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R93:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R94:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R95:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R96:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R97:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R98:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R99:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R100:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R101:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R102:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R103:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R104:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R105:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R106:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R107:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R108:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R109:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R110:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R111:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R112:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R113:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R114:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R115:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R116:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R117:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R118:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R119:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R120:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R121:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R122:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R123:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R124:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R125:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R126:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R127:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R128:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R129:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R130:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R131:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R132:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R133:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R134:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R135:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R136:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R137:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R138:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R139:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R140:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R141:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R142:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R143:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R144:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R145:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R146:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R147:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R148:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R149:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R150:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R151:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R152:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R153:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R154:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R155:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[R156:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R157:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R158:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R159:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    [[R160:%.*]] = load i32, ptr [[R]], align 4
+; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %r0 = load i32, ptr %r, align 4
+  %r1 = load i32, ptr %r, align 4
+  %r2 = load i32, ptr %r, align 4
+  %r3 = load i32, ptr %r, align 4
+  %r4 = load i32, ptr %r, align 4
+  %r5 = load i32, ptr %r, align 4
+  %r6 = load i32, ptr %r, align 4
+  %r7 = load i32, ptr %r, align 4
+  %r8 = load i32, ptr %r, align 4
+  %r9 = load i32, ptr %r, align 4
+  %r10 = load i32, ptr %r, align 4
+  %r11 = load i32, ptr %r, align 4
+  %r12 = load i32, ptr %r, align 4
+  %r13 = load i32, ptr %r, align 4
+  %r14 = load i32, ptr %r, align 4
+  %r15 = load i32, ptr %r, align 4
+  %r16 = load i32, ptr %r, align 4
+  %r17 = load i32, ptr %r, align 4
+  %r18 = load i32, ptr %r, align 4
+  %r19 = load i32, ptr %r, align 4
+  %r20 = load i32, ptr %r, align 4
+  %r21 = load i32, ptr %r, align 4
+  %r22 = load i32, ptr %r, align 4
+  %r23 = load i32, ptr %r, align 4
+  %r24 = load i32, ptr %r, align 4
+  %r25 = load i32, ptr %r, align 4
+  %r26 = load i32, ptr %r, align 4
+  %r27 = load i32, ptr %r, align 4
+  %r28 = load i32, ptr %r, align 4
+  %r29 = load i32, ptr %r, align 4
+  %r30 = load i32, ptr %r, align 4
+  %r31 = load i32, ptr %r, align 4
+  %r32 = load i32, ptr %r, align 4
+  %r33 = load i32, ptr %r, align 4
+  %r34 = load i32, ptr %r, align 4
+  %r35 = load i32, ptr %r, align 4
+  %r36 = load i32, ptr %r, align 4
+  %r37 = load i32, ptr %r, align 4
+  %r38 = load i32, ptr %r, align 4
+  %r39 = load i32, ptr %r, align 4
+  %r40 = load i32, ptr %r, align 4
+  %r41 = load i32, ptr %r, align 4
+  %r42 = load i32, ptr %r, align 4
+  %r43 = load i32, ptr %r, align 4
+  %r44 = load i32, ptr %r, align 4
+  %r45 = load i32, ptr %r, align 4
+  %r46 = load i32, ptr %r, align 4
+  %r47 = load i32, ptr %r, align 4
+  %r48 = load i32, ptr %r, align 4
+  %r49 = load i32, ptr %r, align 4
+  %r50 = load i32, ptr %r, align 4
+  %r51 = load i32, ptr %r, align 4
+  %r52 = load i32, ptr %r, align 4
+  %r53 = load i32, ptr %r, align 4
+  %r54 = load i32, ptr %r, align 4
+  %r55 = load i32, ptr %r, align 4
+  %r56 = load i32, ptr %r, align 4
+  %r57 = load i32, ptr %r, align 4
+  %r58 = load i32, ptr %r, align 4
+  %r59 = load i32, ptr %r, align 4
+  %r60 = load i32, ptr %r, align 4
+  %r61 = load i32, ptr %r, align 4
+  %r62 = load i32, ptr %r, align 4
+  %r63 = load i32, ptr %r, align 4
+  %r64 = load i32, ptr %r, align 4
+  %r65 = load i32, ptr %r, align 4
+  %r66 = load i32, ptr %r, align 4
+  %r67 = load i32, ptr %r, align 4
+  %r68 = load i32, ptr %r, align 4
+  %r69 = load i32, ptr %r, align 4
+  %r70 = load i32, ptr %r, align 4
+  %r71 = load i32, ptr %r, align 4
+  %r72 = load i32, ptr %r, align 4
+  %r73 = load i32, ptr %r, align 4
+  %r74 = load i32, ptr %r, align 4
+  %r75 = load i32, ptr %r, align 4
+  %r76 = load i32, ptr %r, align 4
+  %r77 = load i32, ptr %r, align 4
+  %r78 = load i32, ptr %r, align 4
+  %r79 = load i32, ptr %r, align 4
+  %r80 = load i32, ptr %r, align 4
+  %r81 = load i32, ptr %r, align 4
+  %r82 = load i32, ptr %r, align 4
+  %r83 = load i32, ptr %r, align 4
+  %r84 = load i32, ptr %r, align 4
+  %r85 = load i32, ptr %r, align 4
+  %r86 = load i32, ptr %r, align 4
+  %r87 = load i32, ptr %r, align 4
+  %r88 = load i32, ptr %r, align 4
+  %r89 = load i32, ptr %r, align 4
+  %r90 = load i32, ptr %r, align 4
+  %r91 = load i32, ptr %r, align 4
+  %r92 = load i32, ptr %r, align 4
+  %r93 = load i32, ptr %r, align 4
+  %r94 = load i32, ptr %r, align 4
+  %r95 = load i32, ptr %r, align 4
+  %r96 = load i32, ptr %r, align 4
+  %r97 = load i32, ptr %r, align 4
+  %r98 = load i32, ptr %r, align 4
+  %r99 = load i32, ptr %r, align 4
+  %r100 = load i32, ptr %r, align 4
+  %r101 = load i32, ptr %r, align 4
+  %r102 = load i32, ptr %r, align 4
+  %r103 = load i32, ptr %r, align 4
+  %r104 = load i32, ptr %r, align 4
+  %r105 = load i32, ptr %r, align 4
+  %r106 = load i32, ptr %r, align 4
+  %r107 = load i32, ptr %r, align 4
+  %r108 = load i32, ptr %r, align 4
+  %r109 = load i32, ptr %r, align 4
+  %r110 = load i32, ptr %r, align 4
+  %r111 = load i32, ptr %r, align 4
+  %r112 = load i32, ptr %r, align 4
+  %r113 = load i32, ptr %r, align 4
+  %r114 = load i32, ptr %r, align 4
+  %r115 = load i32, ptr %r, align 4
+  %r116 = load i32, ptr %r, align 4
+  %r117 = load i32, ptr %r, align 4
+  %r118 = load i32, ptr %r, align 4
+  %r119 = load i32, ptr %r, align 4
+  %r120 = load i32, ptr %r, align 4
+  %r121 = load i32, ptr %r, align 4
+  %r122 = load i32, ptr %r, align 4
+  %r123 = load i32, ptr %r, align 4
+  %r124 = load i32, ptr %r, align 4
+  %r125 = load i32, ptr %r, align 4
+  %r126 = load i32, ptr %r, align 4
+  %r127 = load i32, ptr %r, align 4
+  %r128 = load i32, ptr %r, align 4
+  %r129 = load i32, ptr %r, align 4
+  %r130 = load i32, ptr %r, align 4
+  %r131 = load i32, ptr %r, align 4
+  %r132 = load i32, ptr %r, align 4
+  %r133 = load i32, ptr %r, align 4
+  %r134 = load i32, ptr %r, align 4
+  %r135 = load i32, ptr %r, align 4
+  %r136 = load i32, ptr %r, align 4
+  %r137 = load i32, ptr %r, align 4
+  %r138 = load i32, ptr %r, align 4
+  %r139 = load i32, ptr %r, align 4
+  %r140 = load i32, ptr %r, align 4
+  %r141 = load i32, ptr %r, align 4
+  %r142 = load i32, ptr %r, align 4
+  %r143 = load i32, ptr %r, align 4
+  %r144 = load i32, ptr %r, align 4
+  %r145 = load i32, ptr %r, align 4
+  %r146 = load i32, ptr %r, align 4
+  %r147 = load i32, ptr %r, align 4
+  %r148 = load i32, ptr %r, align 4
+  %r149 = load i32, ptr %r, align 4
+  %r150 = load i32, ptr %r, align 4
+  %r151 = load i32, ptr %r, align 4
+  %r152 = load i32, ptr %r, align 4
+  %r153 = load i32, ptr %r, align 4
+  %r154 = load i32, ptr %r, align 4
+  %r155 = load i32, ptr %r, align 4
+  %r156 = load i32, ptr %r, align 4
+  %r157 = load i32, ptr %r, align 4
+  %r158 = load i32, ptr %r, align 4
+  %r159 = load i32, ptr %r, align 4
+  %r160 = load i32, ptr %r, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of consecutive loads, the volatile one of lane 2 first: the stores of
+; lanes 0 and 1 are vectorized with VF 2.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 2
+define void @loads_volatile(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @loads_volatile(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 2
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    [[L2:%.*]] = load volatile i32, ptr [[Q2]], align 4
+; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[Q3]], align 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    store <2 x i32> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    store i32 [[L2]], ptr [[P2]], align 4
+; CHECK-NEXT:    store i32 [[L3]], ptr [[P3]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l2 = load volatile i32, ptr %q2, align 4
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l3 = load i32, ptr %q3, align 4
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of loads with a call that may throw between them and the stores: the
+; loads move past the call.
+; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
+define void @loads_may_throw_between(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @loads_may_throw_between(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    call void @may_throw()
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4
+  %l1 = load i32, ptr %q1, align 4
+  %l2 = load i32, ptr %q2, align 4
+  %l3 = load i32, ptr %q3, align 4
+  call void @may_throw()
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
 declare void @may_throw() memory(none)

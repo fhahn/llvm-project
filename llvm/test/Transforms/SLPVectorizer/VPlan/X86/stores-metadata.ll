@@ -26,6 +26,70 @@ define void @metadata(ptr %p) !dbg !5 {
   ret void
 }
 
+; Stores of loads with !nontemporal in all lanes and !tbaa of different types,
+; and debug locations.
+define void @loads_metadata(ptr %p, ptr %q) !dbg !17 {
+; VPLAN-LABEL: define void @loads_metadata(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] !dbg [[DBG8:![0-9]+]] {
+; VPLAN-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4, !dbg [[DBG9:![0-9]+]], !tbaa [[CHAR_TBAA10:![0-9]+]], !nontemporal [[META7]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @loads_metadata(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] !dbg [[DBG11:![0-9]+]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4, !dbg [[DBG12:![0-9]+]], !tbaa [[CHAR_TBAA7]], !nontemporal [[META10]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4, !tbaa !0, !nontemporal !4, !dbg !18
+  %l1 = load i32, ptr %q1, align 4, !tbaa !0, !nontemporal !4, !dbg !19
+  %l2 = load i32, ptr %q2, align 4, !tbaa !15, !nontemporal !4, !dbg !20
+  %l3 = load i32, ptr %q3, align 4, !tbaa !0, !nontemporal !4, !dbg !21
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
+; Stores of loads with !alias.scope, !noalias, !invariant.load, !range and
+; !noundef in all lanes. The vector load keeps the first three.
+define void @loads_metadata_in_all_lanes(ptr %p, ptr %q) {
+; VPLAN-LABEL: define void @loads_metadata_in_all_lanes(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4, !invariant.load [[META5:![0-9]+]], !alias.scope [[META13:![0-9]+]], !noalias [[META16:![0-9]+]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @loads_metadata_in_all_lanes(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4, !invariant.load [[META5:![0-9]+]], !alias.scope [[META13:![0-9]+]], !noalias [[META16:![0-9]+]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
+;
+  %q1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q3 = getelementptr inbounds i32, ptr %q, i64 3
+  %l0 = load i32, ptr %q, align 4, !alias.scope !24, !noalias !26, !invariant.load !7, !range !27, !noundef !7
+  %l1 = load i32, ptr %q1, align 4, !alias.scope !24, !noalias !26, !invariant.load !7, !range !27, !noundef !7
+  %l2 = load i32, ptr %q2, align 4, !alias.scope !24, !noalias !26, !invariant.load !7, !range !27, !noundef !7
+  %l3 = load i32, ptr %q3, align 4, !alias.scope !24, !noalias !26, !invariant.load !7, !range !27, !noundef !7
+  %p1 = getelementptr inbounds i32, ptr %p, i64 1
+  %p2 = getelementptr inbounds i32, ptr %p, i64 2
+  %p3 = getelementptr inbounds i32, ptr %p, i64 3
+  store i32 %l0, ptr %p, align 4
+  store i32 %l1, ptr %p1, align 4
+  store i32 %l2, ptr %p2, align 4
+  store i32 %l3, ptr %p3, align 4
+  ret void
+}
+
 !llvm.dbg.cu = !{!12}
 !llvm.module.flags = !{!14}
 
@@ -46,6 +110,17 @@ define void @metadata(ptr %p) !dbg !5 {
 !14 = !{i32 2, !"Debug Info Version", i32 3}
 !15 = !{!16, !16, i64 0}
 !16 = !{!"float", !2, i64 0}
+!17 = distinct !DISubprogram(name: "loads_metadata", scope: !13, file: !13, line: 10, type: !6, spFlags: DISPFlagDefinition, unit: !12)
+!18 = !DILocation(line: 11, scope: !17)
+!19 = !DILocation(line: 12, scope: !17)
+!20 = !DILocation(line: 13, scope: !17)
+!21 = !DILocation(line: 14, scope: !17)
+!22 = !{!"domain", i1 false}
+!23 = !{!"scope q", !22}
+!24 = !{!23}
+!25 = !{!"scope p", !22}
+!26 = !{!25}
+!27 = !{i32 0, i32 100}
 ;.
 ; VPLAN: attributes #[[ATTR0]] = { "target-cpu"="skylake" }
 ;.
@@ -55,20 +130,37 @@ define void @metadata(ptr %p) !dbg !5 {
 ; VPLAN: [[META1]] = !DIFile(filename: "{{.*}}t.c", directory: {{.*}})
 ; VPLAN: [[META2:![0-9]+]] = !{i32 2, !"Debug Info Version", i32 3}
 ; VPLAN: [[DBG3]] = distinct !DISubprogram(name: "metadata", scope: [[META1]], file: [[META1]], line: 1, type: [[META4:![0-9]+]], spFlags: DISPFlagDefinition, unit: [[META0]])
-; VPLAN: [[META4]] = !DISubroutineType(types: [[META5:![0-9]+]])
+; VPLAN: [[META4]] = !DISubroutineType(types: [[META5]])
 ; VPLAN: [[META5]] = !{}
 ; VPLAN: [[DBG6]] = !DILocation(line: 2, scope: [[DBG3]])
 ; VPLAN: [[META7]] = !{i32 1}
+; VPLAN: [[DBG8]] = distinct !DISubprogram(name: "loads_metadata", scope: [[META1]], file: [[META1]], line: 10, type: [[META4]], spFlags: DISPFlagDefinition, unit: [[META0]])
+; VPLAN: [[DBG9]] = !DILocation(line: 11, scope: [[DBG8]])
+; VPLAN: [[CHAR_TBAA10]] = !{[[META11:![0-9]+]], [[META11]], i64 0}
+; VPLAN: [[META11]] = !{!"omnipotent char", [[META12:![0-9]+]], i64 0}
+; VPLAN: [[META12]] = !{!"Simple C/C++ TBAA"}
+; VPLAN: [[META13]] = !{[[META14:![0-9]+]]}
+; VPLAN: [[META14]] = !{!"scope q", [[META15:![0-9]+]]}
+; VPLAN: [[META15]] = !{!"domain", i1 false}
+; VPLAN: [[META16]] = !{[[META17:![0-9]+]]}
+; VPLAN: [[META17]] = !{!"scope p", [[META15]]}
 ;.
 ; LEGACY: [[META0:![0-9]+]] = distinct !DICompileUnit(language: DW_LANG_C99, file: [[META1:![0-9]+]], isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)
 ; LEGACY: [[META1]] = !DIFile(filename: "{{.*}}t.c", directory: {{.*}})
 ; LEGACY: [[META2:![0-9]+]] = !{i32 2, !"Debug Info Version", i32 3}
 ; LEGACY: [[DBG3]] = distinct !DISubprogram(name: "metadata", scope: [[META1]], file: [[META1]], line: 1, type: [[META4:![0-9]+]], spFlags: DISPFlagDefinition, unit: [[META0]])
-; LEGACY: [[META4]] = !DISubroutineType(types: [[META5:![0-9]+]])
+; LEGACY: [[META4]] = !DISubroutineType(types: [[META5]])
 ; LEGACY: [[META5]] = !{}
 ; LEGACY: [[DBG6]] = !DILocation(line: 2, scope: [[DBG3]])
 ; LEGACY: [[CHAR_TBAA7]] = !{[[META8:![0-9]+]], [[META8]], i64 0}
 ; LEGACY: [[META8]] = !{!"omnipotent char", [[META9:![0-9]+]], i64 0}
 ; LEGACY: [[META9]] = !{!"Simple C/C++ TBAA"}
 ; LEGACY: [[META10]] = !{i32 1}
+; LEGACY: [[DBG11]] = distinct !DISubprogram(name: "loads_metadata", scope: [[META1]], file: [[META1]], line: 10, type: [[META4]], spFlags: DISPFlagDefinition, unit: [[META0]])
+; LEGACY: [[DBG12]] = !DILocation(line: 11, scope: [[DBG11]])
+; LEGACY: [[META13]] = !{[[META14:![0-9]+]]}
+; LEGACY: [[META14]] = !{!"scope q", [[META15:![0-9]+]]}
+; LEGACY: [[META15]] = !{!"domain", i1 false}
+; LEGACY: [[META16]] = !{[[META17:![0-9]+]]}
+; LEGACY: [[META17]] = !{!"scope p", [[META15]]}
 ;.
