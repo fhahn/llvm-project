@@ -26,6 +26,7 @@
 #include "../VPBuilder.h"
 #include "../VPlan.h"
 #include "../VPlanHelpers.h"
+#include "../VPlanPatternMatch.h"
 #include "../VPlanTransforms.h"
 #include "../VPlanUtils.h"
 #include "SLPUtils.h"
@@ -42,6 +43,7 @@
 
 using namespace llvm;
 using namespace llvm::slpvectorizer;
+using namespace llvm::VPlanPatternMatch;
 
 /// Returns the first of \p Roots, instructions of one block.
 static Instruction *getFirst(ArrayRef<Value *> Roots) {
@@ -347,6 +349,26 @@ void BundlePlan::extractRemainingUses(ArrayRef<VPInstruction *> Scalars,
   }
 }
 
+void BundlePlan::foldExtracts() {
+  for (VPRecipeBase &R : make_early_inc_range(*Plan->getEntry())) {
+    VPValue *Vec;
+    if (!match(&R, m_BuildVector()) ||
+        !match(R.getOperand(0),
+               m_ExtractElement(m_VPValue(Vec), m_VPValue())) ||
+        !all_of(enumerate(R.operands()), [Vec](auto En) {
+          return match(En.value(), m_ExtractElement(m_Specific(Vec),
+                                                    m_SpecificInt(En.index())));
+        }))
+      continue;
+    SmallVector<VPValue *> Extracts(R.operands());
+    // All vectors of the plan have as many lanes as the BuildVectors.
+    R.getVPSingleValue()->replaceAllUsesWith(Vec);
+    R.eraseFromParent();
+    for (VPValue *Extract : Extracts)
+      vputils::recursivelyDeleteDeadRecipes(Extract);
+  }
+}
+
 std::unique_ptr<BundlePlan> BundlePlan::create(ArrayRef<Value *> Roots,
                                                const TargetTransformInfo &TTI,
                                                const TargetLibraryInfo &TLI,
@@ -388,6 +410,8 @@ std::unique_ptr<BundlePlan> BundlePlan::create(ArrayRef<Value *> Roots,
         },
         *BP->Plan);
   }
+  VPlanTransforms::runPass(
+      "foldExtracts", [&](VPlan &) { BP->foldExtracts(); }, *BP->Plan);
   return BP;
 }
 

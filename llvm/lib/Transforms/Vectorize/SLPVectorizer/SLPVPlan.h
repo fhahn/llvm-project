@@ -121,6 +121,11 @@ class BundlePlan {
   void extractRemainingUses(ArrayRef<VPInstruction *> Scalars,
                             VPSingleDefRecipe *Widened);
 
+  /// Replaces each BuildVector of the plan by the vector its lanes are
+  /// extracted from, if they are the extracts of all lanes of one vector in
+  /// lane order.
+  void foldExtracts();
+
   /// Erases \p Scalars, replaced by widened recipes, and accounts for their
   /// cost.
   void eraseReplacedScalars(ArrayRef<VPInstruction *> Scalars);

@@ -2690,16 +2690,23 @@ define void @add_in_two_lanes(ptr %p, ptr %q, ptr %r) {
   ret void
 }
 
-; Stores of adds of loads to themselves. VPlan builds the second operand from
-; extracts of the widened load, which is not profitable.
-; REMARK: remark: {{.*}}Stores SLP vectorized with cost -9 and with tree size 4
+; Stores of adds of loads to themselves: both operands are the widened load.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -9 and with tree size 3
+; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -9 and with tree size 4
 define void @adds_of_same_loads(ptr %p, ptr %q) {
-; CHECK-LABEL: define void @adds_of_same_loads(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP1]], [[TMP1]]
-; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @adds_of_same_loads(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[WIDE_LOAD]], [[WIDE_LOAD]]
+; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @adds_of_same_loads(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP1]], [[TMP1]]
+; LEGACY-NEXT:    store <4 x i32> [[TMP2]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2843,11 +2850,9 @@ define void @adds_of_mixed_opcodes_of_loads_and_loads(ptr %p, ptr %q) {
   ret void
 }
 
-; Stores of adds of muls of loads and of the loads of their first operands.
-; VPlan builds the loads of the adds from extracts of the widened load, which
-; legacy SLP then vectorizes.
-; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 10
-; VPLAN-REMARK: remark: {{.*}}SLP vectorized with cost -8 and with tree size 1
+; Stores of adds of muls of loads and of the loads of their first operands: the
+; adds use the widened load.
+; VPLAN-REMARK: remark: {{.*}}Stores SLP vectorized with cost -14 and with tree size 5
 ; LEGACY-REMARK: remark: {{.*}}Stores SLP vectorized with cost -14 and with tree size 6
 define void @adds_of_muls_of_loads_and_loads(ptr %p, ptr %q, ptr %r) {
 ; VPLAN-LABEL: define void @adds_of_muls_of_loads_and_loads(
