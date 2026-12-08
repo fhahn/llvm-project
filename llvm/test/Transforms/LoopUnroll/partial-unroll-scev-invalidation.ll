@@ -10,21 +10,21 @@ define void @widen_iv_after_folding_unrolled_increment(ptr %p, i32 %n) {
 ; CHECK-LABEL: define void @widen_iv_after_folding_unrolled_increment(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = zext i32 [[N]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = zext i32 [[N]] to i64
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT_1:%.*]], %[[LOOP_1:.*]] ]
-; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[IV]] to i64
+; CHECK-NEXT:    [[EXT:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], %[[LOOP_1:.*]] ], [ 0, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 [[EXT]]
 ; CHECK-NEXT:    store i8 0, ptr [[GEP]], align 1
-; CHECK-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i32 [[IV]], 1
-; CHECK-NEXT:    [[EC:%.*]] = icmp ult i32 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    [[EXT_1:%.*]] = add nuw nsw i64 [[EXT]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp samesign ult i64 [[EXT_1]], [[TMP0]]
 ; CHECK-NEXT:    br i1 [[EC]], label %[[LOOP_1]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_1]]:
-; CHECK-NEXT:    [[EXT_1:%.*]] = zext i32 [[IV_NEXT]] to i64
 ; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 [[EXT_1]]
 ; CHECK-NEXT:    store i8 0, ptr [[GEP_1]], align 1
-; CHECK-NEXT:    [[IV_NEXT_1]] = add nuw nsw i32 [[IV]], 2
-; CHECK-NEXT:    [[EC_1:%.*]] = icmp ult i32 [[IV_NEXT_1]], [[N]]
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[EXT]], 2
+; CHECK-NEXT:    [[EC_1:%.*]] = icmp samesign ult i64 [[INDVARS_IV_NEXT]], [[TMP1]]
 ; CHECK-NEXT:    br i1 [[EC_1]], label %[[LOOP]], label %[[EXIT]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void

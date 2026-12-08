@@ -38,10 +38,10 @@ define void @unroll_loop_after_unrolled_loop(ptr %a, ptr %b, i64 %n) {
 ; CHECK-NEXT:    br i1 [[EC_1_1]], label %[[LOOP_2_PH:.*]], label %[[LOOP_1]]
 ; CHECK:       [[LOOP_2_PH]]:
 ; CHECK-NEXT:    [[MUL:%.*]] = shl nuw nsw i64 [[N]], 2
-; CHECK-NEXT:    [[TMP1:%.*]] = add nuw nsw i64 [[MUL]], 1023
+; CHECK-NEXT:    [[TMP1:%.*]] = add nuw nsw i64 [[MUL]], 1022
 ; CHECK-NEXT:    br label %[[LOOP_2:.*]]
 ; CHECK:       [[LOOP_2]]:
-; CHECK-NEXT:    [[J_2:%.*]] = phi i64 [ [[J_NEXT_1]], %[[LOOP_2_PH]] ], [ [[J_2_NEXT:%.*]], %[[LOOP_2]] ]
+; CHECK-NEXT:    [[J_2:%.*]] = phi i64 [ [[J_NEXT_1]], %[[LOOP_2_PH]] ], [ [[J_2_NEXT_1:%.*]], %[[LOOP_2]] ]
 ; CHECK-NEXT:    [[GEP_B_2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[B]], i64 [[J_2]]
 ; CHECK-NEXT:    [[L_B_2:%.*]] = load i32, ptr [[GEP_B_2]], align 4
 ; CHECK-NEXT:    [[EXT_2:%.*]] = zext i32 [[L_B_2]] to i64
@@ -49,7 +49,15 @@ define void @unroll_loop_after_unrolled_loop(ptr %a, ptr %b, i64 %n) {
 ; CHECK-NEXT:    [[L_A:%.*]] = load i32, ptr [[GEP_A_2]], align 4
 ; CHECK-NEXT:    [[INC:%.*]] = add i32 [[L_A]], 1
 ; CHECK-NEXT:    store i32 [[INC]], ptr [[GEP_A_2]], align 4
-; CHECK-NEXT:    [[J_2_NEXT]] = add nuw nsw i64 [[J_2]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[B]], i64 [[J_2]]
+; CHECK-NEXT:    [[GEP_B_2_1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
+; CHECK-NEXT:    [[L_B_2_1:%.*]] = load i32, ptr [[GEP_B_2_1]], align 4
+; CHECK-NEXT:    [[EXT_2_1:%.*]] = zext i32 [[L_B_2_1]] to i64
+; CHECK-NEXT:    [[GEP_A_2_1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[A]], i64 [[EXT_2_1]]
+; CHECK-NEXT:    [[L_A_1:%.*]] = load i32, ptr [[GEP_A_2_1]], align 4
+; CHECK-NEXT:    [[INC_1:%.*]] = add i32 [[L_A_1]], 1
+; CHECK-NEXT:    store i32 [[INC_1]], ptr [[GEP_A_2_1]], align 4
+; CHECK-NEXT:    [[J_2_NEXT_1]] = add nuw nsw i64 [[J_2]], 2
 ; CHECK-NEXT:    [[EC_2:%.*]] = icmp eq i64 [[J_2]], [[TMP1]]
 ; CHECK-NEXT:    br i1 [[EC_2]], label %[[EXIT]], label %[[LOOP_2]]
 ; CHECK:       [[EXIT]]:

@@ -426,6 +426,12 @@ void llvm::simplifyLoopAfterUnroll(Loop *L, bool SimplifyIVs, LoopInfo *LI,
     // the block we're iterating through.
     RecursivelyDeleteTriviallyDeadInstructions(DeadInsts);
   }
+
+  // simplifyLoopIVs analyzed the IVs before their increments were folded to
+  // single adds above. Forget L, so its SCEVs and backedge-taken counts are
+  // recomputed from the folded increments.
+  if (SE && SimplifyIVs)
+    SE->forgetLoop(L);
 }
 
 // If LoopUnroll has proven OriginalLoopProb is incorrect for some iterations
