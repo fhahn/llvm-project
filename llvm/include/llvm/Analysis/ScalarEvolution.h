@@ -1182,10 +1182,10 @@ public:
 
   /// This method should be called by the client when it has changed the blocks
   /// of loop \p L and its exit blocks, but preserved the values of the
-  /// enclosing loops. In addition to forgetting \p L, it forgets what enclosing
-  /// loops with exiting blocks in \p L or among its exit blocks cached about
-  /// those blocks. Unlike forgetTopmostLoop, it keeps sibling loops and the
-  /// values of the enclosing loops.
+  /// enclosing loops. In addition to forgetting \p L, it forgets the
+  /// backedge-taken counts of the enclosing loops that have exiting blocks in
+  /// \p L or among its exit blocks. Unlike forgetTopmostLoop, it keeps sibling
+  /// loops and the values of the enclosing loops.
   LLVM_ABI void forgetLoopAndEnclosingExitCounts(const Loop *L);
 
   /// This method should be called by the client when it has changed a value
