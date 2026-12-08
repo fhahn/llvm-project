@@ -475,3 +475,71 @@ exit.0:
 exit:
   ret void
 }
+
+; %l is loaded without its mask in both parts.
+define i32 @speculated_load_noundef_offset(ptr align 4 dereferenceable(256) %b, ptr align 4 dereferenceable(256) %a, i64 noundef %off) {
+; CHECK-LABEL: define i32 @speculated_load_noundef_offset(
+; CHECK-SAME: ptr align 4 dereferenceable(256) [[B:%.*]], ptr align 4 dereferenceable(256) [[A:%.*]], i64 noundef [[OFF:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[OFF]]
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[TMP14:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_PHI1:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[TMP15:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP2]], align 4
+; CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP3]], align 4
+; CHECK-NEXT:    [[TMP6:%.*]] = icmp ne i32 [[TMP4]], 0
+; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i32 [[TMP5]], 0
+; CHECK-NEXT:    [[TMP8:%.*]] = sub i64 [[INDEX]], [[OFF]]
+; CHECK-NEXT:    [[TMP9:%.*]] = sub i64 [[TMP1]], [[OFF]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP10]], align 4
+; CHECK-NEXT:    [[TMP13:%.*]] = load i32, ptr [[TMP11]], align 4
+; CHECK-NEXT:    [[PREDPHI:%.*]] = select i1 [[TMP6]], i32 [[TMP12]], i32 0
+; CHECK-NEXT:    [[PREDPHI2:%.*]] = select i1 [[TMP7]], i32 [[TMP13]], i32 0
+; CHECK-NEXT:    [[TMP14]] = add i32 [[VEC_PHI]], [[PREDPHI]]
+; CHECK-NEXT:    [[TMP15]] = add i32 [[VEC_PHI1]], [[PREDPHI2]]
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT]], 64
+; CHECK-NEXT:    br i1 [[TMP16]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP20:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[BIN_RDX:%.*]] = add i32 [[TMP15]], [[TMP14]]
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i32 [[BIN_RDX]]
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %red = phi i32 [ 0, %entry ], [ %red.next, %loop.latch ]
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  %l.a = load i32, ptr %gep.a, align 4
+  %c = icmp ne i32 %l.a, 0
+  br i1 %c, label %then, label %loop.latch
+
+then:
+  %gep.off = getelementptr inbounds i32, ptr %b, i64 %off
+  %idx = sub i64 %iv, %off
+  %gep.b = getelementptr inbounds i32, ptr %gep.off, i64 %idx
+  %l = load i32, ptr %gep.b, align 4
+  br label %loop.latch
+
+loop.latch:
+  %merge = phi i32 [ %l, %then ], [ 0, %loop.header ]
+  %red.next = add i32 %red, %merge
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 64
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  ret i32 %red.next
+}
