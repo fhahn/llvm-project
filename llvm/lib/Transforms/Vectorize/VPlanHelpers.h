@@ -409,10 +409,7 @@ class VPSlotTracker {
 public:
   VPSlotTracker(const VPlan *Plan = nullptr) {
     if (Plan) {
-      if (auto *ScalarHeader = Plan->getScalarHeader()) {
-        const BasicBlock *ScalarHeaderIRBB = ScalarHeader->getIRBasicBlock();
-        F = ScalarHeaderIRBB->getParent();
-      }
+      F = Plan->getIRFunction();
       assignNames(*Plan);
     }
   }

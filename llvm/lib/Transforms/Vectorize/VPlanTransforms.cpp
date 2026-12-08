@@ -71,8 +71,9 @@ void VPlanTransforms::printIfRequested(VPlan &Plan, Function *Fn,
         return Regex(Entry).match(NumberedPassName);
       }))
     return;
-  dbgs() << "VPlan for loop in '" << Fn->getName() << "' "
-         << (After ? "after" : "before") << " " << NumberedPassName << '\n';
+  dbgs() << "VPlan for " << (Plan.getScalarHeader() ? "loop" : "block")
+         << " in '" << Fn->getName() << "' " << (After ? "after" : "before")
+         << " " << NumberedPassName << '\n';
   if (Opts.vplan_print_vector_region_scope && Plan.getVectorLoopRegion())
     Plan.getVectorLoopRegion()->print(dbgs());
   else

@@ -132,6 +132,7 @@ BundlePlan::BundlePlan(Function &F, ArrayRef<Value *> Roots,
           F, F.getDataLayout().getIndexType(F.getContext(),
                                             /*AddressSpace=*/0))),
       Roots(Roots), InsertPt(getLast(Roots)) {
+  Plan->setName("SLP bundle");
   Plan->addVF(ElementCount::getFixed(Roots.size()));
   Plan->setUF(1);
 }
