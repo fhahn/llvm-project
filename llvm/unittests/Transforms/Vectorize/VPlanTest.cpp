@@ -73,6 +73,27 @@ loop:
             vputils::getSCEVExprForVPValue(&WrappingAbs, PSE, L));
 }
 
+TEST_F(VPlanSCEVTest, GetSCEVExprForVPValueWithoutLoop) {
+  const char *ModuleString = R"(
+define void @f(i32 %x) {
+entry:
+  ret void
+}
+)";
+
+  Module &M = parseModule(ModuleString);
+  Function *F = M.getFunction("f");
+  doAnalysis(*F);
+
+  VPlan Plan(*F, IntegerType::get(*Ctx, 32));
+  Argument *X = F->getArg(0);
+  VPInstruction Add(Instruction::Add,
+                    {Plan.getOrAddLiveIn(X), Plan.getConstantInt(32, 1)},
+                    VPIRFlags::getDefaultFlags(Instruction::Add));
+  EXPECT_EQ(SE->getAddExpr(SE->getSCEV(X), SE->getOne(X->getType())),
+            vputils::getSCEVExprForVPValue(&Add, *SE));
+}
+
 TEST_F(VPInstructionTest, insertBefore) {
   IntegerType *Int32 = IntegerType::get(C, 32);
   VPInstruction *I1 =

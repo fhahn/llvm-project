@@ -173,10 +173,15 @@ GEPNoWrapFlags vputils::getGEPFlagsForPtr(VPValue *Ptr) {
   return GEPNoWrapFlags::none();
 }
 
-const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
-                                           PredicatedScalarEvolution &PSE,
-                                           const Loop *L) {
-  ScalarEvolution &SE = *PSE.getSE();
+/// Returns the SCEV expression for \p V in \p SE, rewritten with the predicates
+/// of \p PSE if not null.
+static const SCEV *getSCEVExprForVPValueImpl(const VPValue *V,
+                                             ScalarEvolution &SE,
+                                             PredicatedScalarEvolution *PSE,
+                                             const Loop *L) {
+  auto GetPredicatedSCEV = [PSE](const SCEV *S) {
+    return PSE ? PSE->getPredicatedSCEV(S) : S;
+  };
   if (auto *RV = dyn_cast<VPRegionValue>(V)) {
     assert(RV == RV->getDefiningRegion()->getCanonicalIV() &&
            "RegionValue must be canonical IV");
@@ -199,12 +204,12 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
       -> const SCEV * {
     SmallVector<SCEVUse, 2> SCEVOps;
     for (VPValue *Op : Ops) {
-      const SCEV *S = getSCEVExprForVPValue(Op, PSE, L);
+      const SCEV *S = getSCEVExprForVPValueImpl(Op, SE, PSE, L);
       if (isa<SCEVCouldNotCompute>(S))
         return SE.getCouldNotCompute();
       SCEVOps.push_back(S);
     }
-    return PSE.getPredicatedSCEV(CreateFn(SCEVOps));
+    return GetPredicatedSCEV(CreateFn(SCEVOps));
   };
 
   VPValue *LHSVal, *RHSVal;
@@ -305,8 +310,8 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
     auto *SubR = dyn_cast<VPRecipeWithIRFlags>(LHSVal);
     if (match(LHSVal, m_Sub(m_VPValue(SubLHS), m_VPValue(SubRHS))) && SubR &&
         SubR->hasNoSignedWrap() && poisonGuaranteesUB(LHSVal)) {
-      const SCEV *V1 = getSCEVExprForVPValue(SubLHS, PSE, L);
-      const SCEV *V2 = getSCEVExprForVPValue(SubRHS, PSE, L);
+      const SCEV *V1 = getSCEVExprForVPValueImpl(SubLHS, SE, PSE, L);
+      const SCEV *V2 = getSCEVExprForVPValueImpl(SubRHS, SE, PSE, L);
       if (!isa<SCEVCouldNotCompute>(V1) && !isa<SCEVCouldNotCompute>(V2))
         return SE.getMinusSCEV(SE.getSignExtendExpr(V1, DestTy),
                                SE.getSignExtendExpr(V2, DestTy), SCEV::FlagNSW);
@@ -358,11 +363,12 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
       TypeSwitch<const VPRecipeBase *, const SCEV *>(DefR)
           .Case([](const VPExpandSCEVRecipe *R) { return R->getSCEV(); })
           .Case([&SE, &PSE, L](const VPWidenIntOrFpInductionRecipe *R) {
-            const SCEV *Step = getSCEVExprForVPValue(R->getStepValue(), PSE, L);
+            const SCEV *Step =
+                getSCEVExprForVPValueImpl(R->getStepValue(), SE, PSE, L);
             if (!L || isa<SCEVCouldNotCompute>(Step))
               return SE.getCouldNotCompute();
             const SCEV *Start =
-                getSCEVExprForVPValue(R->getStartValue(), PSE, L);
+                getSCEVExprForVPValueImpl(R->getStartValue(), SE, PSE, L);
             const SCEV *AddRec =
                 SE.getAddRecExpr(Start, Step, L, SCEV::FlagNone);
             if (R->isTruncated())
@@ -372,19 +378,22 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
           .Case([&SE, &PSE,
                  L](const VPWidenPointerInductionRecipe *R) -> const SCEV * {
             const SCEV *Start =
-                getSCEVExprForVPValue(R->getStartValue(), PSE, L);
+                getSCEVExprForVPValueImpl(R->getStartValue(), SE, PSE, L);
             if (!L || isa<SCEVCouldNotCompute>(Start))
               return SE.getCouldNotCompute();
-            const SCEV *Step = getSCEVExprForVPValue(R->getStepValue(), PSE, L);
+            const SCEV *Step =
+                getSCEVExprForVPValueImpl(R->getStepValue(), SE, PSE, L);
             if (isa<SCEVCouldNotCompute>(Step))
               return SE.getCouldNotCompute();
             return SE.getAddRecExpr(Start, Step, L, SCEV::FlagNone);
           })
           .Case([&SE, &PSE, L](const VPDerivedIVRecipe *R) -> const SCEV * {
             const SCEV *Start =
-                getSCEVExprForVPValue(R->getStartValue(), PSE, L);
-            const SCEV *Index = getSCEVExprForVPValue(R->getIndex(), PSE, L);
-            const SCEV *Step = getSCEVExprForVPValue(R->getStepValue(), PSE, L);
+                getSCEVExprForVPValueImpl(R->getStartValue(), SE, PSE, L);
+            const SCEV *Index =
+                getSCEVExprForVPValueImpl(R->getIndex(), SE, PSE, L);
+            const SCEV *Step =
+                getSCEVExprForVPValueImpl(R->getStepValue(), SE, PSE, L);
             if (any_of(ArrayRef({Start, Index, Step}),
                        IsaPred<SCEVCouldNotCompute>))
               return SE.getCouldNotCompute();
@@ -396,7 +405,8 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
           .Case([&SE, &PSE, L](const VPScalarIVStepsRecipe *R) {
             // A start index, set for parts and lanes other than the first,
             // adds StartIndex * Step, which is not modeled.
-            const SCEV *IV = getSCEVExprForVPValue(R->getOperand(0), PSE, L);
+            const SCEV *IV =
+                getSCEVExprForVPValueImpl(R->getOperand(0), SE, PSE, L);
             if (isa<SCEVCouldNotCompute>(IV) || R->getStartIndex())
               return SE.getCouldNotCompute();
             return IV;
@@ -404,7 +414,18 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
           .Default(
               [&SE](const VPRecipeBase *) { return SE.getCouldNotCompute(); });
 
-  return PSE.getPredicatedSCEV(Expr);
+  return GetPredicatedSCEV(Expr);
+}
+
+const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
+                                           PredicatedScalarEvolution &PSE,
+                                           const Loop *L) {
+  return getSCEVExprForVPValueImpl(V, *PSE.getSE(), &PSE, L);
+}
+
+const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
+                                           ScalarEvolution &SE) {
+  return getSCEVExprForVPValueImpl(V, SE, /*PSE=*/nullptr, /*L=*/nullptr);
 }
 
 std::optional<int64_t>

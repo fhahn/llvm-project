@@ -56,6 +56,10 @@ LLVM_ABI_FOR_TEST const SCEV *
 getSCEVExprForVPValue(const VPValue *V, PredicatedScalarEvolution &PSE,
                       const Loop *L = nullptr);
 
+/// Return the SCEV expression for \p V in a plan without a loop or predicates.
+LLVM_ABI_FOR_TEST const SCEV *getSCEVExprForVPValue(const VPValue *V,
+                                                    ScalarEvolution &SE);
+
 /// If the pointer operand \p Addr of a memory access is an affine AddRec
 /// w.r.t. \p L with a constant stride, return the stride in units of
 /// \p AccessTy. Otherwise, or if \p AccessTy is irregular, return
