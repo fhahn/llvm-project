@@ -2930,7 +2930,11 @@ dropPoisonGeneratingFlagsInSlice(VPValue *Addr,
         VPBuilder Builder(RecWithFlags);
         VPInstruction *New =
             Builder.createAdd(A, B, RecWithFlags->getDebugLoc());
-        New->setUnderlyingValue(RecWithFlags->getUnderlyingValue());
+        // Before recipe construction, the underlying value of a VPInstruction
+        // is the instruction its recipe is created from, which would turn the
+        // add back into an OR. Afterwards it is only used for costing.
+        if (!isa<VPInstruction>(RecWithFlags))
+          New->setUnderlyingValue(RecWithFlags->getUnderlyingValue());
         RecWithFlags->replaceAllUsesWith(New);
         RecWithFlags->eraseFromParent();
         CurRec = New;
@@ -2945,11 +2949,57 @@ dropPoisonGeneratingFlagsInSlice(VPValue *Addr,
              "VPRecipeWithIRFlags");
     }
 
-    // Add new definitions to the worklist.
-    for (VPValue *Operand : CurRec->operands())
+    // Add new definitions to the worklist. Masks of VPInstructions are not part
+    // of the address computation.
+    auto *VPI = dyn_cast<VPInstruction>(CurRec);
+    for (VPValue *Operand :
+         VPI ? VPI->operandsWithoutMask() : CurRec->operands())
       if (VPRecipeBase *OpDef = Operand->getDefiningRecipe())
         Worklist.push_back(OpDef);
   }
+}
+
+/// Returns true if the poison-generating flags of \p Addr, the address of a
+/// speculated load, hold for all lanes. This is the case for gep %base, %iv,
+/// with %base the SCEV pointer base and %iv an induction of the index type
+/// with constant start and step whose byte offsets don't overflow: the load is
+/// dereferenceable in all iterations, so the offsets stay within an object of
+/// at most half the address space and cannot wrap between iterations.
+static bool canKeepFlagsOfSpeculatedAddress(VPValue *Addr,
+                                            PredicatedScalarEvolution &PSE) {
+  Type *SourceTy;
+  ArrayRef<VPValue *> Ops;
+  if (!match(Addr, m_GetElementPtr(SourceTy, Ops)) || Ops.size() != 2 ||
+      !isa<SCEVUnknown>(vputils::getSCEVExprForVPValue(Ops[0], PSE)))
+    return false;
+  const DataLayout &DL = PSE.getSE()->getDataLayout();
+  Type *IdxTy = DL.getIndexType(Addr->getScalarType());
+  TypeSize Size = DL.getTypeAllocSize(SourceTy);
+  // A narrower index is sign-extended and may wrap in its own type.
+  auto *IV = dyn_cast<VPWidenIntOrFpInductionRecipe>(Ops[1]);
+  if (!IV || IV->getScalarType() != IdxTy || Size.isScalable())
+    return false;
+  auto ByteOffsetFits = [&](VPValue *V) {
+    const APInt *C;
+    if (!match(V, m_APInt(C)))
+      return false;
+    std::optional<int64_t> Idx = C->trySExtValue();
+    std::optional<int64_t> Offset =
+        Idx ? checkedMul<int64_t>(*Idx, Size.getFixedValue()) : std::nullopt;
+    return Offset && isIntN(IdxTy->getIntegerBitWidth(), *Offset);
+  };
+  return ByteOffsetFits(IV->getStartValue()) &&
+         ByteOffsetFits(IV->getStepValue());
+}
+
+/// Drop poison-generating flags in the computation of \p Addr, the address of
+/// a load executed for lanes the scalar loop may not execute.
+static void dropFlagsOfSpeculatedAddress(VPValue *Addr,
+                                         PredicatedScalarEvolution &PSE) {
+  if (canKeepFlagsOfSpeculatedAddress(Addr, PSE))
+    return;
+  SmallPtrSet<VPRecipeBase *, 16> Visited;
+  dropPoisonGeneratingFlagsInSlice(Addr, Visited);
 }
 
 void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
@@ -6044,6 +6094,12 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
 
         return false;
       });
+
+  // Unpredicated loads from masked blocks are executed without their mask.
+  for (VPInstruction *VPI : MemOps)
+    if (VPI->getOpcode() == Instruction::Load && VPI->isMasked() &&
+        !RecipeBuilder.isPredicatedInst(VPI->getUnderlyingInstr()))
+      dropFlagsOfSpeculatedAddress(VPI->getOperand(0), CostCtx.PSE);
 
   // Filter out scalar VPlan for the remaining memory operations.
   if (LoopVectorizationPlanner::getDecisionAndClampRange(
