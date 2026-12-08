@@ -103,12 +103,6 @@ private:
   // DFS.
   using StackElement = std::pair<NodeRef, std::optional<ChildItTy>>;
 
-  template <typename S>
-  using has_completed_t =
-      decltype(std::declval<S &>().completed(std::declval<NodeRef>()));
-  static constexpr bool HasCompleted =
-      is_detected<has_completed_t, SetType>::value;
-
   // VisitStack - Used to maintain the ordering.  Top = current block
   SmallVector<StackElement, 8> VisitStack;
 
@@ -150,8 +144,7 @@ private:
           return;
         }
       }
-      if constexpr (HasCompleted)
-        this->Visited.completed(Node);
+      this->Visited.completed(Node);
 
       // Oops, ran out of successors... go up a level on the stack.
       VisitStack.pop_back();
@@ -222,23 +215,26 @@ public:
   NodeRef getPath(unsigned n) const { return VisitStack[n].first; }
 };
 
-/// Depth-first traversal of a graph. The traversal state is stored in this
-/// class, not in the iterators: the traversal must outlive its iterators and
-/// can only be traversed once.
-template <class GraphT, class SetType = detail::DefaultSet<GraphT>,
-          bool ExtStorage = false>
-class DepthFirstTraversal {
-  using IterT = df_iterator<GraphT, SetType, ExtStorage>;
-  using NodeRef = typename GraphTraits<GraphT>::NodeRef;
+/// CRTP base class for depth-first (pre-order) traversal. Storage for visited
+/// nodes must be provided by the sub-class, which must implement insertEdge().
+/// Due to CRTP limitations, the sub-class must call init() with the start node
+/// before traversing; not calling init results in an empty iterator.
+///
+/// The children of a node are only queried when the traversal moves past it,
+/// so changes to the children of the current node are picked up.
+///
+/// This class only supports a single traversal of the graph.
+template <typename DerivedT, typename GraphTraits>
+class DepthFirstTraversalBase {
+  using NodeRef = typename GraphTraits::NodeRef;
+  using ChildItTy = typename GraphTraits::ChildIteratorType;
 
-  IterT It;
-
-  /// Return the current node, or nullptr at the end.
-  NodeRef current() const { return It.getPathLength() == 0 ? nullptr : *It; }
+  // Node and its next child to visit, initialized lazily.
+  SmallVector<std::pair<NodeRef, std::optional<ChildItTy>>, 8> VisitStack;
 
 public:
   class iterator {
-    friend class DepthFirstTraversal;
+    friend class DepthFirstTraversalBase;
 
   public:
     using iterator_category = std::input_iterator_tag;
@@ -248,14 +244,14 @@ public:
     using reference = NodeRef;
 
   private:
-    DepthFirstTraversal *DFT = nullptr;
+    DerivedT *DFT = nullptr;
     NodeRef V = nullptr;
 
   public:
     iterator() = default;
 
   private:
-    iterator(DepthFirstTraversal &DFT, value_type V) : DFT(&DFT), V(V) {}
+    iterator(DerivedT &DFT, value_type V) : DFT(&DFT), V(V) {}
 
   public:
     bool operator==(const iterator &X) const { return V == X.V; }
@@ -264,8 +260,7 @@ public:
     reference operator*() const { return V; }
 
     iterator &operator++() { // Preincrement
-      ++DFT->It;
-      V = DFT->current();
+      V = DFT->next();
       return *this;
     }
 
@@ -276,11 +271,91 @@ public:
     }
   };
 
-  explicit DepthFirstTraversal(const GraphT &G) : It(IterT::begin(G)) {}
-  DepthFirstTraversal(const GraphT &G, SetType &S) : It(IterT::begin(G, S)) {}
+protected:
+  DepthFirstTraversalBase() = default;
 
-  iterator begin() { return iterator(*this, current()); }
+  DerivedT *derived() { return static_cast<DerivedT *>(this); }
+
+  /// Initialize depth-first traversal at given start node.
+  void init(NodeRef Start) {
+    if (derived()->insertEdge(std::optional<NodeRef>(), Start))
+      VisitStack.emplace_back(Start, std::nullopt);
+  }
+
+private:
+  /// Move to the next unvisited node and return it, or nullptr at the end.
+  NodeRef next() {
+    do {
+      auto &[Node, ChildIt] = VisitStack.back();
+      if (!ChildIt)
+        ChildIt.emplace(GraphTraits::child_begin(Node));
+      while (*ChildIt != GraphTraits::child_end(Node)) {
+        NodeRef Next = *(*ChildIt)++;
+        if (derived()->insertEdge(std::optional<NodeRef>(Node), Next)) {
+          VisitStack.emplace_back(Next, std::nullopt);
+          return Next;
+        }
+      }
+      VisitStack.pop_back();
+    } while (!VisitStack.empty());
+    return nullptr;
+  }
+
+public:
+  iterator begin() {
+    if (VisitStack.empty())
+      return iterator();
+    return iterator(*derived(), VisitStack.back().first);
+  }
   iterator end() { return iterator(); }
+
+  // Methods that are intended to be overridden by sub-classes.
+
+  /// Add edge and return whether To should be visited. From is nullopt for the
+  /// root node.
+  bool insertEdge(std::optional<NodeRef> From, NodeRef To);
+};
+
+/// Depth-first traversal of a graph. The traversal state is stored in this
+/// class, not in the iterators: the traversal must outlive its iterators and
+/// can only be traversed once.
+template <class GraphT, class SetType = detail::DefaultSet<GraphT>>
+class DepthFirstTraversal
+    : public DepthFirstTraversalBase<DepthFirstTraversal<GraphT, SetType>,
+                                     GraphTraits<GraphT>> {
+  using NodeRef = typename GraphTraits<GraphT>::NodeRef;
+
+  SetType Visited;
+
+public:
+  explicit DepthFirstTraversal(const GraphT &G) {
+    this->init(GraphTraits<GraphT>::getEntryNode(G));
+  }
+
+  bool insertEdge(std::optional<NodeRef> From, NodeRef To) {
+    return Visited.insert(To).second;
+  }
+};
+
+/// Depth-first traversal of a graph using an external set: nodes already in
+/// the set are skipped and visited nodes are added to it. See
+/// DepthFirstTraversal for usage restrictions.
+template <class GraphT, class SetType>
+class DepthFirstExtTraversal
+    : public DepthFirstTraversalBase<DepthFirstExtTraversal<GraphT, SetType>,
+                                     GraphTraits<GraphT>> {
+  using NodeRef = typename GraphTraits<GraphT>::NodeRef;
+
+  SetType &Visited;
+
+public:
+  DepthFirstExtTraversal(const GraphT &G, SetType &S) : Visited(S) {
+    this->init(GraphTraits<GraphT>::getEntryNode(G));
+  }
+
+  bool insertEdge(std::optional<NodeRef> From, NodeRef To) {
+    return Visited.insert(To).second;
+  }
 };
 
 // Provide global constructors that automatically figure out correct types...
@@ -323,7 +398,7 @@ df_ext_iterator<T, SetTy> df_ext_end(const T& G, SetTy &S) {
 }
 
 template <class T, class SetTy> auto depth_first_ext(const T &G, SetTy &S) {
-  return DepthFirstTraversal<T, SetTy, true>(G, S);
+  return DepthFirstExtTraversal<T, SetTy>(G, S);
 }
 
 // Provide global definitions of inverse depth first iterators...
@@ -374,7 +449,7 @@ idf_ext_iterator<T, SetTy> idf_ext_end(const T& G, SetTy &S) {
 
 template <class T, class SetTy>
 auto inverse_depth_first_ext(const T &G, SetTy &S) {
-  return DepthFirstTraversal<Inverse<T>, SetTy, true>(Inverse<T>(G), S);
+  return DepthFirstExtTraversal<Inverse<T>, SetTy>(Inverse<T>(G), S);
 }
 
 } // end namespace llvm
