@@ -13,6 +13,7 @@
 #include "VPlanDominatorTree.h"
 #include "VPlanPatternMatch.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Analysis/BlockFrequencyInfoImpl.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
@@ -1392,6 +1393,13 @@ SmallVector<VPUser *> vputils::collectUsersRecursively(VPValue *V) {
       Users.insert_range(V->users());
   }
   return Users.takeVector();
+}
+
+SmallVector<Value *> vputils::getLiveInIRValues(const VPUser &U) {
+  if (!all_of(U.operands(), IsaPred<VPIRValue>))
+    return {};
+  return map_to_vector(U.operands(),
+                       [](VPValue *Op) { return Op->getLiveInIRValue(); });
 }
 
 /// Returns \p Num / \p Denom as a BranchProbability, clamped so a ratio that is

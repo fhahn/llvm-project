@@ -8,7 +8,7 @@ target triple = "arm64-apple-macosx"
 
 define void @test_add_i64_different_var_args(ptr %res, ptr noalias %A, i64 %x, i64 %y) {
 ; CHECK-LABEL: 'test_add_i64_different_var_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<%y>
+; CHECK:  Cost of 4 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<%y>
 ;
 entry:
   br label %loop
@@ -35,7 +35,7 @@ exit:
 
 define void @test_add_i64_var_and_const_args(ptr %res, ptr noalias %A, i64 %x) {
 ; CHECK-LABEL: 'test_add_i64_var_and_const_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<7>
+; CHECK:  Cost of 2 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<7>
 ;
 entry:
   br label %loop
@@ -62,7 +62,7 @@ exit:
 
 define void @test_add_i64_var_and_poison_args(ptr %res, ptr noalias %A, i64 %x) {
 ; CHECK-LABEL: 'test_add_i64_var_and_poison_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<poison>
+; CHECK:  Cost of 2 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<poison>
 ;
 entry:
   br label %loop
@@ -89,7 +89,7 @@ exit:
 
 define void @test_add_i64_var_and_constexpr_args(ptr %res, ptr noalias %A, i64 %x) {
 ; CHECK-LABEL: 'test_add_i64_var_and_constexpr_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<ptrtoint (ptr @g to i64)>
+; CHECK:  Cost of 4 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<ptrtoint (ptr @g to i64)>
 ;
 entry:
   br label %loop
@@ -116,7 +116,7 @@ exit:
 
 define void @test_icmp_var_and_global_args(ptr %res, ptr noalias %A, ptr %x) {
 ; CHECK-LABEL: 'test_icmp_var_and_global_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<@g>
+; CHECK:  Cost of 4 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<@g>
 ;
 entry:
   br label %loop
@@ -147,7 +147,7 @@ exit:
 
 define void @test_add_i64_var_and_undef_args(ptr %res, ptr noalias %A, i64 %x) {
 ; CHECK-LABEL: 'test_add_i64_var_and_undef_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<undef>
+; CHECK:  Cost of 2 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<undef>
 ;
 entry:
   br label %loop
@@ -174,7 +174,7 @@ exit:
 
 define void @test_icmp_global_and_var_args(ptr %res, ptr noalias %A, ptr %x) {
 ; CHECK-LABEL: 'test_icmp_global_and_var_args'
-; CHECK:  Cost of 0 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<@g>, ir<%x>
+; CHECK:  Cost of 4 for VF 2: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<@g>, ir<%x>
 ;
 entry:
   br label %loop

@@ -4135,12 +4135,9 @@ void VPlanTransforms::convertToAbstractRecipes(VPlan &Plan, VPCostContext &Ctx,
   }
 }
 
-// Collect common metadata from a group of replicate recipes by intersecting
-// metadata from all recipes in the group.
+// Like vputils::getCommonMetadata, but also clears the execution frequency.
 static VPIRMetadata getCommonMetadata(ArrayRef<VPReplicateRecipe *> Recipes) {
-  VPIRMetadata CommonMetadata = *Recipes.front();
-  for (VPReplicateRecipe *Recipe : drop_begin(Recipes))
-    CommonMetadata.intersect(*Recipe);
+  VPIRMetadata CommonMetadata = vputils::getCommonMetadata(Recipes);
   // The recipe using the common metadata is not predicated, so it does not
   // share the group's execution frequency.
   CommonMetadata.clearExecutionFrequency();

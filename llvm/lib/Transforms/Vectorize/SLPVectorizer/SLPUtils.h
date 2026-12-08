@@ -61,6 +61,11 @@ class SLPAnalysisCache;
 /// used in checks to avoid compile-time explode.
 inline constexpr int UsesLimit = 64;
 
+// Another limit for the alias checks: The maximum distance between load/store
+// instructions where alias checks are done.
+// This limit is useful for very large basic blocks.
+inline constexpr unsigned MaxMemDepDistance = 160;
+
 /// \returns True if the value is a constant (but not globals/constant
 /// expressions).
 bool isConstant(Value *V);

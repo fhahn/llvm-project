@@ -226,6 +226,20 @@ void recursivelyDeleteDeadRecipes(VPValue *V);
 /// Collect all users of \p V, looking through recipes that define other values.
 SmallVector<VPUser *> collectUsersRecursively(VPValue *V);
 
+/// Returns the IR values of the operands of \p U if they are all live-ins,
+/// otherwise an empty vector.
+SmallVector<Value *> getLiveInIRValues(const VPUser &U);
+
+/// Returns the metadata common to all of \p Recipes, a non-empty range of
+/// pointers to recipes with metadata.
+template <typename RangeT>
+VPIRMetadata getCommonMetadata(const RangeT &Recipes) {
+  VPIRMetadata CommonMetadata = **Recipes.begin();
+  for (const VPIRMetadata *R : drop_begin(Recipes))
+    CommonMetadata.intersect(*R);
+  return CommonMetadata;
+}
+
 /// Try to fold \p R using InstSimplifyFolder. Will succeed and return a
 /// non-nullptr VPValue for a handled opcode or intrinsic ID if corresponding \p
 /// Operands are foldable live-ins.

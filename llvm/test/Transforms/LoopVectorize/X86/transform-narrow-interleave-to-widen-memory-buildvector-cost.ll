@@ -8,7 +8,7 @@ target triple = "x86_64-unknown-linux"
 
 define void @test_add_i64_var_const_var_var_args(ptr %res, ptr noalias %A, i64 %x, i64 %y, i64 %z) {
 ; CHECK-LABEL: 'test_add_i64_var_const_var_var_args'
-; CHECK:  Cost of 0 for VF 4: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<7>, ir<%y>, ir<%z>
+; CHECK:  Cost of 4 for VF 4: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<7>, ir<%y>, ir<%z>
 ;
 entry:
   br label %loop
@@ -45,7 +45,7 @@ exit:
 
 define void @test_add_i64_var_poison_var_var_args(ptr %res, ptr noalias %A, i64 %x, i64 %y, i64 %z) {
 ; CHECK-LABEL: 'test_add_i64_var_poison_var_var_args'
-; CHECK:  Cost of 0 for VF 4: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<poison>, ir<%y>, ir<%z>
+; CHECK:  Cost of 4 for VF 4: EMIT vp<[[VP2:%[0-9]+]]> = buildvector ir<%x>, ir<poison>, ir<%y>, ir<%z>
 ;
 entry:
   br label %loop

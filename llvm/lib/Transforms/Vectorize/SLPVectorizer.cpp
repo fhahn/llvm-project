@@ -24,6 +24,7 @@
 #include "SLPVectorizer/SLPShuffleAnalysis.h"
 #include "SLPVectorizer/SLPTypeUtils.h"
 #include "SLPVectorizer/SLPUtils.h"
+#include "SLPVectorizer/SLPVPlan.h"
 #include "VectorizeOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
@@ -135,11 +136,6 @@ DEBUG_COUNTER(VectorizedGraphs, "slp-vectorized",
 // Limit the number of alias checks. The limit is chosen so that
 // it has no negative effect on the llvm benchmarks.
 static const unsigned AliasedCheckLimit = 10;
-
-// Another limit for the alias checks: The maximum distance between load/store
-// instructions where alias checks are done.
-// This limit is useful for very large basic blocks.
-static const unsigned MaxMemDepDistance = 160;
 
 /// If the ScheduleRegionSizeBudget is exhausted, we allow small scheduling
 /// regions to be handled.
@@ -31925,10 +31921,33 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
   return Changed;
 }
 
+/// Emits the remark for vectorizing the stores \p Chain with \p Cost and a tree
+/// of \p TreeSize.
+static void emitStoresVectorizedRemark(OptimizationRemarkEmitter &ORE,
+                                       ArrayRef<Value *> Chain,
+                                       InstructionCost Cost,
+                                       unsigned TreeSize) {
+  ORE.emit(
+      OptimizationRemark(SV_NAME, "StoresVectorized", cast<StoreInst>(Chain[0]))
+      << "Stores SLP vectorized with cost " << ore::NV("Cost", Cost)
+      << " and with tree size " << ore::NV("TreeSize", TreeSize));
+}
+
 std::optional<bool>
 SLPVectorizerPass::vectorizeStoreChain(ArrayRef<Value *> Chain, BoUpSLP &R,
                                        unsigned Idx, unsigned MinVF,
                                        unsigned &Size) {
+  if (Opts->slp_use_vplan) {
+    if (auto BP = BundlePlan::create(Chain, *TTI, *TLI, *SE, *AA)) {
+      InstructionCost Cost = BP->getCost();
+      if (Cost < -R.getCostThreshold() && BP->execute()) {
+        emitStoresVectorizedRemark(*R.getORE(), Chain, Cost,
+                                   BP->getNumRecipes());
+        R.removeInstructionsAndOperands(Chain, {});
+        return true;
+      }
+    }
+  }
   // The tree, wider than the vector register, with the alternate stored values
   // (looking through the cast) split into halves is priced too, the cheaper
   // tree is vectorized. The halves share the common operands instead of
@@ -32167,14 +32186,7 @@ std::optional<bool> SLPVectorizerPass::vectorizeStoreChainImpl(
       (!R.isSplittingStoredValues() || Cost < UnsplitCost)) {
     LLVM_DEBUG(dbgs() << "SLP: Decided to vectorize cost = " << Cost << "\n");
 
-    using namespace ore;
-
-    R.getORE()->emit(OptimizationRemark(SV_NAME, "StoresVectorized",
-                                        cast<StoreInst>(Chain[0]))
-                     << "Stores SLP vectorized with cost " << NV("Cost", Cost)
-                     << " and with tree size "
-                     << NV("TreeSize", R.getTreeSize()));
-
+    emitStoresVectorizedRemark(*R.getORE(), Chain, Cost, R.getTreeSize());
     R.vectorizeTree();
     return true;
   }

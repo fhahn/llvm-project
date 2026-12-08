@@ -802,6 +802,18 @@ static Instruction::BinaryOps getSubRecurOpcode(RecurKind Kind) {
   llvm_unreachable("RecurKind should be Sub/FSub.");
 }
 
+/// Returns the constant of \p Op if it is folded into the initial vector of a
+/// BuildVector, else nullptr. Matches slpvectorizer::isConstant, which excludes
+/// globals and constant expressions as they cannot be vectorized like normal
+/// integer/FP constants; the builder still folds their inserts before the first
+/// non-constant operand.
+static Constant *getFoldedBuildVectorLane(const VPValue *Op) {
+  auto *VPC = dyn_cast<VPConstant>(Op);
+  if (!VPC || isa<ConstantExpr, GlobalValue>(VPC->getConstant()))
+    return nullptr;
+  return cast<Constant>(VPC->getValue());
+}
+
 Value *VPInstruction::generate(VPTransformState &State,
                                bool GenerateSingleScalar) {
   IRBuilderBase &Builder = State.Builder;
@@ -991,11 +1003,16 @@ Value *VPInstruction::generate(VPTransformState &State,
   case VPInstruction::BuildVector: {
     assert(!GenerateSingleScalar &&
            "Cannot generate scalar value for BuildVector");
-    Value *Res = PoisonValue::get(
-        FixedVectorType::get(getScalarType(), getNumOperands()));
+    Constant *Poison = PoisonValue::get(getScalarType());
+    SmallVector<Constant *> Init = map_to_vector(operands(), [&](VPValue *Op) {
+      Constant *C = getFoldedBuildVectorLane(Op);
+      return C ? C : Poison;
+    });
+    Value *Res = ConstantVector::get(Init);
     for (const auto &[Idx, Op] : enumerate(operands()))
-      Res = Builder.CreateInsertElement(Res, State.get(Op, true),
-                                        Builder.getInt64(Idx));
+      if (!getFoldedBuildVectorLane(Op))
+        Res = Builder.CreateInsertElement(Res, State.get(Op, true),
+                                          Builder.getInt64(Idx));
     return Res;
   }
   case VPInstruction::ConcatVectors: {
@@ -1687,6 +1704,28 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
     return getCostForRecipeWithOpcode(
         getOpcode(),
         vputils::onlyFirstLaneUsed(this) ? ElementCount::getFixed(1) : VF, Ctx);
+  case Instruction::Store: {
+    assert(VF.isScalar() && "Expected the cost of a single scalar access");
+    // Like a consecutive widened access of a single lane, whose operand info
+    // is that of operand 0.
+    const Instruction *UI = getUnderlyingInstr();
+    unsigned AS = getOperand(getOpcode() == Instruction::Store)
+                      ->getScalarType()
+                      ->getPointerAddressSpace();
+    return Ctx.TTI.getMemoryOpCost(getOpcode(),
+                                   vputils::getLoadStoreValueType(this),
+                                   getLoadStoreAlignment(UI), AS, Ctx.CostKind,
+                                   Ctx.getOperandInfo(getOperand(0)), UI);
+  }
+  case VPInstruction::BuildVector: {
+    APInt DemandedElts = APInt::getZero(getNumOperands());
+    for (const auto &[Idx, Op] : enumerate(operands()))
+      if (!getFoldedBuildVectorLane(Op))
+        DemandedElts.setBit(Idx);
+    return Ctx.TTI.getScalarizationOverhead(
+        FixedVectorType::get(getScalarType(), getNumOperands()), DemandedElts,
+        /*Insert=*/true, /*Extract=*/false, Ctx.CostKind);
+  }
   case VPInstruction::ExtractPenultimateElement:
     if (VF == ElementCount::getScalable(1))
       return InstructionCost::getInvalid();
