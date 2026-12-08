@@ -2819,6 +2819,7 @@ for.body:
 define hidden void @four_floats_same_op(ptr noundef readonly captures(none) %a, ptr noundef readonly captures(none) %b, ptr noundef writeonly captures(none) %res, i32 noundef %N) {
 ; CHECK-LABEL: 'four_floats_same_op'
 ; CHECK:  LV: Scalar loop costs: 24.
+; CHECK:  Cost for VF 4: 11 (Estimated cost per lane: 11)
 ; CHECK:  Cost of 14 for VF 2: INTERLEAVE-GROUP with factor 4, ir<%arrayidx>
 ; CHECK:    ir<%0> = load from index 0
 ; CHECK:    ir<%2> = load from index 1
@@ -2835,7 +2836,6 @@ define hidden void @four_floats_same_op(ptr noundef readonly captures(none) %a, 
 ; CHECK:    store ir<%mul14> to index 2
 ; CHECK:    store ir<%mul20> to index 3 (!alias.scope !194, !noalias !191)
 ; CHECK:  Cost for VF 2: 53 (Estimated cost per lane: 26.5)
-; CHECK:  Cost for VF 4: 11 (Estimated cost per lane: 11)
 ; CHECK:  LV: Selecting VF: 4.
 ;
 entry:

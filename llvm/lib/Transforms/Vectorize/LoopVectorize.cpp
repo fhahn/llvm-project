@@ -6231,6 +6231,45 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
   if (ElementCount::isKnownGT(MinVF, MaxVF))
     return;
 
+  TailFoldingStyle Style = PlanCM.getTailFoldingStyle();
+  VPlanPassManager PM;
+  PM.addPass([&](VPlan &Plan) {
+    RUN_VPLAN_PASS(VPlanTransforms::hoistPredicatedLoads, Plan, PSE, OrigLoop);
+  });
+  PM.addPass([&](VPlan &Plan) {
+    RUN_VPLAN_PASS(VPlanTransforms::sinkPredicatedStores, Plan, PSE, OrigLoop);
+  });
+  PM.addPass([&](VPlan &Plan) {
+    RUN_VPLAN_PASS(VPlanTransforms::truncateToMinimalBitwidths, Plan,
+                   Config.getMinimalBitwidths());
+  });
+  PM.addPass(
+      [](VPlan &Plan) { RUN_VPLAN_PASS(VPlanTransforms::optimize, Plan); });
+  // TODO: try to put addExplicitVectorLength close to addActiveLaneMask
+  if (PlanCM.foldTailWithEVL()) {
+    PM.addPass([&](VPlan &Plan) {
+      RUN_VPLAN_PASS(VPlanTransforms::addExplicitVectorLength, Plan,
+                     Config.getMaxSafeElements());
+    });
+    PM.addPass([](VPlan &Plan) {
+      RUN_VPLAN_PASS(VPlanTransforms::optimizeEVLMasks, Plan);
+    });
+    PM.addPass([&](VPlan &Plan) {
+      VPCostContext CostCtx(*TLI, Plan, *CM, Config);
+      RUN_VPLAN_PASS(VPlanTransforms::foldPredicateMerge, Plan, CostCtx);
+    });
+  }
+  PM.addPass([&](VPlan &Plan, VPlanPassUpdater &U) {
+    RUN_VPLAN_PASS(VPlanTransforms::narrowInterleaveGroups, Plan, U, TTI);
+  });
+  PM.addPass([&](VPlan &Plan) {
+    RUN_VPLAN_PASS(VPlanTransforms::materializeHeaderMaskAndLastActiveLane,
+                   Plan, useActiveLaneMask(Style),
+                   useActiveLaneMaskForControlFlow(Style));
+  });
+  PM.addPass(
+      [](VPlan &Plan) { RUN_VPLAN_PASS_NO_VERIFY(printOptimizedVPlan, Plan); });
+
   auto MaxVFTimes2 = MaxVF * 2;
   for (ElementCount VF = MinVF; ElementCount::isKnownLT(VF, MaxVFTimes2);) {
     VFRange SubRange = {VF, MaxVFTimes2};
@@ -6242,32 +6281,10 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
       continue;
 
     // Now optimize the initial VPlan.
-    RUN_VPLAN_PASS(VPlanTransforms::hoistPredicatedLoads, *Plan, PSE, OrigLoop);
-    RUN_VPLAN_PASS(VPlanTransforms::sinkPredicatedStores, *Plan, PSE, OrigLoop);
-    RUN_VPLAN_PASS(VPlanTransforms::truncateToMinimalBitwidths, *Plan,
-                   Config.getMinimalBitwidths());
-    RUN_VPLAN_PASS(VPlanTransforms::optimize, *Plan);
-    // TODO: try to put addExplicitVectorLength close to addActiveLaneMask
-    if (PlanCM.foldTailWithEVL()) {
-      RUN_VPLAN_PASS(VPlanTransforms::addExplicitVectorLength, *Plan,
-                     Config.getMaxSafeElements());
-      RUN_VPLAN_PASS(VPlanTransforms::optimizeEVLMasks, *Plan);
-      VPCostContext CostCtx(*TLI, *Plan, *CM, Config);
-      RUN_VPLAN_PASS(VPlanTransforms::foldPredicateMerge, *Plan, CostCtx);
-    }
-
-    if (auto P =
-            RUN_VPLAN_PASS(VPlanTransforms::narrowInterleaveGroups, *Plan, TTI))
+    for (VPlanPtr &P : PM.run(std::move(Plan))) {
+      assert(verifyVPlanIsValid(*P) && "VPlan is invalid");
       VPlans.push_back(std::move(P));
-
-    TailFoldingStyle Style = PlanCM.getTailFoldingStyle();
-    RUN_VPLAN_PASS(VPlanTransforms::materializeHeaderMaskAndLastActiveLane,
-                   *Plan, useActiveLaneMask(Style),
-                   useActiveLaneMaskForControlFlow(Style));
-
-    RUN_VPLAN_PASS_NO_VERIFY(printOptimizedVPlan, *Plan);
-    assert(verifyVPlanIsValid(*Plan) && "VPlan is invalid");
-    VPlans.push_back(std::move(Plan));
+    }
   }
 }
 

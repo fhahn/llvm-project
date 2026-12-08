@@ -11,6 +11,7 @@
 #include "../lib/Transforms/Vectorize/LoopVectorizationPlanner.h"
 #include "../lib/Transforms/Vectorize/VPlanCFG.h"
 #include "../lib/Transforms/Vectorize/VPlanHelpers.h"
+#include "../lib/Transforms/Vectorize/VPlanTransforms.h"
 #include "../lib/Transforms/Vectorize/VPlanUtils.h"
 #include "VPlanTestBase.h"
 #include "llvm/ADT/DepthFirstIterator.h"
@@ -2339,6 +2340,44 @@ TEST_F(VPRecipeTest, VPWidenCompressStoreExpandLoadIntr) {
     EXPECT_EQ(Intr->getAccessType(VF)->getScalarType(), Int64);
     EXPECT_EQ(Intr->getOperand(Intr->getAddrOpIdx()), Addr);
   }
+}
+
+using VPlanPassManagerTest = VPlanTestBase;
+
+TEST_F(VPlanPassManagerTest, RunOnAddedPlans) {
+  getPlan();
+  std::unique_ptr<VPlan> PlanPtr = std::move(Plans.back());
+  VPlan *P = PlanPtr.get();
+  VPlan *C1 = nullptr;
+  VPlan *C2 = nullptr;
+  SmallVector<std::pair<unsigned, VPlan *>> Log;
+
+  VPlanPassManager PM;
+  PM.addPass([&](VPlan &Plan) { Log.emplace_back(0, &Plan); });
+  PM.addPass([&](VPlan &Plan, VPlanPassUpdater &U) {
+    Log.emplace_back(1, &Plan);
+    if (&Plan != P)
+      return;
+    C1 = Plan.duplicate();
+    U.addPlan(std::unique_ptr<VPlan>(C1));
+  });
+  PM.addPass([&](VPlan &Plan, VPlanPassUpdater &U) {
+    Log.emplace_back(2, &Plan);
+    if (&Plan != P)
+      return;
+    C2 = Plan.duplicate();
+    U.addPlan(std::unique_ptr<VPlan>(C2));
+  });
+
+  SmallVector<std::unique_ptr<VPlan>> Result = PM.run(std::move(PlanPtr));
+  // A VPlan added by the last pass runs no pass.
+  SmallVector<std::pair<unsigned, VPlan *>> ExpectedLog = {
+      {0, P}, {1, P}, {2, P}, {2, C1}};
+  EXPECT_EQ(Log, ExpectedLog);
+  ASSERT_EQ(Result.size(), 3u);
+  EXPECT_EQ(Result[0].get(), P);
+  EXPECT_EQ(Result[1].get(), C2);
+  EXPECT_EQ(Result[2].get(), C1);
 }
 
 #if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)

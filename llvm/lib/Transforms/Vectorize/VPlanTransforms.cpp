@@ -80,6 +80,22 @@ void VPlanTransforms::printIfRequested(VPlan &Plan, Function *Fn,
 }
 #endif
 
+SmallVector<std::unique_ptr<VPlan>>
+VPlanPassManager::run(std::unique_ptr<VPlan> Plan) {
+  SmallVector<VPlanPassUpdater::WorklistEntry> Worklist;
+  Worklist.emplace_back(std::move(Plan), 0);
+  SmallVector<std::unique_ptr<VPlan>> Result;
+  while (!Worklist.empty()) {
+    auto [CurPlan, Idx] = Worklist.pop_back_val();
+    for (; Idx != Passes.size(); ++Idx) {
+      VPlanPassUpdater U(Worklist, Idx + 1);
+      Passes[Idx](*CurPlan, U);
+    }
+    Result.push_back(std::move(CurPlan));
+  }
+  return Result;
+}
+
 /// Returns the metadata attached to \p R, or an empty set for a recipe that
 /// does not carry any.
 static VPIRMetadata getMetadataOf(VPRecipeBase *R) {
@@ -4668,22 +4684,21 @@ static VPValue *narrowInterleaveGroupOp(ArrayRef<VPValue *> Members,
   return N;
 }
 
-std::unique_ptr<VPlan>
-VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
-                                        const TargetTransformInfo &TTI) {
+void VPlanTransforms::narrowInterleaveGroups(VPlan &Plan, VPlanPassUpdater &U,
+                                             const TargetTransformInfo &TTI) {
   VPRegionBlock *VectorLoop = Plan.getVectorLoopRegion();
 
   if (!VectorLoop)
-    return nullptr;
+    return;
 
   // Only handle single-block loops for now.
   if (VectorLoop->getEntryBasicBlock() != VectorLoop->getExitingBasicBlock())
-    return nullptr;
+    return;
 
   // Skip plans when we may not be able to properly narrow.
   VPBasicBlock *Exiting = VectorLoop->getExitingBasicBlock();
   if (!match(&Exiting->back(), m_BranchOnCount()))
-    return nullptr;
+    return;
 
   assert(match(&Exiting->back(),
                m_BranchOnCount(m_Add(m_VPValue(), m_Specific(&Plan.getVFxUF())),
@@ -4703,11 +4718,11 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
     //  * recipes writing to memory except interleave groups
     // Only support plans with a canonical induction phi.
     if (R.isPhi())
-      return nullptr;
+      return;
 
     auto *InterleaveR = dyn_cast<VPInterleaveRecipe>(&R);
     if (R.mayWriteToMemory() && !InterleaveR)
-      return nullptr;
+      return;
 
     // Bail out if any recipe defines a vector value used outside the
     // vector loop region.
@@ -4717,7 +4732,7 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
             return UR->getParent()->getParent() != VectorLoop;
           });
         }))
-      return nullptr;
+      return;
 
     // All other ops are allowed, but we reject uses that cannot be converted
     // when checking all allowed consumers (store interleave groups) below.
@@ -4734,7 +4749,7 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
     std::optional<ElementCount> NarrowedVF =
         isConsecutiveInterleaveGroup(InterleaveR, VFs, TTI);
     if (!NarrowedVF || (VFToOptimize && NarrowedVF != VFToOptimize))
-      return nullptr;
+      return;
     VFToOptimize = NarrowedVF;
 
     // Skip read interleave groups.
@@ -4766,12 +4781,12 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
     // operands can be narrowed, without conflicting uses across groups.
     if (!canNarrowOps(InterleaveR->getStoredValues(),
                       VFToOptimize->isScalable(), FirstMembersOf))
-      return nullptr;
+      return;
     StoreGroups.push_back(InterleaveR);
   }
 
   if (StoreGroups.empty())
-    return nullptr;
+    return;
 
   VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
   bool RequiresScalarEpilogue =
@@ -4779,17 +4794,17 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
       MiddleVPBB->getSingleSuccessor() == Plan.getScalarPreheader();
   // Bail out for tail-folding (middle block with a single successor to exit).
   if (MiddleVPBB->getNumSuccessors() != 2 && !RequiresScalarEpilogue)
-    return nullptr;
+    return;
 
   // All interleave groups in Plan can be narrowed for VFToOptimize. Split the
   // original Plan into 2: a) a new clone which contains all VFs of Plan, except
   // VFToOptimize, and b) the original Plan with VFToOptimize as single VF.
   // TODO: Handle cases where only some interleave groups can be narrowed.
-  std::unique_ptr<VPlan> NewPlan;
   if (size(Plan.vectorFactors()) != 1) {
-    NewPlan = std::unique_ptr<VPlan>(Plan.duplicate());
+    auto NewPlan = std::unique_ptr<VPlan>(Plan.duplicate());
     Plan.setVF(*VFToOptimize);
     NewPlan->removeVF(*VFToOptimize);
+    U.addPlan(std::move(NewPlan));
   }
 
   // Convert InterleaveGroup \p R to a single VPWidenLoadRecipe.
@@ -4838,7 +4853,6 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
   assert(none_of(*VectorLoop->getEntryBasicBlock(),
                  IsaPred<VPVectorPointerRecipe>) &&
          "All VPVectorPointerRecipes should have been removed");
-  return NewPlan;
 }
 
 void VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers(VPlan &Plan,

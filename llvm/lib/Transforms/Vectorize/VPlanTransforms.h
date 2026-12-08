@@ -37,6 +37,48 @@ class TargetTransformInfo;
 class VPRecipeBuilder;
 struct VFRange;
 
+/// Lets a pass run by VPlanPassManager add the VPlans it creates.
+class VPlanPassUpdater {
+  friend class VPlanPassManager;
+
+  /// A VPlan to run passes on and the index of the next pass to run.
+  using WorklistEntry = std::pair<std::unique_ptr<VPlan>, unsigned>;
+
+  SmallVectorImpl<WorklistEntry> &Worklist;
+  unsigned NextPassIdx;
+
+  VPlanPassUpdater(SmallVectorImpl<WorklistEntry> &Worklist,
+                   unsigned NextPassIdx)
+      : Worklist(Worklist), NextPassIdx(NextPassIdx) {}
+
+public:
+  /// Add \p Plan, created by the current pass. It continues with the next pass.
+  void addPlan(std::unique_ptr<VPlan> Plan) {
+    Worklist.emplace_back(std::move(Plan), NextPassIdx);
+  }
+};
+
+/// Runs an ordered list of passes on a VPlan and on all VPlans added by the
+/// passes via VPlanPassUpdater.
+class VPlanPassManager {
+  using PassFn = std::function<void(VPlan &, VPlanPassUpdater &)>;
+
+  SmallVector<PassFn> Passes;
+
+public:
+  void addPass(PassFn Pass) { Passes.push_back(std::move(Pass)); }
+  /// Add \p Pass, which does not add VPlans.
+  void addPass(std::function<void(VPlan &)> Pass) {
+    addPass([Pass = std::move(Pass)](VPlan &Plan, VPlanPassUpdater &) {
+      Pass(Plan);
+    });
+  }
+
+  /// Run the passes on \p Plan and on all VPlans added by them. Returns \p Plan
+  /// first, followed by the VPlans added by passes.
+  SmallVector<std::unique_ptr<VPlan>> run(std::unique_ptr<VPlan> Plan);
+};
+
 struct VPlanTransforms {
   /// Abort if -vplan-verify-each is set and \p Plan is invalid.
   LLVM_ABI_FOR_TEST static void verifyIfRequested(VPlan &Plan);
@@ -562,12 +604,13 @@ struct VPlanTransforms {
   /// 2:
   ///  1. The original Plan with the single VF containing the optimized recipes
   ///  using wide loads instead of interleave groups.
-  ///  2. A new clone which contains all VFs of Plan except the optimized VF.
+  ///  2. A new clone which contains all VFs of Plan except the optimized VF,
+  ///  added via \p U.
   ///
   /// This effectively is a very simple form of loop-aware SLP, where we use
   /// interleave groups to identify candidates.
-  static std::unique_ptr<VPlan>
-  narrowInterleaveGroups(VPlan &Plan, const TargetTransformInfo &TTI);
+  static void narrowInterleaveGroups(VPlan &Plan, VPlanPassUpdater &U,
+                                     const TargetTransformInfo &TTI);
 
   /// Adapts the vector loop region for tail folding by introducing a header
   /// mask and conditionally executing the content of the region:
