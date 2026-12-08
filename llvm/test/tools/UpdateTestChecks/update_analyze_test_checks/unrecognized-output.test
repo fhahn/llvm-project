@@ -1,0 +1,7 @@
+## Check that the checks of an analysis are not labeled with the VPlan header
+## if the output of the last RUN line is not recognized.
+# RUN: cp -f %S/Inputs/unrecognized-output.ll %t.ll && %update_analyze_test_checks %t.ll
+# RUN: diff -u %t.ll %S/Inputs/unrecognized-output.ll.expected
+## Check that running the script again does not change the result:
+# RUN: %update_analyze_test_checks %t.ll
+# RUN: diff -u %t.ll %S/Inputs/unrecognized-output.ll.expected
