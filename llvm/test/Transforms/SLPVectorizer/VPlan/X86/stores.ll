@@ -219,11 +219,17 @@ define void @adds(ptr %p, i32 %x) {
 ; Stores of loads.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
 define void @loads(ptr %p, ptr %q) {
-; CHECK-LABEL: define void @loads(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @loads(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    store <4 x i32> [[WIDE_LOAD]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @loads(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -1548,11 +1554,17 @@ define void @load_in_two_lanes(ptr %p, ptr %q) {
 ; its lane.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
 define void @loads_in_place(ptr %p) {
-; CHECK-LABEL: define void @loads_in_place(
-; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[P]], align 4
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @loads_in_place(
+; VPLAN-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[P]], align 4
+; VPLAN-NEXT:    store <4 x i32> [[WIDE_LOAD]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @loads_in_place(
+; LEGACY-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[P]], align 4
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %p1 = getelementptr inbounds i32, ptr %p, i64 1
   %p2 = getelementptr inbounds i32, ptr %p, i64 2
@@ -1633,12 +1645,19 @@ define void @loads_aliasing_store_between(ptr %p, ptr %q, ptr %r) {
 ; Stores of loads with a store between them that writes no loaded address.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
 define void @loads_noalias_store_between(ptr %p, ptr noalias %q, ptr noalias %r) {
-; CHECK-LABEL: define void @loads_noalias_store_between(
-; CHECK-SAME: ptr [[P:%.*]], ptr noalias [[Q:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    store i32 7, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @loads_noalias_store_between(
+; VPLAN-SAME: ptr [[P:%.*]], ptr noalias [[Q:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    store i32 7, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    store <4 x i32> [[WIDE_LOAD]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @loads_noalias_store_between(
+; LEGACY-SAME: ptr [[P:%.*]], ptr noalias [[Q:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    store i32 7, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -1662,172 +1681,339 @@ define void @loads_noalias_store_between(ptr %p, ptr noalias %q, ptr noalias %r)
 ; accesses than legacy SLP checks for aliasing, none of which writes memory.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
 define void @loads_loads_between(ptr %p, ptr %q, ptr %r) {
-; CHECK-LABEL: define void @loads_loads_between(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R0:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R1:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R2:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R3:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R4:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R5:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R6:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R7:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R8:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R9:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R10:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R11:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R12:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R13:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R14:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R15:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R16:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R17:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R18:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R19:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R20:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R21:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R22:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R23:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R24:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R25:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R26:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R27:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R28:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R29:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R30:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R31:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R32:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R33:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R34:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R35:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R36:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R37:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R38:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R39:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R40:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R41:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R42:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R43:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R44:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R45:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R46:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R47:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R48:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R49:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R50:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R51:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R52:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R53:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R54:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R55:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R56:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R57:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R58:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R59:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R60:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R61:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R62:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R63:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R64:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R65:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R66:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R67:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R68:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R69:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R70:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R71:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R72:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R73:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R74:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R75:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R76:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R77:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R78:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R79:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R80:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R81:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R82:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R83:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R84:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R85:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R86:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R87:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R88:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R89:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R90:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R91:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R92:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R93:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R94:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R95:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R96:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R97:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R98:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R99:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R100:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R101:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R102:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R103:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R104:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R105:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R106:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R107:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R108:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R109:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R110:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R111:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R112:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R113:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R114:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R115:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R116:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R117:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R118:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R119:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R120:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R121:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R122:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R123:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R124:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R125:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R126:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R127:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R128:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R129:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R130:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R131:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R132:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R133:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R134:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R135:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R136:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R137:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R138:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R139:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R140:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R141:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R142:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R143:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R144:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R145:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R146:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R147:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R148:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R149:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R150:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R151:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R152:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R153:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R154:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R155:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[R156:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R157:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R158:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R159:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    [[R160:%.*]] = load i32, ptr [[R]], align 4
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @loads_loads_between(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[R0:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R1:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R2:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R3:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R4:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R5:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R6:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R7:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R8:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R9:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R10:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R11:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R12:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R13:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R14:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R15:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R16:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R17:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R18:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R19:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R20:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R21:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R22:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R23:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R24:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R25:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R26:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R27:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R28:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R29:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R30:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R31:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R32:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R33:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R34:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R35:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R36:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R37:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R38:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R39:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R40:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R41:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R42:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R43:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R44:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R45:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R46:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R47:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R48:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R49:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R50:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R51:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R52:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R53:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R54:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R55:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R56:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R57:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R58:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R59:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R60:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R61:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R62:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R63:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R64:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R65:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R66:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R67:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R68:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R69:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R70:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R71:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R72:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R73:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R74:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R75:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R76:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R77:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R78:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R79:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R80:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R81:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R82:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R83:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R84:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R85:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R86:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R87:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R88:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R89:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R90:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R91:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R92:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R93:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R94:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R95:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R96:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R97:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R98:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R99:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R100:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R101:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R102:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R103:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R104:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R105:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R106:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R107:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R108:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R109:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R110:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R111:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R112:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R113:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R114:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R115:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R116:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R117:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R118:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R119:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R120:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R121:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R122:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R123:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R124:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R125:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R126:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R127:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R128:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R129:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R130:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R131:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R132:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R133:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R134:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R135:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R136:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R137:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R138:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R139:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R140:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R141:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R142:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R143:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R144:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R145:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R146:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R147:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R148:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R149:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R150:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R151:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R152:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R153:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R154:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R155:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R156:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R157:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R158:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R159:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[R160:%.*]] = load i32, ptr [[R]], align 4
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    store <4 x i32> [[WIDE_LOAD]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @loads_loads_between(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[R0:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R1:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R2:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R3:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R4:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R5:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R6:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R7:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R8:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R9:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R10:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R11:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R12:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R13:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R14:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R15:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R16:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R17:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R18:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R19:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R20:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R21:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R22:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R23:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R24:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R25:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R26:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R27:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R28:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R29:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R30:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R31:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R32:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R33:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R34:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R35:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R36:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R37:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R38:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R39:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R40:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R41:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R42:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R43:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R44:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R45:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R46:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R47:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R48:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R49:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R50:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R51:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R52:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R53:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R54:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R55:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R56:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R57:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R58:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R59:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R60:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R61:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R62:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R63:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R64:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R65:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R66:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R67:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R68:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R69:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R70:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R71:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R72:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R73:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R74:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R75:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R76:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R77:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R78:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R79:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R80:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R81:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R82:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R83:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R84:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R85:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R86:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R87:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R88:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R89:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R90:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R91:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R92:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R93:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R94:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R95:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R96:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R97:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R98:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R99:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R100:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R101:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R102:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R103:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R104:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R105:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R106:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R107:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R108:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R109:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R110:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R111:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R112:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R113:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R114:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R115:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R116:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R117:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R118:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R119:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R120:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R121:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R122:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R123:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R124:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R125:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R126:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R127:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R128:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R129:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R130:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R131:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R132:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R133:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R134:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R135:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R136:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R137:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R138:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R139:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R140:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R141:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R142:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R143:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R144:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R145:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R146:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R147:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R148:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R149:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R150:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R151:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R152:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R153:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R154:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R155:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    [[R156:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R157:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R158:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R159:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    [[R160:%.*]] = load i32, ptr [[R]], align 4
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2011,19 +2197,33 @@ define void @loads_loads_between(ptr %p, ptr %q, ptr %r) {
 ; lanes 0 and 1 are vectorized with VF 2.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -2 and with tree size 2
 define void @loads_volatile(ptr %p, ptr %q) {
-; CHECK-LABEL: define void @loads_volatile(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 2
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
-; CHECK-NEXT:    [[L2:%.*]] = load volatile i32, ptr [[Q2]], align 4
-; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[Q3]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
-; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    store <2 x i32> [[TMP1]], ptr [[P]], align 4
-; CHECK-NEXT:    store i32 [[L2]], ptr [[P2]], align 4
-; CHECK-NEXT:    store i32 [[L3]], ptr [[P3]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @loads_volatile(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 2
+; VPLAN-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; VPLAN-NEXT:    [[L2:%.*]] = load volatile i32, ptr [[Q2]], align 4
+; VPLAN-NEXT:    [[L3:%.*]] = load i32, ptr [[Q3]], align 4
+; VPLAN-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; VPLAN-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    store <2 x i32> [[WIDE_LOAD]], ptr [[P]], align 4
+; VPLAN-NEXT:    store i32 [[L2]], ptr [[P2]], align 4
+; VPLAN-NEXT:    store i32 [[L3]], ptr [[P3]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @loads_volatile(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 2
+; LEGACY-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; LEGACY-NEXT:    [[L2:%.*]] = load volatile i32, ptr [[Q2]], align 4
+; LEGACY-NEXT:    [[L3:%.*]] = load i32, ptr [[Q3]], align 4
+; LEGACY-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; LEGACY-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    store <2 x i32> [[TMP1]], ptr [[P]], align 4
+; LEGACY-NEXT:    store i32 [[L2]], ptr [[P2]], align 4
+; LEGACY-NEXT:    store i32 [[L3]], ptr [[P3]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2
@@ -2046,12 +2246,19 @@ define void @loads_volatile(ptr %p, ptr %q) {
 ; loads move past the call.
 ; REMARK: remark: {{.*}}Stores SLP vectorized with cost -6 and with tree size 2
 define void @loads_may_throw_between(ptr %p, ptr %q) {
-; CHECK-LABEL: define void @loads_may_throw_between(
-; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    call void @may_throw()
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
-; CHECK-NEXT:    ret void
+; VPLAN-LABEL: define void @loads_may_throw_between(
+; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; VPLAN-NEXT:    call void @may_throw()
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; VPLAN-NEXT:    store <4 x i32> [[WIDE_LOAD]], ptr [[P]], align 4
+; VPLAN-NEXT:    ret void
+;
+; LEGACY-LABEL: define void @loads_may_throw_between(
+; LEGACY-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; LEGACY-NEXT:    call void @may_throw()
+; LEGACY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; LEGACY-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
+; LEGACY-NEXT:    ret void
 ;
   %q1 = getelementptr inbounds i32, ptr %q, i64 1
   %q2 = getelementptr inbounds i32, ptr %q, i64 2

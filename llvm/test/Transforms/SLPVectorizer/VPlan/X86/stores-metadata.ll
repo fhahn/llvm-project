@@ -27,11 +27,12 @@ define void @metadata(ptr %p) !dbg !5 {
 }
 
 ; Stores of loads with !nontemporal in all lanes and !tbaa of different types,
-; and debug locations.
+; and debug locations. VPlan drops the !tbaa that differs between lanes, legacy
+; SLP keeps its most generic type. Both take the location of lane 0.
 define void @loads_metadata(ptr %p, ptr %q) !dbg !17 {
 ; VPLAN-LABEL: define void @loads_metadata(
 ; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] !dbg [[DBG8:![0-9]+]] {
-; VPLAN-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4, !dbg [[DBG9:![0-9]+]], !tbaa [[CHAR_TBAA10:![0-9]+]], !nontemporal [[META7]]
+; VPLAN-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4, !dbg [[DBG9:![0-9]+]], !nontemporal [[META7]]
 ; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
 ; VPLAN-NEXT:    ret void
 ;
@@ -63,7 +64,7 @@ define void @loads_metadata(ptr %p, ptr %q) !dbg !17 {
 define void @loads_metadata_in_all_lanes(ptr %p, ptr %q) {
 ; VPLAN-LABEL: define void @loads_metadata_in_all_lanes(
 ; VPLAN-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
-; VPLAN-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4, !invariant.load [[META5:![0-9]+]], !alias.scope [[META13:![0-9]+]], !noalias [[META16:![0-9]+]]
+; VPLAN-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4, !invariant.load [[META5:![0-9]+]], !alias.scope [[META10:![0-9]+]], !noalias [[META13:![0-9]+]]
 ; VPLAN-NEXT:    store <4 x i32> [[TMP1]], ptr [[P]], align 4
 ; VPLAN-NEXT:    ret void
 ;
@@ -136,14 +137,11 @@ define void @loads_metadata_in_all_lanes(ptr %p, ptr %q) {
 ; VPLAN: [[META7]] = !{i32 1}
 ; VPLAN: [[DBG8]] = distinct !DISubprogram(name: "loads_metadata", scope: [[META1]], file: [[META1]], line: 10, type: [[META4]], spFlags: DISPFlagDefinition, unit: [[META0]])
 ; VPLAN: [[DBG9]] = !DILocation(line: 11, scope: [[DBG8]])
-; VPLAN: [[CHAR_TBAA10]] = !{[[META11:![0-9]+]], [[META11]], i64 0}
-; VPLAN: [[META11]] = !{!"omnipotent char", [[META12:![0-9]+]], i64 0}
-; VPLAN: [[META12]] = !{!"Simple C/C++ TBAA"}
+; VPLAN: [[META10]] = !{[[META11:![0-9]+]]}
+; VPLAN: [[META11]] = !{!"scope q", [[META12:![0-9]+]]}
+; VPLAN: [[META12]] = !{!"domain", i1 false}
 ; VPLAN: [[META13]] = !{[[META14:![0-9]+]]}
-; VPLAN: [[META14]] = !{!"scope q", [[META15:![0-9]+]]}
-; VPLAN: [[META15]] = !{!"domain", i1 false}
-; VPLAN: [[META16]] = !{[[META17:![0-9]+]]}
-; VPLAN: [[META17]] = !{!"scope p", [[META15]]}
+; VPLAN: [[META14]] = !{!"scope p", [[META12]]}
 ;.
 ; LEGACY: [[META0:![0-9]+]] = distinct !DICompileUnit(language: DW_LANG_C99, file: [[META1:![0-9]+]], isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)
 ; LEGACY: [[META1]] = !DIFile(filename: "{{.*}}t.c", directory: {{.*}})

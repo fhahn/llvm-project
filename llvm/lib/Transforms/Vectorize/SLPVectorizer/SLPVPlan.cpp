@@ -15,7 +15,9 @@
 // access, and live-in addresses are compared by the constant offsets of their
 // IR values from a common base.
 //
-// Everything is emitted before the last root.
+// Everything is emitted before the last root. Transforms creating operands
+// insert their recipes at the start of the block, in def-before-use order: an
+// instruction is imported only once all its users are widened.
 //
 //===----------------------------------------------------------------------===//
 
@@ -103,6 +105,9 @@ static bool areConsecutive(ArrayRef<VPInstruction *> MemOps,
   VPValue *Addr0 = GetAddr(MemOps.front());
   for (auto [Lane, MemOp] : drop_begin(enumerate(MemOps))) {
     VPValue *Addr = GetAddr(MemOp);
+    // Like legacy SLP, only compare addresses of one address space.
+    if (Addr->getScalarType() != Addr0->getScalarType())
+      return false;
     std::optional<APInt> Offset = getConstantDifference(Addr, Addr0, SE);
     if (!Offset || *Offset != Lane * SizeInBytes)
       return false;
@@ -148,21 +153,31 @@ bool BundlePlan::canExecuteAt(Instruction &I) {
   if (&I == InsertPt || !I.mayReadOrWriteMemory())
     return true;
   MemoryLocation Loc = MemoryLocation::get(&I);
+  bool WritesMemory = I.mayWriteToMemory();
   unsigned NumAccesses = 0;
   // Walk back from InsertPt: the accesses close to it, like the stores of
   // other bundles of a chain, reach MaxMemDepDistance before a long walk.
   return all_of(make_range(std::next(InsertPt->getReverseIterator()),
                            I.getReverseIterator()),
                 [&](Instruction &Between) {
-                  if (!isGuaranteedToTransferExecutionToSuccessor(&Between))
+                  // The roots execute after I, and canSinkRoots checks each
+                  // root against the instructions after it.
+                  if (!WritesMemory && is_contained(Roots, &Between))
+                    return true;
+                  // Not executing a sunk load only removes possible UB.
+                  if (WritesMemory &&
+                      !isGuaranteedToTransferExecutionToSuccessor(&Between))
                     return false;
-                  if (!Between.mayReadOrWriteMemory())
+                  // A load conflicts only with writes.
+                  if (WritesMemory ? !Between.mayReadOrWriteMemory()
+                                   : !Between.mayWriteToMemory())
                     return true;
                   // Like legacy SLP, assume a conflict beyond MaxMemDepDistance
                   // accesses.
                   if (++NumAccesses > MaxMemDepDistance)
                     return false;
-                  return isNoModRef(BatchAA.getModRefInfo(&Between, Loc));
+                  ModRefInfo MR = BatchAA.getModRefInfo(&Between, Loc);
+                  return WritesMemory ? isNoModRef(MR) : !isModSet(MR);
                 });
 }
 
@@ -182,6 +197,7 @@ void BundlePlan::eraseReplacedScalars(ArrayRef<VPInstruction *> Scalars) {
   VPCostContext CostCtx(TTI, TLI, *Plan, CostKind);
   for (VPInstruction *Scalar : Scalars) {
     ScalarCost += Scalar->cost(ElementCount::getFixed(1), CostCtx);
+    Replaced.insert(Scalar->getUnderlyingInstr());
     Scalar->eraseFromParent();
   }
 }
@@ -211,6 +227,70 @@ VPInstruction *BundlePlan::widenStores() {
   return BV;
 }
 
+bool BundlePlan::canImport(Instruction &I) {
+  auto *Load = dyn_cast<LoadInst>(&I);
+  if (!(Load && Load->isSimple()))
+    return false;
+  if (I.getParent() != InsertPt->getParent())
+    return false;
+  if (!all_of(I.users(), [this](User *U) {
+        return Replaced.contains(cast<Instruction>(U));
+      }))
+    return false;
+  return canExecuteAt(I);
+}
+
+void BundlePlan::importOperands(VPInstruction *BV) {
+  if (!all_of(BV->operands(), [this](VPValue *Lane) {
+        auto *I = dyn_cast<Instruction>(Lane->getUnderlyingValue());
+        return I && canImport(*I);
+      }))
+    return;
+  // An instruction in several lanes is imported once. Its scalar replaces all
+  // uses of its live-in, keeping a single def of it in the plan.
+  VPBuilder Builder(Plan->getEntry()->begin());
+  for (VPValue *Lane : BV->operands())
+    if (isa<VPIRValue>(Lane))
+      Lane->replaceAllUsesWith(importScalar(
+          Builder, *Plan, *cast<Instruction>(Lane->getLiveInIRValue())));
+}
+
+void BundlePlan::unimportScalars() {
+  // The imported scalars are the VPInstructions with an underlying
+  // instruction.
+  for (VPRecipeBase &R : make_early_inc_range(*Plan->getEntry())) {
+    auto *Scalar = dyn_cast<VPInstruction>(&R);
+    if (!Scalar || !Scalar->getUnderlyingValue())
+      continue;
+    Scalar->replaceAllUsesWith(
+        Plan->getOrAddLiveIn(Scalar->getUnderlyingValue()));
+    Scalar->eraseFromParent();
+  }
+}
+
+bool BundlePlan::widenLoads(VPInstruction *BV) {
+  SmallVector<VPInstruction *> Loads;
+  for (VPValue *Lane : BV->operands()) {
+    auto *Load = dyn_cast<VPInstruction>(Lane);
+    if (!Load || Load->getOpcode() != Instruction::Load)
+      return false;
+    Loads.push_back(Load);
+  }
+  if (!areConsecutive(Loads, SE))
+    return false;
+  auto &Lane0 = *cast<LoadInst>(Loads.front()->getUnderlyingInstr());
+  VPWidenLoadRecipe *WideLoad =
+      VPBuilder(Plan->getEntry()->begin())
+          .createWidenLoad(Lane0, Loads.front()->getOperand(0),
+                           /*Mask=*/nullptr, /*Consecutive=*/true,
+                           Lane0.getAlign(), vputils::getCommonMetadata(Loads),
+                           Loads.front()->getDebugLoc());
+  BV->replaceAllUsesWith(WideLoad);
+  BV->eraseFromParent();
+  eraseReplacedScalars(Loads);
+  return true;
+}
+
 std::unique_ptr<BundlePlan> BundlePlan::create(ArrayRef<Value *> Roots,
                                                const TargetTransformInfo &TTI,
                                                const TargetLibraryInfo &TLI,
@@ -225,6 +305,15 @@ std::unique_ptr<BundlePlan> BundlePlan::create(ArrayRef<Value *> Roots,
       "widenStores", [&](VPlan &) { return BP->widenStores(); }, *BP->Plan);
   if (!BV)
     return nullptr;
+  VPlanTransforms::runPass(
+      "importOperands", [&](VPlan &) { BP->importOperands(BV); }, *BP->Plan);
+  VPlanTransforms::runPass(
+      "widenOperands",
+      [&](VPlan &) {
+        BP->widenLoads(BV);
+        BP->unimportScalars();
+      },
+      *BP->Plan);
   return BP;
 }
 

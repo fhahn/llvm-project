@@ -31943,7 +31943,7 @@ SLPVectorizerPass::vectorizeStoreChain(ArrayRef<Value *> Chain, BoUpSLP &R,
       if (Cost < -R.getCostThreshold() && BP->execute()) {
         emitStoresVectorizedRemark(*R.getORE(), Chain, Cost,
                                    BP->getNumRecipes());
-        R.removeInstructionsAndOperands(Chain, {});
+        R.removeInstructionsAndOperands(BP->getReplaced(), {});
         return true;
       }
     }

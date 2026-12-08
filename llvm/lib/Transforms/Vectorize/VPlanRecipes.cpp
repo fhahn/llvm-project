@@ -1704,6 +1704,7 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
     return getCostForRecipeWithOpcode(
         getOpcode(),
         vputils::onlyFirstLaneUsed(this) ? ElementCount::getFixed(1) : VF, Ctx);
+  case Instruction::Load:
   case Instruction::Store: {
     assert(VF.isScalar() && "Expected the cost of a single scalar access");
     // Like a consecutive widened access of a single lane, whose operand info
