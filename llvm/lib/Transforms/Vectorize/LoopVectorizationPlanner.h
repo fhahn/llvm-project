@@ -1121,16 +1121,17 @@ private:
   void addReductionResultComputation(VPlanPtr &Plan, ElementCount MinVF,
                                      LoopVectorizationCostModel &PlanCM);
 
-  /// Returns true if the per-lane cost of VectorizationFactor A is lower than
-  /// that of B.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B, bool HasTail,
-                        bool IsEpilogue = false) const;
+  /// Returns true if the cost per original loop iteration of \p A with plan
+  /// \p PlanA is lower than that of \p B with plan \p PlanB.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
+                        bool HasTail, bool IsEpilogue = false) const;
 
-  /// Returns true if the per-lane cost of VectorizationFactor A is lower than
-  /// that of B in the context of vectorizing a loop with known \p MaxTripCount.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B,
+  /// Returns true if the cost per original loop iteration of \p A with plan
+  /// \p PlanA is lower than that of \p B with plan \p PlanB in the context of
+  /// vectorizing a loop with known \p MaxTripCount.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
                         const unsigned MaxTripCount, bool HasTail,
                         bool IsEpilogue = false) const;
 
