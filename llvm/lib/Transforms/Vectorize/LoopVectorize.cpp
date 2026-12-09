@@ -3369,8 +3369,8 @@ LoopVectorizationPlanner::selectInterleaveCount(VPlan &Plan, ElementCount VF,
     // Re-evaluate trip counts and VFs to be in the same numerical space.
     unsigned AvailableTC =
         estimateElementCount(*BestKnownTC, Config.getVScaleForTuning());
-    unsigned EstimatedVF =
-        estimateElementCount(VF, Config.getVScaleForTuning());
+    unsigned EstimatedVF = estimateElementCount(Plan.getEffectiveVF(VF),
+                                                Config.getVScaleForTuning());
 
     // At least one iteration must be scalar when this constraint holds. So the
     // maximum available iterations for interleaving is one less.
