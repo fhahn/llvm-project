@@ -5148,6 +5148,11 @@ public:
   }
 
   bool hasVF(ElementCount VF) const { return VFs.count(VF); }
+
+  /// Returns the number of original iterations a vector loop part processes
+  /// for \p VF: 1 (or vscale) if narrowInterleaveGroups narrowed the plan, \p
+  /// VF otherwise. Must be called before unrolling.
+  ElementCount getEffectiveVF(ElementCount VF) const;
   bool hasScalableVF() const {
     return any_of(VFs, [](ElementCount VF) { return VF.isScalable(); });
   }
