@@ -925,8 +925,8 @@ class LoopVectorizationPlanner {
 
   SmallVector<VPlanPtr, 4> VPlans;
 
-  /// Profitable vector factors.
-  SmallVector<VectorizationFactor, 8> ProfitableVFs;
+  /// Profitable vector factors with their VPlans.
+  SmallVector<std::pair<VectorizationFactor, VPlan *>> ProfitableVFs;
 
   /// A builder used to construct the current plan.
   VPBuilder Builder;
@@ -988,8 +988,8 @@ public:
   VPlan &getPlanFor(ElementCount VF) const;
 
   /// Compute and return the most profitable vectorization factor and the
-  /// corresponding best VPlan. Also collect all profitable VFs in
-  /// ProfitableVFs.
+  /// corresponding best VPlan. Also collect all profitable VFs with their
+  /// VPlans in ProfitableVFs.
   std::pair<VectorizationFactor, VPlan *> computeBestVF();
 
   /// \return The desired interleave count.

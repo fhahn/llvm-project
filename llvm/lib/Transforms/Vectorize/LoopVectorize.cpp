@@ -3179,13 +3179,8 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
   };
   VectorizationFactor Result = VectorizationFactor::Disabled();
   VPlan *BestPlan = nullptr;
-  for (auto &NextVF : ProfitableVFs) {
-    // Skip candidate VFs without a corresponding VPlan.
-    if (!hasPlanWithVF(NextVF.Width))
-      continue;
-
-    VPlan &CurrentPlan = getPlanFor(NextVF.Width);
-    ElementCount EffectiveVF = CurrentPlan.getEffectiveVF(NextVF.Width);
+  for (const auto &[NextVF, CurrentPlan] : ProfitableVFs) {
+    ElementCount EffectiveVF = CurrentPlan->getEffectiveVF(NextVF.Width);
     // Skip fixed vector VFs > than the estimated runtime VF, or any VF > than
     // the VF of the main loop.
     if ((!EffectiveVF.isScalable() && MainLoopVF.isScalable() &&
@@ -3211,11 +3206,11 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     }
 
     if (Result.Width.isScalar() ||
-        isMoreProfitable(NextVF, CurrentPlan, Result, *BestPlan, MaxTripCount,
+        isMoreProfitable(NextVF, *CurrentPlan, Result, *BestPlan, MaxTripCount,
                          !MainPlan.hasTailFolded(),
                          /*IsEpilogue*/ true)) {
       Result = NextVF;
-      BestPlan = &CurrentPlan;
+      BestPlan = CurrentPlan;
     }
   }
 
@@ -5486,7 +5481,7 @@ LoopVectorizationPlanner::computeBestVF() {
       // If profitable add it to ProfitableVF list.
       if (isMoreProfitable(CurrentFactor, *P, ScalarFactor, FirstPlan,
                            P->hasScalarTail()))
-        ProfitableVFs.push_back(CurrentFactor);
+        ProfitableVFs.emplace_back(CurrentFactor, P.get());
     }
   }
 
