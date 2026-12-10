@@ -398,8 +398,17 @@ class LLVM_ABI_FOR_TEST VPUser {
   friend class VPPhiAccessors;
   /// Grant access to addOperand for VPWidenMemoryRecipe.
   friend class VPWidenMemoryRecipe;
+  /// Grant access to dropAllOperands for VPlan's destructor.
+  friend class VPlan;
 
   SmallVector<VPValue *, 2> Operands;
+
+  /// Removes all operands, also removing this VPUser from their use-lists.
+  void dropAllOperands() {
+    for (VPValue *Op : Operands)
+      Op->removeUser(*this);
+    Operands.clear();
+  }
 
   /// Removes the operand at index \p Idx. This also removes the VPUser from the
   /// use-list of the operand.
@@ -428,10 +437,7 @@ public:
   VPUser() = delete;
   VPUser(const VPUser &) = delete;
   VPUser &operator=(const VPUser &) = delete;
-  virtual ~VPUser() {
-    for (VPValue *Op : operands())
-      Op->removeUser(*this);
-  }
+  virtual ~VPUser() { dropAllOperands(); }
 
   unsigned getNumOperands() const { return Operands.size(); }
   inline VPValue *getOperand(unsigned N) const {
