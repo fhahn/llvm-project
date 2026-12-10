@@ -55,7 +55,8 @@ class LLVM_ABI_FOR_TEST VPValue {
 
   const unsigned char SubclassID; ///< Subclass identifier (for isa/dyn_cast).
 
-  SmallVector<VPUser *, 1> Users;
+  /// Inline size 4, as many VPValues have 3 or 4 users.
+  SmallVector<VPUser *, 4> Users;
 
   /// Hold the underlying Value, if any, attached to this VPValue.
   Value *UnderlyingVal;
