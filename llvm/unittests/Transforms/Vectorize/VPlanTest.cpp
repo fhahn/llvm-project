@@ -2294,7 +2294,7 @@ TEST_F(VPBasicBlockTest, VPRegionBlockCloneSyncsCanonicalIVNUW) {
   EXPECT_FALSE(Region->hasCanonicalIVNUW());
 
   // The clone must carry over the cleared NUW flag rather than resetting it.
-  VPRegionBlock *Clone = Region->clone();
+  VPRegionBlock *Clone = Region->clone(Plan);
   EXPECT_FALSE(Clone->hasCanonicalIVNUW());
 }
 

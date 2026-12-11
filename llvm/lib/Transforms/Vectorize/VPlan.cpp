@@ -450,8 +450,8 @@ void VPIRBasicBlock::execute(VPTransformState *State) {
   connectToPredecessors(*State);
 }
 
-VPIRBasicBlock *VPIRBasicBlock::clone() {
-  auto *NewBlock = getPlan()->createEmptyVPIRBasicBlock(IRBB);
+VPIRBasicBlock *VPIRBasicBlock::clone(VPlan &Plan) {
+  auto *NewBlock = Plan.createEmptyVPIRBasicBlock(IRBB);
   for (VPRecipeBase &R : Recipes)
     NewBlock->appendRecipe(R.clone());
   return NewBlock;
@@ -491,8 +491,8 @@ void VPBasicBlock::execute(VPTransformState *State) {
     State->CurrentParentLoop = State->CurrentParentLoop->getParentLoop();
 }
 
-VPBasicBlock *VPBasicBlock::clone() {
-  auto *NewBlock = getPlan()->createVPBasicBlock(getName());
+VPBasicBlock *VPBasicBlock::clone(VPlan &Plan) {
+  auto *NewBlock = Plan.createVPBasicBlock(getName());
   for (VPRecipeBase &R : *this)
     NewBlock->appendRecipe(R.clone());
   return NewBlock;
@@ -638,13 +638,13 @@ void VPBasicBlock::print(raw_ostream &O, const Twine &Indent,
 #endif
 
 std::pair<VPBlockBase *, VPBlockBase *>
-VPBlockUtils::cloneFrom(VPBlockBase *Entry) {
+VPBlockUtils::cloneFrom(VPBlockBase *Entry, VPlan &Plan) {
   DenseMap<VPBlockBase *, VPBlockBase *> Old2NewVPBlocks;
   VPBlockBase *Exiting = nullptr;
   bool InRegion = Entry->getParent();
   // First, clone blocks reachable from Entry.
   for (VPBlockBase *BB : vp_depth_first_shallow(Entry)) {
-    VPBlockBase *NewBB = BB->clone();
+    VPBlockBase *NewBB = BB->clone(Plan);
     Old2NewVPBlocks[BB] = NewBB;
     if (InRegion && BB->getNumSuccessors() == 0) {
       assert(!Exiting && "Multiple exiting blocks?");
@@ -695,9 +695,9 @@ const VPBranchOnMaskRecipe *VPRegionBlock::getEntryBranchOnMask() const {
   return cast<VPBranchOnMaskRecipe>(&EntryBB->front());
 }
 
-VPRegionBlock *VPRegionBlock::clone() {
-  const auto &[NewEntry, NewExiting] = VPBlockUtils::cloneFrom(getEntry());
-  VPlan &Plan = *getPlan();
+VPRegionBlock *VPRegionBlock::clone(VPlan &Plan) {
+  const auto &[NewEntry, NewExiting] =
+      VPBlockUtils::cloneFrom(getEntry(), Plan);
   VPRegionValue *CanIV = getCanonicalIV();
   VPRegionBlock *NewRegion =
       CanIV ? Plan.createLoopRegion(CanIV->getType(), CanIV->getDebugLoc(),
@@ -883,8 +883,7 @@ VPInstruction *VPRegionBlock::getOrCreateCanonicalIVIncrement() {
                            CanIV->getDebugLoc(), "index.next");
 }
 
-VPlan::VPlan(Loop *L, Type *IdxTy)
-    : VectorTripCount(IdxTy), VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {
+VPlan::VPlan(Loop *L, Type *IdxTy) : VPlan(IdxTy) {
   setEntry(createVPIRBasicBlock(L->getLoopPreheader()));
   ScalarHeader = createVPIRBasicBlock(L->getHeader());
 
@@ -1217,9 +1216,8 @@ static void remapOperands(VPBlockBase *Entry, VPBlockBase *NewEntry,
 }
 
 VPlan *VPlan::duplicate() {
-  unsigned NumBlocksBeforeCloning = CreatedBlocks.size();
-  // Clone blocks.
-  const auto &[NewEntry, __] = VPBlockUtils::cloneFrom(Entry);
+  auto *NewPlan = new VPlan(getIndexType());
+  const auto &[NewEntry, __] = VPBlockUtils::cloneFrom(Entry, *NewPlan);
 
   BasicBlock *ScalarHeaderIRBB = getScalarHeader()->getIRBasicBlock();
   VPIRBasicBlock *NewScalarHeader = nullptr;
@@ -1230,11 +1228,13 @@ VPlan *VPlan::duplicate() {
           return VPIRBB && VPIRBB->getIRBasicBlock() == ScalarHeaderIRBB;
         }));
   } else {
-    NewScalarHeader = createVPIRBasicBlock(ScalarHeaderIRBB);
+    NewScalarHeader = NewPlan->createVPIRBasicBlock(ScalarHeaderIRBB);
   }
-  // Create VPlan, clone live-ins and remap operands in the cloned blocks.
-  auto *NewPlan =
-      new VPlan(cast<VPBasicBlock>(NewEntry), NewScalarHeader, getIndexType());
+  NewPlan->setEntry(cast<VPBasicBlock>(NewEntry));
+  NewPlan->ScalarHeader = NewScalarHeader;
+  assert(NewScalarHeader->getNumSuccessors() == 0 &&
+         "scalar header must be a leaf node");
+  // Clone live-ins and remap operands in the cloned blocks.
   DenseMap<VPValue *, VPValue *> Old2NewVPValues;
   for (VPIRValue *OldLiveIn : getLiveIns())
     Old2NewVPValues[OldLiveIn] = NewPlan->getOrAddLiveIn(OldLiveIn);
@@ -1280,17 +1280,6 @@ VPlan *VPlan::duplicate() {
            "TripCount must have been added to Old2NewVPValues");
     NewPlan->TripCount = Old2NewVPValues[TripCount];
   }
-
-  // Transfer all cloned blocks (the second half of all current blocks) from
-  // current to new VPlan.
-  unsigned NumBlocksAfterCloning = CreatedBlocks.size();
-  for (unsigned I :
-       seq<unsigned>(NumBlocksBeforeCloning, NumBlocksAfterCloning)) {
-    this->CreatedBlocks[I]->setPlan(NewPlan);
-    this->CreatedBlocks[I]->setNumber(NewPlan->CreatedBlocks.size());
-    NewPlan->CreatedBlocks.push_back(this->CreatedBlocks[I]);
-  }
-  CreatedBlocks.truncate(NumBlocksBeforeCloning);
 
   // Update ExitBlocks of the new plan.
   for (VPBlockBase *VPB : NewPlan->CreatedBlocks) {

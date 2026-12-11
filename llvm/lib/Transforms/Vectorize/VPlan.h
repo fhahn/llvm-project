@@ -80,6 +80,7 @@ using VPlanPtr = std::unique_ptr<VPlan>;
 /// A VPBlockBase can be either a VPBasicBlock or a VPRegionBlock.
 class LLVM_ABI_FOR_TEST VPBlockBase {
   friend class VPBlockUtils;
+  friend class VPlan;
 
 protected:
   /// An enumeration for keeping track of the concrete subclass of VPBlockBase
@@ -115,6 +116,12 @@ private:
 
   /// Unique number, used as node number in the dominator tree.
   unsigned Number;
+
+  /// Sets the pointer of the plan containing the block.
+  void setPlan(VPlan *ParentPlan) { Plan = ParentPlan; }
+
+  /// Set the unique number of the block, used for dominator tree.
+  void setNumber(unsigned N) { Number = N; }
 
   /// Add \p Successor as the last successor to this block.
   void appendSuccessor(VPBlockBase *Successor) {
@@ -182,9 +189,6 @@ public:
   /// \return A pointer to the plan containing the current block.
   VPlan *getPlan() { return Plan; }
   const VPlan *getPlan() const { return Plan; }
-
-  /// Sets the pointer of the plan containing the block.
-  void setPlan(VPlan *ParentPlan) { Plan = ParentPlan; }
 
   void setParent(VPRegionBlock *P) { Parent = P; }
 
@@ -332,9 +336,6 @@ public:
   /// Return the unique number of the block.
   unsigned getNumber() const { return Number; }
 
-  /// Set the unique number of the block, used for dominator tree.
-  void setNumber(unsigned N) { Number = N; }
-
   /// The method which generates the output IR that correspond to this
   /// VPBlockBase, thereby "executing" the VPlan.
   virtual void execute(VPTransformState *State) = 0;
@@ -367,10 +368,10 @@ public:
   LLVM_DUMP_METHOD void dump() const { print(dbgs()); }
 #endif
 
-  /// Clone the current block and it's recipes without updating the operands of
+  /// Clone the current block and its recipes without updating the operands of
   /// the cloned recipes, including all blocks in the single-entry single-exit
-  /// region for VPRegionBlocks.
-  virtual VPBlockBase *clone() = 0;
+  /// region for VPRegionBlocks. The clones are created in \p Plan.
+  virtual VPBlockBase *clone(VPlan &Plan) = 0;
 
 protected:
   VPBlockBase(VPBlockTy SC, const std::string &N) : Name(N), SubclassID(SC) {}
@@ -4632,9 +4633,7 @@ public:
   /// Returns true if the block is exiting it's parent region.
   bool isExiting() const;
 
-  /// Clone the current block and it's recipes, without updating the operands of
-  /// the cloned recipes.
-  VPBasicBlock *clone() override;
+  VPBasicBlock *clone(VPlan &Plan) override;
 
   /// Returns the predecessor block at index \p Idx with the predecessors as per
   /// the corresponding plain CFG. If the block is an entry block to a region,
@@ -4688,7 +4687,7 @@ public:
   /// this VPBasicBlock, thereby "executing" the VPlan.
   void execute(VPTransformState *State) override;
 
-  VPIRBasicBlock *clone() override;
+  VPIRBasicBlock *clone(VPlan &Plan) override;
 
   BasicBlock *getIRBasicBlock() const { return IRBB; }
 };
@@ -4843,9 +4842,7 @@ public:
   using VPBlockBase::print; // Get the print(raw_stream &O) version.
 #endif
 
-  /// Clone all blocks in the single-entry single-exit region of the block and
-  /// their recipes without updating the operands of the cloned recipes.
-  VPRegionBlock *clone() override;
+  VPRegionBlock *clone(VPlan &Plan) override;
 
   /// Remove the current region from its VPlan, connecting its predecessor to
   /// its entry, and its exiting block to its successor.
@@ -4934,10 +4931,10 @@ class VPlan {
   /// When this VPlan is used for the epilogue vector loop, the entry models the
   /// main plan's entry and its edges move to the epilogue iteration check (see
   /// VPlanTransforms::modelGeneratedMainLoopBlocks).
-  VPBasicBlock *Entry;
+  VPBasicBlock *Entry = nullptr;
 
   /// VPIRBasicBlock wrapping the header of the original scalar loop.
-  VPIRBasicBlock *ScalarHeader;
+  VPIRBasicBlock *ScalarHeader = nullptr;
 
   /// Immutable list of VPIRBasicBlocks wrapping the exit blocks of the original
   /// scalar loop. Note that some exit blocks may be unreachable at the moment,
@@ -4981,16 +4978,10 @@ class VPlan {
   /// VPlan is destroyed.
   SmallVector<VPBlockBase *> CreatedBlocks;
 
-  /// Construct a VPlan with \p Entry to the plan and with \p ScalarHeader
-  /// wrapping the original header of the scalar loop. The vector loop will have
-  /// index type \p IdxTy.
-  VPlan(VPBasicBlock *Entry, VPIRBasicBlock *ScalarHeader, Type *IdxTy)
-      : Entry(Entry), ScalarHeader(ScalarHeader), VectorTripCount(IdxTy),
-        VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {
-    Entry->setPlan(this);
-    assert(ScalarHeader->getNumSuccessors() == 0 &&
-           "scalar header must be a leaf node");
-  }
+  /// Construct a VPlan without blocks, whose vector loop will have index type
+  /// \p IdxTy. The entry and scalar header must be set by the caller.
+  explicit VPlan(Type *IdxTy)
+      : VectorTripCount(IdxTy), VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {}
 
 public:
   /// Construct a VPlan for \p L. This will create VPIRBasicBlocks wrapping the
@@ -5001,8 +4992,7 @@ public:
 
   /// Construct a VPlan with a new VPBasicBlock as entry, a VPIRBasicBlock
   /// wrapping \p ScalarHeaderBB and vector loop index of type \p IdxTy.
-  VPlan(BasicBlock *ScalarHeaderBB, Type *IdxTy)
-      : VectorTripCount(IdxTy), VF(IdxTy), UF(IdxTy), VFxUF(IdxTy) {
+  VPlan(BasicBlock *ScalarHeaderBB, Type *IdxTy) : VPlan(IdxTy) {
     setEntry(createVPBasicBlock("preheader"));
     ScalarHeader = createVPIRBasicBlock(ScalarHeaderBB);
   }
@@ -5010,8 +5000,8 @@ public:
   LLVM_ABI_FOR_TEST ~VPlan();
 
   void setEntry(VPBasicBlock *VPBB) {
+    assert(VPBB->getPlan() == this && "entry must be created by this plan");
     Entry = VPBB;
-    VPBB->setPlan(this);
   }
 
   /// Generate the IR code for this VPlan.

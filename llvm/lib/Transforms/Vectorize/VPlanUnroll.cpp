@@ -152,7 +152,7 @@ static void addStartIndexForScalarSteps(VPScalarIVStepsRecipe *Steps,
 void UnrollState::unrollReplicateRegionByUF(VPRegionBlock *VPR) {
   VPBlockBase *InsertPt = VPR->getSingleSuccessor();
   for (unsigned Part = 1; Part != UF; ++Part) {
-    auto *Copy = VPR->clone();
+    auto *Copy = VPR->clone(Plan);
     VPBlockUtils::insertBlockBefore(Copy, InsertPt);
 
     auto PartI = vp_depth_first_shallow(Copy->getEntry());
@@ -897,7 +897,7 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
   VPBlockBase *NextLaneEntry = Successor;
   for (int Lane = NumLanes - 1; Lane > 0; --Lane) {
     const auto &[CurrentLaneEntry, CurrentLaneExiting] =
-        VPBlockUtils::cloneFrom(FirstLaneEntry);
+        VPBlockUtils::cloneFrom(FirstLaneEntry, Plan);
     for (VPBlockBase *VPB : vp_depth_first_shallow(CurrentLaneEntry))
       VPB->setParent(ParentRegion);
     processLaneForReplicateRegion(Plan, IdxTy, Lane,

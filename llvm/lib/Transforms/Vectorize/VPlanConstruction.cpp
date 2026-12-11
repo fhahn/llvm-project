@@ -365,7 +365,6 @@ std::unique_ptr<VPlan> PlainCFGBuilder::buildPlainCFG() {
   fixHeaderPhis();
 
   Plan->getEntry()->setOneSuccessor(getOrCreateVPBB(TheLoop->getHeader()));
-  Plan->getEntry()->setPlan(&*Plan);
 
   // Fix VPlan loop-closed-ssa exit phi's by adding incoming operands to the
   // VPIRInstructions wrapping them.
