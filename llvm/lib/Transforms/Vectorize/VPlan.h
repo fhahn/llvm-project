@@ -461,8 +461,7 @@ public:
   static void operator delete(void *Ptr, VPlan &Plan) {
     ::operator delete(Ptr);
   }
-  // TODO: Remove once all recipes are created with new (Plan).
-  static void *operator new(size_t Size) { return ::operator new(Size); }
+  static void *operator new(size_t Size) = delete;
   static void operator delete(void *Ptr, size_t Size) {
     ::operator delete(Ptr);
   }

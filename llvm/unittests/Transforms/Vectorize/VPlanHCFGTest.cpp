@@ -205,7 +205,7 @@ TEST_F(VPlanHCFGTest, testVPInstructionToVPRecipesInner) {
   // Current VPlan construction doesn't add a terminator for top-level loop
   // latches. Add it before running transform.
   cast<VPBasicBlock>(Plan->getVectorLoopRegion()->getExiting())
-      ->appendRecipe(new VPInstruction(
+      ->appendRecipe(new (*Plan) VPInstruction(
           VPInstruction::BranchOnCond,
           {Plan->getOrAddLiveIn(ConstantInt::getTrue(F->getContext()))}));
   VPlanTransforms::tryToConvertVPInstructionsToVPRecipes(*Plan, TLI, PSE, L);

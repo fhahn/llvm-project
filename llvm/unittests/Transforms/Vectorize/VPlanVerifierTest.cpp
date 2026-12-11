@@ -24,11 +24,11 @@ TEST_F(VPVerifierTest, VPInstructionUseBeforeDefSameBB) {
   VPlan &Plan = getPlan();
   VPIRValue *Zero = Plan.getConstantInt(32, 0);
   VPInstruction *DefI =
-      new VPInstruction(Instruction::Add, {Zero, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Zero, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPInstruction *UseI =
-      new VPInstruction(Instruction::Sub, {DefI, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Sub));
+      new (Plan) VPInstruction(Instruction::Sub, {DefI, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Sub));
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBB1->appendRecipe(UseI);
@@ -37,8 +37,8 @@ TEST_F(VPVerifierTest, VPInstructionUseBeforeDefSameBB) {
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
   // Add a dummy instruction to VPBB2 to make it non-empty
   VPInstruction *Dummy =
-      new VPInstruction(Instruction::Add, {Zero, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Zero, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPBB2->appendRecipe(Dummy);
   VPRegionBlock *R1 = Plan.createLoopRegion(Type::getInt32Ty(C), DebugLoc(),
                                             "R1", VPBB2, VPBB2);
@@ -65,9 +65,10 @@ TEST_F(VPVerifierTest, VPInstructionUseBeforeDefSameBB) {
 
 TEST_F(VPVerifierTest, MaskedCondUseBeforeDefSameBB) {
   VPlan &Plan = getPlan();
-  auto *DefI = new VPInstruction(VPInstruction::MaskedCond, {Plan.getFalse()});
+  auto *DefI =
+      new (Plan) VPInstruction(VPInstruction::MaskedCond, {Plan.getFalse()});
   VPBasicBlock *Entry = Plan.getEntry();
-  Entry->appendRecipe(new VPInstruction(Instruction::Freeze, {DefI}));
+  Entry->appendRecipe(new (Plan) VPInstruction(Instruction::Freeze, {DefI}));
   Entry->appendRecipe(DefI);
   VPBlockUtils::connectBlocks(Entry, Plan.getScalarHeader());
 
@@ -85,13 +86,13 @@ TEST_F(VPVerifierTest, VPInstructionUseBeforeDefDifferentBB) {
   VPlan &Plan = getPlan();
   VPIRValue *Zero = Plan.getConstantInt(32, 0);
   VPInstruction *DefI =
-      new VPInstruction(Instruction::Add, {Zero, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Zero, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPInstruction *UseI =
-      new VPInstruction(Instruction::Sub, {DefI, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Sub));
+      new (Plan) VPInstruction(Instruction::Sub, {DefI, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Sub));
   VPInstruction *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
@@ -130,11 +131,11 @@ TEST_F(VPVerifierTest, VPBlendUseBeforeDefDifferentBB) {
   VPIRValue *Zero = Plan.getConstantInt(Int32, 0);
 
   VPInstruction *DefI =
-      new VPInstruction(Instruction::Add, {Zero, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Zero, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPInstruction *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
-  auto *Blend = new VPBlendRecipe(Phi, {DefI, Plan.getTrue()}, {}, {});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+  auto *Blend = new (Plan) VPBlendRecipe(Phi, {DefI, Plan.getTrue()}, {}, {});
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
@@ -185,9 +186,9 @@ TEST_F(VPVerifierTest, VPPhiIncomingValueDoesntDominateIncomingBlock) {
   VPBasicBlock *VPBB4 = Plan.createVPBasicBlock("");
 
   VPInstruction *DefI =
-      new VPInstruction(Instruction::Add, {Zero, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
-  VPPhi *Phi = new VPPhi({DefI}, {}, {});
+      new (Plan) VPInstruction(Instruction::Add, {Zero, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
+  VPPhi *Phi = new (Plan) VPPhi({DefI}, {}, {});
   VPBB2->appendRecipe(Phi);
   VPBB2->appendRecipe(DefI);
 
@@ -217,9 +218,9 @@ TEST_F(VPVerifierTest, VPPhiIncomingValueDoesntDominateIncomingBlock) {
 TEST_F(VPVerifierTest, DuplicateSuccessorsOutsideRegion) {
   VPlan &Plan = getPlan();
   VPInstruction *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
   VPInstruction *BranchOnCond2 =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
@@ -246,9 +247,9 @@ TEST_F(VPVerifierTest, DuplicateSuccessorsOutsideRegion) {
 TEST_F(VPVerifierTest, VectorLoopRegionWithMultiplePredecessors) {
   VPlan &Plan = getPlan();
   VPInstruction *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
   VPInstruction *BranchOnCond2 =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
@@ -278,9 +279,9 @@ TEST_F(VPVerifierTest, VectorLoopRegionWithMultiplePredecessors) {
 TEST_F(VPVerifierTest, MultipleTopLevelLoopRegions) {
   VPlan &Plan = getPlan();
   VPInstruction *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
   VPInstruction *BranchOnCond2 =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
@@ -311,9 +312,9 @@ TEST_F(VPVerifierTest, MultipleTopLevelLoopRegions) {
 TEST_F(VPVerifierTest, EntryBlockWithPredecessor) {
   VPlan &Plan = getPlan();
   VPInstruction *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
   VPInstruction *BranchOnCond2 =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
@@ -345,12 +346,12 @@ TEST_F(VPVerifierTest, DuplicateSuccessorsInsideRegion) {
   VPlan &Plan = getPlan();
   VPIRValue *Zero = Plan.getConstantInt(32, 0);
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {Zero, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Zero, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPInstruction *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
   VPInstruction *BranchOnCond2 =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
@@ -382,10 +383,10 @@ TEST_F(VPVerifierTest, BlockOutsideRegionWithParent) {
   VPValue *Zero = Plan.getConstantInt(32, 0);
 
   VPInstruction *DefI =
-      new VPInstruction(Instruction::Add, {Zero, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Zero, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPInstruction *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
 
   VPBB1->appendRecipe(DefI);
   VPBB2->appendRecipe(BranchOnCond);
@@ -410,13 +411,13 @@ TEST_F(VPVerifierTest, BlockOutsideRegionWithParent) {
 TEST_F(VPVerifierTest, NonHeaderPHIInHeader) {
   VPlan &Plan = getPlan();
   auto *BranchOnCond =
-      new VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
+      new (Plan) VPInstruction(VPInstruction::BranchOnCond, {Plan.getFalse()});
 
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("header");
 
   PHINode *PHINode = PHINode::Create(Type::getInt32Ty(C), 2);
-  auto *IRPhi = new VPIRPhi(*PHINode);
+  auto *IRPhi = new (Plan) VPIRPhi(*PHINode);
   VPBB2->appendRecipe(IRPhi);
   VPBB2->appendRecipe(BranchOnCond);
 
@@ -475,11 +476,11 @@ TEST_F(VPVerifierTest, testRUN_VPLAN_PASS) {
   VPlan &Plan = getPlan();
   VPIRValue *Zero = Plan.getConstantInt(32, 0);
   VPInstruction *DefI =
-      new VPInstruction(Instruction::Add, {Zero, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Zero, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPInstruction *UseI =
-      new VPInstruction(Instruction::Sub, {DefI, Zero},
-                        VPIRFlags::getDefaultFlags(Instruction::Sub));
+      new (Plan) VPInstruction(Instruction::Sub, {DefI, Zero},
+                               VPIRFlags::getDefaultFlags(Instruction::Sub));
   VPBasicBlock *VPBB1 = Plan.getEntry();
   VPBB1->appendRecipe(UseI);
   VPBB1->appendRecipe(DefI);
@@ -554,8 +555,8 @@ TEST_F(VPIRVerifierTest, testVerifyIRPhiInExitVPIRBB) {
   auto *HeaderBlock =
       cast<VPBasicBlock>(Plan->getVectorLoopRegion()->getEntry());
   VPInstruction *DefI =
-      new VPInstruction(VPInstruction::ExtractLastLane,
-                        {HeaderBlock->front().getVPSingleValue()});
+      new (*Plan) VPInstruction(VPInstruction::ExtractLastLane,
+                                {HeaderBlock->front().getVPSingleValue()});
   DefI->insertBefore(Plan->getMiddleBlock()->getTerminator());
   cast<VPIRPhi>(&Plan->getExitBlocks()[0]->front())->addIncoming(DefI);
 

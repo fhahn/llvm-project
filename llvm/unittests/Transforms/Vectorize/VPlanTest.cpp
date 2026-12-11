@@ -74,15 +74,16 @@ loop:
 }
 
 TEST_F(VPInstructionTest, insertBefore) {
+  VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);
-  VPInstruction *I1 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I2 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I3 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I1 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I2 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I3 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
 
-  VPBasicBlock &VPBB1 = *getPlan().createVPBasicBlock("");
+  VPBasicBlock &VPBB1 = *Plan.createVPBasicBlock("");
   VPBB1.appendRecipe(I1);
 
   I2->insertBefore(I1);
@@ -93,15 +94,16 @@ TEST_F(VPInstructionTest, insertBefore) {
 }
 
 TEST_F(VPInstructionTest, eraseFromParent) {
+  VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);
-  VPInstruction *I1 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I2 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I3 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I1 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I2 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I3 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
 
-  VPBasicBlock &VPBB1 = *getPlan().createVPBasicBlock("");
+  VPBasicBlock &VPBB1 = *Plan.createVPBasicBlock("");
   VPBB1.appendRecipe(I1);
   VPBB1.appendRecipe(I2);
   VPBB1.appendRecipe(I3);
@@ -117,15 +119,16 @@ TEST_F(VPInstructionTest, eraseFromParent) {
 }
 
 TEST_F(VPInstructionTest, moveAfter) {
+  VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);
-  VPInstruction *I1 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I2 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I3 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I1 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I2 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I3 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
 
-  VPBasicBlock &VPBB1 = *getPlan().createVPBasicBlock("");
+  VPBasicBlock &VPBB1 = *Plan.createVPBasicBlock("");
   VPBB1.appendRecipe(I1);
   VPBB1.appendRecipe(I2);
   VPBB1.appendRecipe(I3);
@@ -134,11 +137,11 @@ TEST_F(VPInstructionTest, moveAfter) {
 
   CHECK_ITERATOR(VPBB1, I2, I1, I3);
 
-  VPInstruction *I4 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I5 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPBasicBlock &VPBB2 = *getPlan().createVPBasicBlock("");
+  VPInstruction *I4 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I5 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPBasicBlock &VPBB2 = *Plan.createVPBasicBlock("");
   VPBB2.appendRecipe(I4);
   VPBB2.appendRecipe(I5);
 
@@ -150,15 +153,16 @@ TEST_F(VPInstructionTest, moveAfter) {
 }
 
 TEST_F(VPInstructionTest, moveBefore) {
+  VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);
-  VPInstruction *I1 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I2 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I3 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I1 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I2 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I3 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
 
-  VPBasicBlock &VPBB1 = *getPlan().createVPBasicBlock("");
+  VPBasicBlock &VPBB1 = *Plan.createVPBasicBlock("");
   VPBB1.appendRecipe(I1);
   VPBB1.appendRecipe(I2);
   VPBB1.appendRecipe(I3);
@@ -167,11 +171,11 @@ TEST_F(VPInstructionTest, moveBefore) {
 
   CHECK_ITERATOR(VPBB1, I2, I1, I3);
 
-  VPInstruction *I4 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPInstruction *I5 =
-      new VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
-  VPBasicBlock &VPBB2 = *getPlan().createVPBasicBlock("");
+  VPInstruction *I4 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPInstruction *I5 = new (Plan)
+      VPInstruction(VPInstruction::StepVector, {}, {}, {}, {}, "", Int32);
+  VPBasicBlock &VPBB2 = *Plan.createVPBasicBlock("");
   VPBB2.appendRecipe(I4);
   VPBB2.appendRecipe(I5);
 
@@ -181,7 +185,7 @@ TEST_F(VPInstructionTest, moveBefore) {
   CHECK_ITERATOR(VPBB2, I3, I4, I5);
   EXPECT_EQ(I3->getParent(), I4->getParent());
 
-  VPBasicBlock &VPBB3 = *getPlan().createVPBasicBlock("");
+  VPBasicBlock &VPBB3 = *Plan.createVPBasicBlock("");
 
   I4->moveBefore(VPBB3.end());
 
@@ -192,19 +196,20 @@ TEST_F(VPInstructionTest, moveBefore) {
 }
 
 TEST_F(VPInstructionTest, setOperand) {
+  VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);
-  VPValue *VPV1 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 1));
-  VPValue *VPV2 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 2));
+  VPValue *VPV1 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 1));
+  VPValue *VPV2 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 2));
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {VPV1, VPV2},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {VPV1, VPV2},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   EXPECT_TRUE(VPV1->hasOneUse());
   EXPECT_EQ(I1, *VPV1->user_begin());
   EXPECT_TRUE(VPV2->hasOneUse());
   EXPECT_EQ(I1, *VPV2->user_begin());
 
   // Replace operand 0 (VPV1) with VPV3.
-  VPValue *VPV3 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 3));
+  VPValue *VPV3 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 3));
   I1->setOperand(0, VPV3);
   EXPECT_TRUE(VPV1->user_empty());
   EXPECT_TRUE(VPV2->hasOneUse());
@@ -221,7 +226,7 @@ TEST_F(VPInstructionTest, setOperand) {
   EXPECT_EQ(I1, *std::next(VPV3->user_begin()));
 
   // Replace operand 0 (VPV3) with VPV4.
-  VPValue *VPV4 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 4));
+  VPValue *VPV4 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 4));
   I1->setOperand(0, VPV4);
   EXPECT_TRUE(VPV3->hasOneUse());
   EXPECT_EQ(I1, *VPV3->user_begin());
@@ -237,15 +242,16 @@ TEST_F(VPInstructionTest, setOperand) {
 }
 
 TEST_F(VPInstructionTest, replaceAllUsesWith) {
+  VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);
-  VPValue *VPV1 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 1));
-  VPValue *VPV2 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 2));
+  VPValue *VPV1 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 1));
+  VPValue *VPV2 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 2));
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {VPV1, VPV2},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {VPV1, VPV2},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
 
   // Replace all uses of VPV1 with VPV3.
-  VPValue *VPV3 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 3));
+  VPValue *VPV3 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 3));
   VPV1->replaceAllUsesWith(VPV3);
   EXPECT_EQ(VPV3, I1->getOperand(0));
   EXPECT_EQ(VPV2, I1->getOperand(1));
@@ -274,8 +280,8 @@ TEST_F(VPInstructionTest, replaceAllUsesWith) {
   EXPECT_TRUE(VPV3->user_empty());
 
   VPInstruction *I2 =
-      new VPInstruction(Instruction::Add, {VPV1, VPV2},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {VPV1, VPV2},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   EXPECT_EQ(3u, VPV1->getNumUsers());
   VPV1->replaceAllUsesWith(VPV3);
   EXPECT_EQ(3u, VPV3->getNumUsers());
@@ -285,12 +291,13 @@ TEST_F(VPInstructionTest, replaceAllUsesWith) {
 }
 
 TEST_F(VPInstructionTest, releaseOperandsAtDeletion) {
+  VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);
-  VPValue *VPV1 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 1));
-  VPValue *VPV2 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 1));
+  VPValue *VPV1 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 1));
+  VPValue *VPV2 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 2));
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {VPV1, VPV2},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {VPV1, VPV2},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
 
   EXPECT_TRUE(VPV1->hasOneUse());
   EXPECT_EQ(I1, *VPV1->user_begin());
@@ -783,7 +790,7 @@ TEST_F(VPBasicBlockTest, reassociateBlocks) {
 
     IntegerType *Int32 = IntegerType::get(C, 32);
     VPValue *Val = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 1));
-    auto *WidenPhi = new VPWidenPHIRecipe(ArrayRef<VPValue *>{Val});
+    auto *WidenPhi = new (Plan) VPWidenPHIRecipe(ArrayRef<VPValue *>{Val});
     VPBB2->appendRecipe(WidenPhi);
 
     VPBasicBlock *VPBBNew = Plan.createVPBasicBlock("VPBBNew");
@@ -804,7 +811,7 @@ TEST_F(VPBasicBlockTest, reassociateBlocks) {
 
     IntegerType *Int32 = IntegerType::get(C, 32);
     VPValue *Val = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 1));
-    auto *WidenPhi = new VPWidenPHIRecipe({Val, Val});
+    auto *WidenPhi = new (Plan) VPWidenPHIRecipe({Val, Val});
     VPBB2->appendRecipe(WidenPhi);
 
     VPBasicBlock *VPBBNew = Plan.createVPBasicBlock("VPBBNew");
@@ -816,8 +823,8 @@ TEST_F(VPBasicBlockTest, reassociateBlocks) {
 
 TEST_F(VPBasicBlockTest, splitAtEnd) {
   VPlan &Plan = getPlan();
-  VPInstruction *VPI = new VPInstruction(VPInstruction::StepVector, {}, {}, {},
-                                         {}, "", IntegerType::get(C, 32));
+  VPInstruction *VPI = new (Plan) VPInstruction(
+      VPInstruction::StepVector, {}, {}, {}, {}, "", IntegerType::get(C, 32));
   VPBasicBlock *VPBB = Plan.createVPBasicBlock("VPBB1", VPI);
   VPBlockUtils::connectBlocks(Plan.getEntry(), VPBB);
   VPBlockUtils::connectBlocks(VPBB, Plan.getScalarHeader());
@@ -837,12 +844,12 @@ TEST_F(VPBasicBlockTest, print) {
   VPBasicBlock *VPBB0 = Plan.getEntry();
 
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {Val, Val},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Val, Val},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPInstruction *I2 =
-      new VPInstruction(Instruction::Sub, {I1, Val},
-                        VPIRFlags::getDefaultFlags(Instruction::Sub));
-  VPInstruction *I3 = new VPInstruction(Instruction::Store, {I1, I2});
+      new (Plan) VPInstruction(Instruction::Sub, {I1, Val},
+                               VPIRFlags::getDefaultFlags(Instruction::Sub));
+  VPInstruction *I3 = new (Plan) VPInstruction(Instruction::Store, {I1, I2});
 
   VPBasicBlock *VPBB1 = Plan.createVPBasicBlock("");
   VPBB1->appendRecipe(I1);
@@ -850,9 +857,9 @@ TEST_F(VPBasicBlockTest, print) {
   VPBB1->appendRecipe(I3);
   VPBB1->setName("bb1");
 
-  VPInstruction *I4 = new VPInstruction(
+  VPInstruction *I4 = new (Plan) VPInstruction(
       Instruction::Mul, {I2, I1}, VPIRFlags::getDefaultFlags(Instruction::Mul));
-  VPInstruction *I5 = new VPInstruction(Instruction::Freeze, {I4});
+  VPInstruction *I5 = new (Plan) VPInstruction(Instruction::Freeze, {I4});
   VPBasicBlock *VPBB2 = Plan.createVPBasicBlock("");
   VPBB2->appendRecipe(I4);
   VPBB2->appendRecipe(I5);
@@ -953,8 +960,8 @@ TEST_F(VPBasicBlockTest, printPlanWithVFsAndUFs) {
   VPBasicBlock *VPBB0 = Plan.getEntry();
 
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {Val, Val},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Val, Val},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPBasicBlock *VPBB1 = Plan.createVPBasicBlock("");
   VPBB1->appendRecipe(I1);
   VPBB1->setName("bb1");
@@ -1038,12 +1045,12 @@ TEST_F(VPBasicBlockTest, cloneAndPrint) {
   VPValue *Val = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 1));
 
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {Val, Val},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
+      new (Plan) VPInstruction(Instruction::Add, {Val, Val},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
   VPInstruction *I2 =
-      new VPInstruction(Instruction::Sub, {I1, Val},
-                        VPIRFlags::getDefaultFlags(Instruction::Sub));
-  VPInstruction *I3 = new VPInstruction(Instruction::Store, {I1, I2});
+      new (Plan) VPInstruction(Instruction::Sub, {I1, Val},
+                               VPIRFlags::getDefaultFlags(Instruction::Sub));
+  VPInstruction *I3 = new (Plan) VPInstruction(Instruction::Store, {I1, I2});
 
   VPBasicBlock *VPBB1 = Plan.createVPBasicBlock("");
   VPBB1->appendRecipe(I1);
@@ -1551,8 +1558,8 @@ TEST_F(VPRecipeTest, dumpRecipeInPlan) {
   VPValue *ExtVPV2 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 2));
   Args.push_back(ExtVPV1);
   Args.push_back(ExtVPV2);
-  VPWidenRecipe *WidenR =
-      new VPWidenRecipe(*AI, Args, VPIRFlags::getDefaultFlags(AI->getOpcode()));
+  VPWidenRecipe *WidenR = new (Plan)
+      VPWidenRecipe(*AI, Args, VPIRFlags::getDefaultFlags(AI->getOpcode()));
   VPBB1->appendRecipe(WidenR);
 
   {
@@ -1615,9 +1622,9 @@ TEST_F(VPRecipeTest, dumpRecipeUnnamedVPValuesInPlan) {
   Args.push_back(ExtVPV1);
   Args.push_back(ExtVPV2);
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {ExtVPV1, ExtVPV2},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
-  VPInstruction *I2 = new VPInstruction(
+      new (Plan) VPInstruction(Instruction::Add, {ExtVPV1, ExtVPV2},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
+  VPInstruction *I2 = new (Plan) VPInstruction(
       Instruction::Mul, {I1, I1}, VPIRFlags::getDefaultFlags(Instruction::Mul));
   VPBB1->appendRecipe(I1);
   VPBB1->appendRecipe(I2);
@@ -1675,17 +1682,18 @@ TEST_F(VPRecipeTest, dumpRecipeUnnamedVPValuesInPlan) {
 }
 
 TEST_F(VPRecipeTest, dumpRecipeUnnamedVPValuesNotInPlanOrBlock) {
+  VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);
   auto *AI = BinaryOperator::CreateAdd(PoisonValue::get(Int32),
                                        PoisonValue::get(Int32));
   AI->setName("a");
-  VPValue *ExtVPV1 = getPlan().getOrAddLiveIn(ConstantInt::get(Int32, 1));
-  VPValue *ExtVPV2 = getPlan().getOrAddLiveIn(AI);
+  VPValue *ExtVPV1 = Plan.getOrAddLiveIn(ConstantInt::get(Int32, 1));
+  VPValue *ExtVPV2 = Plan.getOrAddLiveIn(AI);
 
   VPInstruction *I1 =
-      new VPInstruction(Instruction::Add, {ExtVPV1, ExtVPV2},
-                        VPIRFlags::getDefaultFlags(Instruction::Add));
-  VPInstruction *I2 = new VPInstruction(
+      new (Plan) VPInstruction(Instruction::Add, {ExtVPV1, ExtVPV2},
+                               VPIRFlags::getDefaultFlags(Instruction::Add));
+  VPInstruction *I2 = new (Plan) VPInstruction(
       Instruction::Mul, {I1, I1}, VPIRFlags::getDefaultFlags(Instruction::Mul));
 
   // Check printing I1.
@@ -1849,7 +1857,7 @@ TEST_F(VPInstructionTest, VPSymbolicValueMaterialization) {
   // Create a recipe that uses VF.
   VPValue *VF = &Plan.getVF();
   VPInstruction *I =
-      new VPInstruction(VPInstruction::ExplicitVectorLength, {VF});
+      new (Plan) VPInstruction(VPInstruction::ExplicitVectorLength, {VF});
   VPBasicBlock &VPBB = *Plan.createVPBasicBlock("");
   VPBB.appendRecipe(I);
 
@@ -1962,9 +1970,9 @@ TEST_F(VPUtilsTest, ReconstructSSA) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def1 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def1 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def1);
-  auto *Def2 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def2 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB2->appendRecipe(Def2);
 
   auto *Res =
@@ -1996,7 +2004,7 @@ TEST_F(VPUtilsTest, ReconstructSSAPoisonExample) {
   VPValue *C = Plan.getConstantInt(32, 1);
   VPValue *Poison = Plan.getPoison(C->getScalarType());
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def1 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def1 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def1);
 
   auto *Res =
@@ -2031,9 +2039,9 @@ TEST_F(VPUtilsTest, ReconstructSSAMultiplePhis) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def2 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def2 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB2->appendRecipe(Def2);
-  auto *Def3 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def3 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB3->appendRecipe(Def3);
 
   auto *Phi6 =
@@ -2065,7 +2073,7 @@ TEST_F(VPUtilsTest, ReconstructSSAFold) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def);
 
   // Check that phis with all equal incoming values are folded away.
@@ -2094,9 +2102,9 @@ TEST_F(VPUtilsTest, ReconstructSSACycle) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def1 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def1 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def1);
-  auto *Def2 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def2 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB3->appendRecipe(Def2);
 
   auto *Phi1 =
@@ -2122,7 +2130,7 @@ TEST_F(VPUtilsTest, ReconstructSSAUnreachableCycle) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def1 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def1 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def1);
 
   EXPECT_DEATH(reconstructSSA(VPBB2, {{VPBB1, Def1}}),
@@ -2145,7 +2153,7 @@ TEST_F(VPUtilsTest, ReconstructSSAUnreachableCyclePredecessor) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def1 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def1 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def1);
 
   EXPECT_DEATH(reconstructSSA(VPBB3, {{VPBB1, Def1}}),
@@ -2171,9 +2179,9 @@ TEST_F(VPUtilsTest, ReconstructSSADuplicatePredecessor) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def1 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def1 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def1);
-  auto *Def2 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def2 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB2->appendRecipe(Def2);
 
   auto *Phi =
@@ -2199,7 +2207,7 @@ TEST_F(VPUtilsTest, ReconstructSSADuplicatePredecessorAllEqual) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def1 = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def1 = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def1);
 
   EXPECT_EQ(reconstructSSA(VPBB3, {{VPBB1, Def1}}), Def1);
@@ -2234,7 +2242,7 @@ TEST_F(VPUtilsTest, ReconstructSSAStaleDefAfterFold) {
 
   VPValue *C = Plan.getConstantInt(32, 1);
   VPIRFlags AddFlags = VPIRFlags::getDefaultFlags(Instruction::Add);
-  auto *Def = new VPInstruction(Instruction::Add, {C, C}, AddFlags);
+  auto *Def = new (Plan) VPInstruction(Instruction::Add, {C, C}, AddFlags);
   VPBB1->appendRecipe(Def);
 
   // The phi VPBB4 is folded to the phi in VPBB3, then the phi in VPBB3 is
@@ -2332,7 +2340,8 @@ TEST_F(VPInstructionTest, VPSymbolicValueConstructUserAfterMaterialization) {
   EXPECT_TRUE(Plan.getVF().isMaterialized());
 
   // Adding a new user to a materialized value should crash.
-  EXPECT_DEATH(new VPInstruction(VPInstruction::ExplicitVectorLength, {VF}),
+  EXPECT_DEATH(new (Plan)
+                   VPInstruction(VPInstruction::ExplicitVectorLength, {VF}),
                "accessing materialized symbolic value");
 }
 
@@ -2342,7 +2351,7 @@ TEST_F(VPInstructionTest, VPSymbolicValueAddOperandAfterMaterialization) {
   IntegerType *I64 = IntegerType::get(C, 64);
   VPValue *Seed = Plan.getOrAddLiveIn(ConstantInt::get(I64, 0));
   std::unique_ptr<VPInstruction> BV(
-      new VPInstruction(VPInstruction::BuildVector, {Seed}));
+      new (Plan) VPInstruction(VPInstruction::BuildVector, {Seed}));
 
   // Materialize VF by replacing all uses.
   VPValue *VF = &Plan.getVF();
