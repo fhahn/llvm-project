@@ -61,6 +61,15 @@ bool VPlanTransforms::isPrintingRequested(const VPlan &Plan) {
          !Opts.vplan_print_before.empty() || !Opts.vplan_print_after.empty();
 }
 
+std::string VPlanTransforms::getNumberedPassName(Function *Fn,
+                                                 StringRef PassName) {
+  static DenseMap<std::pair<Function *, StringRef /* Pass */>, unsigned>
+      PassCounter;
+  unsigned Instance = ++PassCounter[{Fn, PassName}];
+  return Instance == 1 ? PassName.str()
+                       : (PassName + "@" + Twine(Instance)).str();
+}
+
 void VPlanTransforms::printIfRequested(VPlan &Plan, Function *Fn,
                                        StringRef NumberedPassName, bool After) {
   const VectorizeOptions &Opts = getVectorizeOptions(Plan.getContext());

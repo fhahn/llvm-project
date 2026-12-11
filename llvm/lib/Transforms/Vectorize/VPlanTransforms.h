@@ -45,6 +45,11 @@ struct VPlanTransforms {
 #ifndef NDEBUG
   LLVM_ABI_FOR_TEST static bool isPrintingRequested(const VPlan &Plan);
 
+  /// Return \p PassName, suffixed with "@N" for the N-th run of a pass named
+  /// \p PassName on a VPlan of \p Fn, for N > 1.
+  LLVM_ABI_FOR_TEST static std::string getNumberedPassName(Function *Fn,
+                                                           StringRef PassName);
+
   /// Print \p Plan of \p Fn before or after the pass \p NumberedPassName if
   /// requested.
   LLVM_ABI_FOR_TEST static void printIfRequested(VPlan &Plan, Function *Fn,
@@ -59,21 +64,12 @@ struct VPlanTransforms {
   static decltype(auto) runPass(StringRef PassName, PassTy &&Pass, VPlan &Plan,
                                 ArgsTy &&...Args) {
 #ifndef NDEBUG
-    static DenseMap<std::pair<Function *, StringRef /* Pass */>, unsigned>
-        PassCounter;
     Function *Fn = Plan.getScalarHeader()->getIRBasicBlock()->getParent();
-    // Computing these is expensive, so only do it if any VPlan printing has
+    // Computing this is expensive, so only do it if any VPlan printing has
     // been requested.
-    unsigned Instance;
     std::string NumberedPassName;
-
-    if (isPrintingRequested(Plan)) {
-      Instance = ++PassCounter[{Fn, PassName}];
-
-      NumberedPassName = Instance == 1
-                             ? PassName.str()
-                             : (PassName + "@" + Twine(Instance)).str();
-    }
+    if (isPrintingRequested(Plan))
+      NumberedPassName = getNumberedPassName(Fn, PassName);
 
     printIfRequested(Plan, Fn, NumberedPassName, /*After=*/false);
 #endif
