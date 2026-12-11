@@ -101,10 +101,10 @@ private:
   VPRegionBlock *Parent = nullptr;
 
   /// List of predecessor blocks.
-  SmallVector<VPBlockBase *, 1> Predecessors;
+  SmallVector<VPBlockBase *, 2> Predecessors;
 
   /// List of successor blocks.
-  SmallVector<VPBlockBase *, 1> Successors;
+  SmallVector<VPBlockBase *, 2> Successors;
 
   /// VPlan containing the block. Set when the block is created via VPlan
   /// helpers.
