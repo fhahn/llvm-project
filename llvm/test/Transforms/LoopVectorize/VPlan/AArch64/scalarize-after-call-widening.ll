@@ -89,5 +89,48 @@ exit:
   ret void
 }
 
+; Same for the scalar operand of a vector intrinsic.
+define void @scalar_intrinsic_arg(ptr noalias %src, ptr noalias %dst, i32 %a, i32 %b) {
+; CHECK-LABEL: VPlan for loop in 'scalar_intrinsic_arg'
+; CHECK-NEXT:  <x1> vector loop: {
+; CHECK-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
+; CHECK-EMPTY:
+; CHECK-NEXT:    vector.body:
+; CHECK-NEXT:      ir<%iv> = WIDEN-INDUCTION nuw nsw ir<0>, ir<1>, vp<[[VP0:%[0-9]+]]>
+; CHECK-NEXT:      CLONE ir<%gep.src> = getelementptr inbounds ir<%src>, ir<%iv>
+; CHECK-NEXT:      vp<[[VP4:%[0-9]+]]> = vector-pointer inbounds double, ir<%gep.src>, ir<1>
+; CHECK-NEXT:      WIDEN ir<%l> = load vp<[[VP4]]>, align 8
+; CHECK-NEXT:      CLONE ir<%u> = add ir<%a>, ir<%b>
+; CHECK-NEXT:      WIDEN-INTRINSIC ir<%call> = call llvm.powi(ir<%l>, ir<%u>)
+; CHECK-NEXT:      CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, ir<%iv>
+; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer inbounds double, ir<%gep.dst>, ir<1>
+; CHECK-NEXT:      WIDEN store vp<[[VP5]]>, ir<%call>, align 8
+; CHECK-NEXT:      CLONE ir<%iv.next> = add nuw nsw ir<%iv>, ir<1>
+; CHECK-NEXT:      CLONE ir<%ec> = icmp eq ir<%iv.next>, ir<1000>
+; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP3]]>, vp<[[VP1:%[0-9]+]]>
+; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2:%[0-9]+]]>
+; CHECK-NEXT:    No successors
+; CHECK-NEXT:  }
+; CHECK-NEXT:  Successor(s): middle.block
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src = getelementptr inbounds double, ptr %src, i64 %iv
+  %l = load double, ptr %gep.src
+  %u = add i32 %a, %b
+  %call = call double @llvm.powi.f64.i32(double %l, i32 %u)
+  %gep.dst = getelementptr inbounds double, ptr %dst, i64 %iv
+  store double %call, ptr %gep.dst
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1000
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 attributes #0 = { nounwind memory(none) "vector-function-abi-variant"="_ZGVnN2vu_foo_uniform(foo_uniform_vec)" }
 attributes #1 = { nounwind memory(none) "vector-function-abi-variant"="_ZGVnN2l3_foo_linear(foo_linear_vec)" }
