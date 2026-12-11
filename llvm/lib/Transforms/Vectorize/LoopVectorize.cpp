@@ -5424,6 +5424,14 @@ LoopVectorizationPlanner::computeBestVF() {
   VPlan *PlanForBestVF = &FirstPlan;
   ElementCount ExactTC = getSmallConstantTripCount(PSE.getSE(), OrigLoop);
 
+  // The largest fixed and scalable VF over all VPlans.
+  ElementCount LargestVF[2] = {ElementCount::getFixed(0),
+                               ElementCount::getScalable(0)};
+  for (auto &P : VPlans)
+    for (ElementCount VF : P->vectorFactors())
+      if (ElementCount::isKnownGT(VF, LargestVF[VF.isScalable()]))
+        LargestVF[VF.isScalable()] = VF;
+
   for (auto &P : VPlans) {
     ArrayRef<ElementCount> VFs(P->vectorFactors().begin(),
                                P->vectorFactors().end());
@@ -5435,7 +5443,10 @@ LoopVectorizationPlanner::computeBestVF() {
     if (!ForceVectorization && P->hasScalarTail() && ExactTC.isFixed() &&
         ExactTC.getFixedValue() > 0 &&
         ExactTC.getFixedValue() <= TTI.getMinTripCountTailFoldingThreshold()) {
-      VFs = VFs.take_back(1);
+      ElementCount PlanLargestVF = VFs.back();
+      VFs = PlanLargestVF == LargestVF[PlanLargestVF.isScalable()]
+                ? VFs.take_back(1)
+                : ArrayRef<ElementCount>();
     }
 
     SmallVector<VPRegisterUsage, 8> RUs;
