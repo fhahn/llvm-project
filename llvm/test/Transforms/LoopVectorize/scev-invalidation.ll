@@ -20,3 +20,43 @@ for.inc16:
   %add12 = add i32 %0, %1
   br label %for.inc16
 }
+
+; Make sure the exit counts of %middle.header and %outer.header are invalidated
+; after vectorizing %inner.header, whose early exit also leaves both.
+; CHECK-LABEL: @early_exit_leaves_parent_loops(
+; CHECK: vector.body
+define void @early_exit_leaves_parent_loops(i64 %n) {
+entry:
+  br label %outer.header
+
+outer.header:
+  %outer.iv = phi i64 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+  br label %middle.header
+
+middle.header:
+  %middle.iv = phi i64 [ 0, %outer.header ], [ %middle.iv.next, %middle.latch ]
+  br label %inner.header
+
+inner.header:
+  %iv = phi i64 [ 0, %middle.header ], [ %iv.next, %inner.latch ]
+  %c = icmp eq i64 %outer.iv, 3
+  br i1 %c, label %exit, label %inner.latch
+
+inner.latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 64
+  br i1 %ec, label %middle.latch, label %inner.header
+
+middle.latch:
+  %middle.iv.next = add nuw nsw i64 %middle.iv, 1
+  %middle.ec = icmp eq i64 %middle.iv.next, %n
+  br i1 %middle.ec, label %outer.latch, label %middle.header
+
+outer.latch:
+  %outer.iv.next = add nuw nsw i64 %outer.iv, 1
+  %outer.ec = icmp eq i64 %outer.iv.next, %n
+  br i1 %outer.ec, label %exit, label %outer.header
+
+exit:
+  ret void
+}
