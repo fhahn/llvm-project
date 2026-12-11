@@ -903,7 +903,7 @@ VPlan::~VPlan() {
 
   for (auto [Idx, VPB] : enumerate(CreatedBlocks)) {
     assert(VPB->getNumber() == Idx && "block with mismatched number");
-    delete VPB;
+    VPB->~VPBlockBase();
   }
   for (VPValue *VPV : getLiveIns())
     VPV->~VPValue();
@@ -1292,7 +1292,7 @@ VPlan *VPlan::duplicate() {
 }
 
 VPIRBasicBlock *VPlan::createEmptyVPIRBasicBlock(BasicBlock *IRBB) {
-  auto *VPIRBB = new VPIRBasicBlock(IRBB);
+  auto *VPIRBB = new (Allocator) VPIRBasicBlock(IRBB);
   VPIRBB->setPlan(this);
   VPIRBB->setNumber(CreatedBlocks.size());
   CreatedBlocks.push_back(VPIRBB);

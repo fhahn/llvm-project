@@ -4999,7 +4999,8 @@ class VPlan {
   /// from IR Values to VPIRValues.
   SmallMapVector<Value *, VPIRValue *, 16> LiveIns;
 
-  /// Allocator for the live-ins in LiveIns and the recipes of the plan.
+  /// Allocator for the live-ins in LiveIns and the blocks and recipes of the
+  /// plan.
   BumpPtrAllocator Allocator;
 
   /// Blocks allocated and owned by the VPlan. They will be deleted once the
@@ -5309,7 +5310,7 @@ public:
   /// VPlan is destroyed.
   VPBasicBlock *createVPBasicBlock(const Twine &Name,
                                    VPRecipeBase *Recipe = nullptr) {
-    auto *VPB = new VPBasicBlock(Name, Recipe);
+    auto *VPB = new (Allocator) VPBasicBlock(Name, Recipe);
     VPB->setPlan(this);
     VPB->setNumber(CreatedBlocks.size());
     CreatedBlocks.push_back(VPB);
@@ -5324,7 +5325,8 @@ public:
                                   const std::string &Name = "",
                                   VPBlockBase *Entry = nullptr,
                                   VPBlockBase *Exiting = nullptr) {
-    auto *VPB = new VPRegionBlock(CanIVTy, DL, Entry, Exiting, Name);
+    auto *VPB =
+        new (Allocator) VPRegionBlock(CanIVTy, DL, Entry, Exiting, Name);
     VPB->setPlan(this);
     VPB->setNumber(CreatedBlocks.size());
     CreatedBlocks.push_back(VPB);
@@ -5336,7 +5338,7 @@ public:
   /// destroyed.
   VPRegionBlock *createReplicateRegion(VPBlockBase *Entry, VPBlockBase *Exiting,
                                        const std::string &Name = "") {
-    auto *VPB = new VPRegionBlock(Entry, Exiting, Name);
+    auto *VPB = new (Allocator) VPRegionBlock(Entry, Exiting, Name);
     VPB->setPlan(this);
     VPB->setNumber(CreatedBlocks.size());
     CreatedBlocks.push_back(VPB);
