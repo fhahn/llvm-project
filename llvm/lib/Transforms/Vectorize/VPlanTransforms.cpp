@@ -423,7 +423,7 @@ static bool sinkScalarOperands(VPlan &Plan) {
             SinkCandidate->getUnderlyingInstr());
         // TODO: add ".cloned" suffix to name of Clone's VPValue.
       } else {
-        Clone = SinkCandidate->clone();
+        Clone = SinkCandidate->clone(Plan);
       }
 
       Clone->insertBefore(SinkCandidate);
@@ -2708,7 +2708,7 @@ void VPlanTransforms::truncateToMinimalBitwidths(
         Op = ProcessedIter->second;
       }
 
-      auto *NWR = cast<VPWidenRecipe>(&R)->cloneWithOperands(NewOperands);
+      auto *NWR = cast<VPWidenRecipe>(&R)->cloneWithOperands(NewOperands, Plan);
       NWR->insertBefore(&R);
 
       // Wrap NWR in a ZExt to preserve the original wide type for downstream
@@ -3933,6 +3933,7 @@ static bool canFoldOuterExtendIntoMul(VPWidenRecipe *Mul) {
 static VPExpressionRecipe *
 tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
                                           VPCostContext &Ctx, VFRange &Range) {
+  VPlan &Plan = *Red->getParent()->getPlan();
   unsigned Opcode = RecurrenceDescriptor::getOpcode(Red->getRecurrenceKind());
   if (Opcode != Instruction::Add && Opcode != Instruction::Sub &&
       Opcode != Instruction::FAdd)
@@ -4090,7 +4091,7 @@ tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
                                         *Ext1, Ext1->getDebugLoc());
         NewExt1->insertBefore(Ext1);
       }
-      auto *NewMul = Mul->cloneWithOperands({NewExt0, NewExt1});
+      auto *NewMul = Mul->cloneWithOperands({NewExt0, NewExt1}, Plan);
       NewMul->insertBefore(Mul);
       Ext->replaceAllUsesWith(NewMul);
       Ext->eraseFromParent();
@@ -4989,7 +4990,7 @@ static VPValue *cloneBinOpForScalarIV(VPWidenRecipe *BinOp, VPValue *ScalarIV,
                                       VPWidenIntOrFpInductionRecipe *WidenIV) {
   assert(Instruction::isBinaryOp(BinOp->getOpcode()) &&
          BinOp->getNumOperands() == 2 && "BinOp must have 2 operands");
-  auto *ClonedOp = BinOp->clone();
+  auto *ClonedOp = BinOp->clone(*BinOp->getParent()->getPlan());
   if (ClonedOp->getOperand(0) == WidenIV) {
     ClonedOp->setOperand(0, ScalarIV);
   } else {
@@ -5355,7 +5356,7 @@ optimizeExtendsForPartialReduction(VPSingleDefRecipe *Op) {
                        : Builder.createWidenCast(MulRHS->getOpcode(),
                                                  MulRHS->getOperand(0),
                                                  Ext->getScalarType());
-    auto *NewMul = Mul->cloneWithOperands({NewLHS, NewRHS});
+    auto *NewMul = Mul->cloneWithOperands({NewLHS, NewRHS}, Builder.getPlan());
     Builder.insert(NewMul);
     Op->replaceAllUsesWith(NewMul);
     Op->eraseFromParent();

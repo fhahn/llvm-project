@@ -90,8 +90,8 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
   VPValue *Addr, *Mask, *EndPtr;
 
   /// Adjust any end pointers so that they point to the end of EVL lanes not VF.
-  auto AdjustEndPtr = [&CurRecipe, &EVL](VPValue *EndPtr) {
-    auto *EVLEndPtr = cast<VPVectorEndPointerRecipe>(EndPtr)->clone();
+  auto AdjustEndPtr = [&CurRecipe, &EVL, Plan](VPValue *EndPtr) {
+    auto *EVLEndPtr = cast<VPVectorEndPointerRecipe>(EndPtr)->clone(*Plan);
     EVLEndPtr->insertBefore(&CurRecipe);
     // Cast EVL (i32) to match the VF operand's type.
     VPValue *EVLAsVF = VPBuilder(EVLEndPtr).createScalarZExtOrTrunc(
@@ -136,7 +136,7 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
             m_Intrinsic<Intrinsic::experimental_vp_strided_load>(
                 m_VPValue(), m_VPValue(), m_RemoveMask(HeaderMask, Mask),
                 m_TruncOrSelf(m_Specific(&Plan->getVF()))))) {
-    auto *NewLoad = cast<VPWidenMemIntrinsicRecipe>(&CurRecipe)->clone();
+    auto *NewLoad = cast<VPWidenMemIntrinsicRecipe>(&CurRecipe)->clone(*Plan);
     NewLoad->setOperand(2, Mask ? Mask : Plan->getTrue());
     NewLoad->setOperand(3, &EVL);
     return NewLoad;
@@ -167,7 +167,7 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
                             m_VPValue(), m_VPValue(), m_VPValue(),
                             m_RemoveMask(HeaderMask, Mask),
                             m_TruncOrSelf(m_Specific(&Plan->getVF()))))) {
-    auto *NewStore = cast<VPWidenMemIntrinsicRecipe>(&CurRecipe)->clone();
+    auto *NewStore = cast<VPWidenMemIntrinsicRecipe>(&CurRecipe)->clone(*Plan);
     NewStore->setOperand(3, Mask ? Mask : Plan->getTrue());
     NewStore->setOperand(4, &EVL);
     return NewStore;

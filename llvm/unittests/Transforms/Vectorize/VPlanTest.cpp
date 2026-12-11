@@ -1773,7 +1773,7 @@ struct VPDoubleValueDef : public VPRecipeBase {
     new VPMultiDefValue(this, /*UV=*/nullptr, Ty);
   }
 
-  VPRecipeBase *clone() override { return nullptr; }
+  VPRecipeBase *clone(VPlan &Plan) override { return nullptr; }
 
   void execute(struct VPTransformState &State) override {}
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

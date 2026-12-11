@@ -2097,10 +2097,10 @@ void VPPhi::printRecipe(raw_ostream &O, const Twine &Indent,
 }
 #endif
 
-VPIRInstruction *VPIRInstruction ::create(Instruction &I) {
+VPIRInstruction *VPIRInstruction::create(Instruction &I, VPlan &Plan) {
   if (auto *Phi = dyn_cast<PHINode>(&I))
-    return new VPIRPhi(*Phi);
-  return new VPIRInstruction(I);
+    return new (Plan) VPIRPhi(*Phi);
+  return new (Plan) VPIRInstruction(I);
 }
 
 void VPIRInstruction::execute(VPTransformState &State) {
@@ -3858,7 +3858,7 @@ VPExpressionRecipe::VPExpressionRecipe(
         })) {
       // There are users outside of the expression. Clone the recipe and use the
       // clone those external users.
-      VPSingleDefRecipe *CopyForExtUsers = R->clone();
+      VPSingleDefRecipe *CopyForExtUsers = R->clone(*R->getParent()->getPlan());
       R->replaceUsesWithIf(CopyForExtUsers,
                            [&ExpressionRecipesAsSetOfUsers](VPUser *U) {
                              return !ExpressionRecipesAsSetOfUsers.contains(U);

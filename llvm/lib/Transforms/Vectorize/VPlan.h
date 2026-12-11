@@ -452,8 +452,23 @@ public:
 
   ~VPRecipeBase() override = default;
 
-  /// Clone the current recipe.
-  virtual VPRecipeBase *clone() = 0;
+  /// Recipes are created in the VPlan that owns them, using
+  /// `new (Plan) Recipe(...)`. For now, all recipes are allocated with the
+  /// global operator new.
+  static void *operator new(size_t Size, VPlan &Plan) {
+    return ::operator new(Size);
+  }
+  static void operator delete(void *Ptr, VPlan &Plan) {
+    ::operator delete(Ptr);
+  }
+  // TODO: Remove once all recipes are created with new (Plan).
+  static void *operator new(size_t Size) { return ::operator new(Size); }
+  static void operator delete(void *Ptr, size_t Size) {
+    ::operator delete(Ptr);
+  }
+
+  /// Clone the current recipe into \p Plan.
+  virtual VPRecipeBase *clone(VPlan &Plan) = 0;
 
   /// The list type holding the recipes of a VPBasicBlock. Each node, including
   /// the sentinel, stores its parent VPBasicBlock.
@@ -649,7 +664,7 @@ public:
     return R && classof(R);
   }
 
-  VPSingleDefRecipe *clone() override = 0;
+  VPSingleDefRecipe *clone(VPlan &Plan) override = 0;
 
   /// Returns the underlying instruction.
   Instruction *getUnderlyingInstr() {
@@ -1108,7 +1123,7 @@ struct VPRecipeWithIRFlags : public VPSingleDefRecipe, public VPIRFlags {
     return R && classof(R);
   }
 
-  VPRecipeWithIRFlags *clone() override = 0;
+  VPRecipeWithIRFlags *clone(VPlan &Plan) override = 0;
 
   static inline bool classof(const VPSingleDefRecipe *R) {
     return classof(static_cast<const VPRecipeBase *>(R));
@@ -1499,15 +1514,15 @@ public:
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPInstructionSC)
 
-  VPInstruction *clone() override {
-    return cloneWithOperands(operands(), getScalarType());
+  VPInstruction *clone(VPlan &Plan) override {
+    return cloneWithOperands(operands(), Plan, getScalarType());
   }
 
-  VPInstruction *cloneWithOperands(ArrayRef<VPValue *> NewOperands,
+  VPInstruction *cloneWithOperands(ArrayRef<VPValue *> NewOperands, VPlan &Plan,
                                    Type *ResultTy = nullptr) {
-    auto *New =
-        new VPInstruction(Opcode, NewOperands, *this, *this, getDebugLoc(),
-                          Name, ResultTy, *this, GeneratesSingleScalar);
+    auto *New = new (Plan)
+        VPInstruction(Opcode, NewOperands, *this, *this, getDebugLoc(), Name,
+                      ResultTy, *this, GeneratesSingleScalar);
     if (getUnderlyingValue())
       New->setUnderlyingValue(getUnderlyingInstr());
     return New;
@@ -1704,8 +1719,8 @@ struct LLVM_ABI_FOR_TEST VPPhi : public VPInstruction, public VPPhiAccessors {
     return VPI && VPI->getOpcode() == Instruction::PHI;
   }
 
-  VPPhi *clone() override {
-    auto *PhiR = new VPPhi(operands(), *this, getDebugLoc(), getName());
+  VPPhi *clone(VPlan &Plan) override {
+    auto *PhiR = new (Plan) VPPhi(operands(), *this, getDebugLoc(), getName());
     PhiR->setUnderlyingValue(getUnderlyingValue());
     return PhiR;
   }
@@ -1739,12 +1754,13 @@ public:
 
   /// Create a new VPIRPhi for \p \I, if it is a PHINode, otherwise create a
   /// VPIRInstruction.
-  static VPIRInstruction *create(Instruction &I);
+  /// The recipe is allocated in \p Plan.
+  static VPIRInstruction *create(Instruction &I, VPlan &Plan);
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPIRInstructionSC)
 
-  VPIRInstruction *clone() override {
-    auto *R = create(I);
+  VPIRInstruction *clone(VPlan &Plan) override {
+    auto *R = create(I, Plan);
     for (auto *Op : operands())
       R->addOperand(Op);
     return R;
@@ -1844,13 +1860,17 @@ public:
 
   ~VPWidenRecipe() override = default;
 
-  VPWidenRecipe *clone() override { return cloneWithOperands(operands()); }
+  VPWidenRecipe *clone(VPlan &Plan) override {
+    return cloneWithOperands(operands(), Plan);
+  }
 
-  VPWidenRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
+  VPWidenRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands,
+                                   VPlan &Plan) {
     if (auto *UV = getUnderlyingValue())
-      return new VPWidenRecipe(*cast<Instruction>(UV), NewOperands, *this,
-                               *this, getDebugLoc());
-    return new VPWidenRecipe(Opcode, NewOperands, *this, *this, getDebugLoc());
+      return new (Plan) VPWidenRecipe(*cast<Instruction>(UV), NewOperands,
+                                      *this, *this, getDebugLoc());
+    return new (Plan)
+        VPWidenRecipe(Opcode, NewOperands, *this, *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenSC)
@@ -1906,10 +1926,11 @@ public:
 
   ~VPWidenCastRecipe() override = default;
 
-  VPWidenCastRecipe *clone() override {
-    return new VPWidenCastRecipe(Opcode, getOperand(0), getScalarType(),
-                                 cast_or_null<CastInst>(getUnderlyingValue()),
-                                 *this, *this, getDebugLoc());
+  VPWidenCastRecipe *clone(VPlan &Plan) override {
+    return new (Plan)
+        VPWidenCastRecipe(Opcode, getOperand(0), getScalarType(),
+                          cast_or_null<CastInst>(getUnderlyingValue()), *this,
+                          *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenCastSC)
@@ -1993,14 +2014,14 @@ public:
 
   ~VPWidenIntrinsicRecipe() override = default;
 
-  VPWidenIntrinsicRecipe *clone() override {
+  VPWidenIntrinsicRecipe *clone(VPlan &Plan) override {
     if (Value *CI = getUnderlyingValue())
-      return new VPWidenIntrinsicRecipe(*cast<CallInst>(CI), VectorIntrinsicID,
-                                        operands(), getScalarType(), *this,
-                                        *this, getDebugLoc());
-    return new VPWidenIntrinsicRecipe(VectorIntrinsicID, operands(),
-                                      getScalarType(), *this, *this,
-                                      getDebugLoc());
+      return new (Plan) VPWidenIntrinsicRecipe(
+          *cast<CallInst>(CI), VectorIntrinsicID, operands(), getScalarType(),
+          *this, *this, getDebugLoc());
+    return new (Plan)
+        VPWidenIntrinsicRecipe(VectorIntrinsicID, operands(), getScalarType(),
+                               *this, *this, getDebugLoc());
   }
 
   static inline bool classof(const VPRecipeBase *R) {
@@ -2085,10 +2106,10 @@ public:
 
   ~VPWidenMemIntrinsicRecipe() override = default;
 
-  VPWidenMemIntrinsicRecipe *clone() override {
-    return new VPWidenMemIntrinsicRecipe(getVectorIntrinsicID(), operands(),
-                                         getScalarType(), Alignment, *this,
-                                         getDebugLoc());
+  VPWidenMemIntrinsicRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPWidenMemIntrinsicRecipe(
+        getVectorIntrinsicID(), operands(), getScalarType(), Alignment, *this,
+        getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenMemIntrinsicSC)
@@ -2144,9 +2165,10 @@ public:
 
   ~VPWidenCallRecipe() override = default;
 
-  VPWidenCallRecipe *clone() override {
-    return new VPWidenCallRecipe(getUnderlyingValue(), Variant, operands(),
-                                 *this, *this, *this, getDebugLoc());
+  VPWidenCallRecipe *clone(VPlan &Plan) override {
+    return new (Plan)
+        VPWidenCallRecipe(getUnderlyingValue(), Variant, operands(), *this,
+                          *this, *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenCallSC)
@@ -2198,8 +2220,9 @@ public:
 
   ~VPHistogramRecipe() override = default;
 
-  VPHistogramRecipe *clone() override {
-    return new VPHistogramRecipe(UpdateKind, operands(), *this, getDebugLoc());
+  VPHistogramRecipe *clone(VPlan &Plan) override {
+    return new (Plan)
+        VPHistogramRecipe(UpdateKind, operands(), *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPHistogramSC);
@@ -2264,8 +2287,8 @@ public:
 
   ~VPWidenGEPRecipe() override = default;
 
-  VPWidenGEPRecipe *clone() override {
-    return new VPWidenGEPRecipe(
+  VPWidenGEPRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPWidenGEPRecipe(
         getSourceElementType(), operands(), *this, getDebugLoc(),
         cast_or_null<GetElementPtrInst>(getUnderlyingValue()));
   }
@@ -2362,8 +2385,8 @@ public:
     return true;
   }
 
-  VPVectorEndPointerRecipe *clone() override {
-    auto *VEPR = new VPVectorEndPointerRecipe(
+  VPVectorEndPointerRecipe *clone(VPlan &Plan) override {
+    auto *VEPR = new (Plan) VPVectorEndPointerRecipe(
         getPointer(), getVFValue(), getSourceElementType(), getStride(),
         getGEPNoWrapFlags(), getDebugLoc());
     if (auto *Offset = getOffset())
@@ -2425,10 +2448,10 @@ public:
     return true;
   }
 
-  VPVectorPointerRecipe *clone() override {
-    auto *Clone =
-        new VPVectorPointerRecipe(getOperand(0), SourceElementTy, getStride(),
-                                  getGEPNoWrapFlags(), getDebugLoc());
+  VPVectorPointerRecipe *clone(VPlan &Plan) override {
+    auto *Clone = new (Plan)
+        VPVectorPointerRecipe(getOperand(0), SourceElementTy, getStride(),
+                              getGEPNoWrapFlags(), getDebugLoc());
     if (auto *VFxPart = getVFxPart())
       Clone->addPerPartOffset(VFxPart);
     return Clone;
@@ -2640,8 +2663,8 @@ public:
 
   ~VPWidenIntOrFpInductionRecipe() override = default;
 
-  VPWidenIntOrFpInductionRecipe *clone() override {
-    return new VPWidenIntOrFpInductionRecipe(
+  VPWidenIntOrFpInductionRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPWidenIntOrFpInductionRecipe(
         getPHINode(), getStartValue(), getStepValue(), getVFValue(),
         getInductionDescriptor(), getScalarType(), *this, getDebugLoc());
   }
@@ -2712,8 +2735,8 @@ public:
 
   ~VPWidenPointerInductionRecipe() override = default;
 
-  VPWidenPointerInductionRecipe *clone() override {
-    return new VPWidenPointerInductionRecipe(
+  VPWidenPointerInductionRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPWidenPointerInductionRecipe(
         cast<PHINode>(getUnderlyingInstr()), getOperand(0), getOperand(1),
         getOperand(2), getInductionDescriptor(), getDebugLoc());
   }
@@ -2767,8 +2790,8 @@ public:
            "all incoming values must have the same type");
   }
 
-  VPWidenPHIRecipe *clone() override {
-    return new VPWidenPHIRecipe(operands(), getDebugLoc(), Name);
+  VPWidenPHIRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPWidenPHIRecipe(operands(), getDebugLoc(), Name);
   }
 
   ~VPWidenPHIRecipe() override = default;
@@ -2808,8 +2831,8 @@ struct VPFirstOrderRecurrencePHIRecipe : public VPHeaderPHIRecipe {
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPFirstOrderRecurrencePHISC)
 
-  VPFirstOrderRecurrencePHIRecipe *clone() override {
-    return new VPFirstOrderRecurrencePHIRecipe(
+  VPFirstOrderRecurrencePHIRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPFirstOrderRecurrencePHIRecipe(
         cast<PHINode>(getUnderlyingInstr()), *getOperand(0), *getOperand(1));
   }
 
@@ -2897,16 +2920,16 @@ public:
   ~VPReductionPHIRecipe() override = default;
 
   VPReductionPHIRecipe *cloneWithOperands(VPValue *Start,
-                                          VPValue *BackedgeValue) {
-    auto *Clone = new VPReductionPHIRecipe(
+                                          VPValue *BackedgeValue, VPlan &Plan) {
+    auto *Clone = new (Plan) VPReductionPHIRecipe(
         dyn_cast_or_null<PHINode>(getUnderlyingValue()), getRecurrenceKind(),
         *Start, *BackedgeValue, Style, *this, HasUsesOutsideReductionChain);
     Clone->ExpressionSunk = ExpressionSunk;
     return Clone;
   }
 
-  VPReductionPHIRecipe *clone() override {
-    return cloneWithOperands(getOperand(0), getBackedgeValue());
+  VPReductionPHIRecipe *clone(VPlan &Plan) override {
+    return cloneWithOperands(getOperand(0), getBackedgeValue(), Plan);
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPReductionPHISC)
@@ -2987,8 +3010,8 @@ public:
   /// Returns the conditional induction step SCEV expression.
   const SCEV *getStepSCEV() const { return StepSCEV; }
 
-  VPConditionalInductionPHIRecipe *clone() override {
-    return new VPConditionalInductionPHIRecipe(
+  VPConditionalInductionPHIRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPConditionalInductionPHIRecipe(
         *getPHINode(), *getStartValue(), *getBackedgeValue(), getStepSCEV());
   }
 
@@ -3041,11 +3064,14 @@ public:
     setUnderlyingValue(Phi);
   }
 
-  VPBlendRecipe *clone() override { return cloneWithOperands(operands()); }
+  VPBlendRecipe *clone(VPlan &Plan) override {
+    return cloneWithOperands(operands(), Plan);
+  }
 
-  VPBlendRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
-    return new VPBlendRecipe(cast_or_null<PHINode>(getUnderlyingValue()),
-                             NewOperands, *this, getDebugLoc());
+  VPBlendRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands,
+                                   VPlan &Plan) {
+    return new (Plan) VPBlendRecipe(cast_or_null<PHINode>(getUnderlyingValue()),
+                                    NewOperands, *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPBlendSC)
@@ -3140,7 +3166,7 @@ protected:
   }
 
 public:
-  VPInterleaveBase *clone() override = 0;
+  VPInterleaveBase *clone(VPlan &Plan) override = 0;
 
   static inline bool classof(const VPRecipeBase *R) {
     return R->getVPRecipeID() == VPRecipeBase::VPInterleaveSC ||
@@ -3204,10 +3230,10 @@ public:
 
   ~VPInterleaveRecipe() override = default;
 
-  VPInterleaveRecipe *clone() override {
-    return new VPInterleaveRecipe(getInterleaveGroup(), getAddr(),
-                                  getStoredValues(), getMask(),
-                                  needsMaskForGaps(), *this, getDebugLoc());
+  VPInterleaveRecipe *clone(VPlan &Plan) override {
+    return new (Plan)
+        VPInterleaveRecipe(getInterleaveGroup(), getAddr(), getStoredValues(),
+                           getMask(), needsMaskForGaps(), *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPInterleaveSC)
@@ -3251,7 +3277,7 @@ public:
 
   ~VPInterleaveEVLRecipe() override = default;
 
-  VPInterleaveEVLRecipe *clone() override {
+  VPInterleaveEVLRecipe *clone(VPlan &Plan) override {
     llvm_unreachable("cloning not implemented yet");
   }
 
@@ -3334,10 +3360,10 @@ public:
 
   ~VPReductionRecipe() override = default;
 
-  VPReductionRecipe *clone() override {
-    return new VPReductionRecipe(RdxKind, getFastMathFlagsOrNone(),
-                                 getUnderlyingInstr(), getChainOp(), getVecOp(),
-                                 getCondOp(), Style, getDebugLoc());
+  VPReductionRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPReductionRecipe(
+        RdxKind, getFastMathFlagsOrNone(), getUnderlyingInstr(), getChainOp(),
+        getVecOp(), getCondOp(), Style, getDebugLoc());
   }
 
   static inline bool classof(const VPRecipeBase *R) {
@@ -3422,7 +3448,7 @@ public:
 
   ~VPReductionEVLRecipe() override = default;
 
-  VPReductionEVLRecipe *clone() override {
+  VPReductionEVLRecipe *clone(VPlan &Plan) override {
     llvm_unreachable("cloning not implemented yet");
   }
 
@@ -3484,10 +3510,13 @@ public:
   static Type *computeScalarType(const Instruction *I,
                                  ArrayRef<VPValue *> Operands);
 
-  VPReplicateRecipe *clone() override { return cloneWithOperands(operands()); }
+  VPReplicateRecipe *clone(VPlan &Plan) override {
+    return cloneWithOperands(operands(), Plan);
+  }
 
-  VPReplicateRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
-    return new VPReplicateRecipe(
+  VPReplicateRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands,
+                                       VPlan &Plan) {
+    return new (Plan) VPReplicateRecipe(
         getUnderlyingInstr(), NewOperands, IsSingleScalar,
         isPredicated() ? getMask() : nullptr, *this, *this, getDebugLoc());
   }
@@ -3568,8 +3597,8 @@ public:
       : VPRecipeBase(VPRecipeBase::VPBranchOnMaskSC, {BlockInMask}, DL),
         VPIRMetadata(Metadata) {}
 
-  VPBranchOnMaskRecipe *clone() override {
-    return new VPBranchOnMaskRecipe(getOperand(0), getDebugLoc(), *this);
+  VPBranchOnMaskRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPBranchOnMaskRecipe(getOperand(0), getDebugLoc(), *this);
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPBranchOnMaskSC)
@@ -3718,11 +3747,11 @@ public:
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPExpressionSC)
 
-  VPExpressionRecipe *clone() override {
+  VPExpressionRecipe *clone(VPlan &Plan) override {
     assert(!ExpressionRecipes.empty() && "empty expressions should be removed");
     SmallVector<VPSingleDefRecipe *> NewExpressiondRecipes;
     for (auto *R : ExpressionRecipes)
-      NewExpressiondRecipes.push_back(R->clone());
+      NewExpressiondRecipes.push_back(R->clone(Plan));
     for (auto *New : NewExpressiondRecipes) {
       for (const auto &[Idx, Old] : enumerate(ExpressionRecipes))
         New->replaceUsesOfWith(Old, NewExpressiondRecipes[Idx]);
@@ -3732,7 +3761,7 @@ public:
            zip(LiveInPlaceholders, operands()))
         New->replaceUsesOfWith(Placeholder, OutsideOp);
     }
-    return new VPExpressionRecipe(ExpressionType, NewExpressiondRecipes);
+    return new (Plan) VPExpressionRecipe(ExpressionType, NewExpressiondRecipes);
   }
 
   /// Return and insert the recipes of the expression back into the VPlan,
@@ -3792,8 +3821,8 @@ public:
                           PredV->getScalarType(), /*UV=*/nullptr, DL) {}
   ~VPPredInstPHIRecipe() override = default;
 
-  VPPredInstPHIRecipe *clone() override {
-    return new VPPredInstPHIRecipe(getOperand(0), getDebugLoc());
+  VPPredInstPHIRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPPredInstPHIRecipe(getOperand(0), getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPPredInstPHISC)
@@ -3896,10 +3925,10 @@ struct LLVM_ABI_FOR_TEST VPWidenLoadRecipe final : public VPSingleDefRecipe,
     setMask(Mask);
   }
 
-  VPWidenLoadRecipe *clone() override {
-    return new VPWidenLoadRecipe(cast<LoadInst>(Ingredient), getAddr(),
-                                 getMask(), Consecutive, getAlign(), *this,
-                                 getDebugLoc());
+  VPWidenLoadRecipe *clone(VPlan &Plan) override {
+    return new (Plan)
+        VPWidenLoadRecipe(cast<LoadInst>(Ingredient), getAddr(), getMask(),
+                          Consecutive, getAlign(), *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenLoadSC);
@@ -3952,7 +3981,7 @@ struct LLVM_ABI_FOR_TEST VPWidenLoadEVLRecipe final
     setMask(Mask);
   }
 
-  VPWidenLoadEVLRecipe *clone() override {
+  VPWidenLoadEVLRecipe *clone(VPlan &Plan) override {
     llvm_unreachable("cloning not supported");
   }
 
@@ -4003,10 +4032,10 @@ struct LLVM_ABI_FOR_TEST VPWidenStoreRecipe final : public VPRecipeBase,
     setMask(Mask);
   }
 
-  VPWidenStoreRecipe *clone() override {
-    return new VPWidenStoreRecipe(cast<StoreInst>(Ingredient), getAddr(),
-                                  getStoredValue(), getMask(), Consecutive,
-                                  getAlign(), *this, getDebugLoc());
+  VPWidenStoreRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPWidenStoreRecipe(
+        cast<StoreInst>(Ingredient), getAddr(), getStoredValue(), getMask(),
+        Consecutive, getAlign(), *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenStoreSC);
@@ -4058,7 +4087,7 @@ struct LLVM_ABI_FOR_TEST VPWidenStoreEVLRecipe final
     setMask(Mask);
   }
 
-  VPWidenStoreEVLRecipe *clone() override {
+  VPWidenStoreEVLRecipe *clone(VPlan &Plan) override {
     llvm_unreachable("cloning not supported");
   }
 
@@ -4115,8 +4144,8 @@ public:
 
   ~VPExpandSCEVRecipe() override = default;
 
-  VPExpandSCEVRecipe *clone() override {
-    return new VPExpandSCEVRecipe(Expr, ExpandInIR);
+  VPExpandSCEVRecipe *clone(VPlan &Plan) override {
+    return new (Plan) VPExpandSCEVRecipe(Expr, ExpandInIR);
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPExpandSCEVSC)
@@ -4154,8 +4183,9 @@ public:
 
   ~VPActiveLaneMaskPHIRecipe() override = default;
 
-  VPActiveLaneMaskPHIRecipe *clone() override {
-    auto *R = new VPActiveLaneMaskPHIRecipe(getOperand(0), getDebugLoc());
+  VPActiveLaneMaskPHIRecipe *clone(VPlan &Plan) override {
+    auto *R =
+        new (Plan) VPActiveLaneMaskPHIRecipe(getOperand(0), getDebugLoc());
     if (getNumOperands() == 2)
       R->addBackedgeValue(getOperand(1));
     return R;
@@ -4186,7 +4216,7 @@ public:
 
   ~VPCurrentIterationPHIRecipe() override = default;
 
-  VPCurrentIterationPHIRecipe *clone() override {
+  VPCurrentIterationPHIRecipe *clone(VPlan &Plan) override {
     llvm_unreachable("cloning not implemented yet");
   }
 
@@ -4231,9 +4261,9 @@ public:
 
   ~VPWidenCanonicalIVRecipe() override = default;
 
-  VPWidenCanonicalIVRecipe *clone() override {
+  VPWidenCanonicalIVRecipe *clone(VPlan &Plan) override {
     auto *WideCanIV =
-        new VPWidenCanonicalIVRecipe(getCanonicalIV(), getNoWrapFlags());
+        new (Plan) VPWidenCanonicalIVRecipe(getCanonicalIV(), getNoWrapFlags());
     if (VPValue *Step = getStepValue())
       WideCanIV->addPerPartStep(Step);
     return WideCanIV;
@@ -4297,9 +4327,10 @@ public:
 
   ~VPDerivedIVRecipe() override = default;
 
-  VPDerivedIVRecipe *clone() override {
-    return new VPDerivedIVRecipe(Kind, FPBinOp, getStartValue(), getOperand(1),
-                                 getStepValue(), getNoWrapFlags());
+  VPDerivedIVRecipe *clone(VPlan &Plan) override {
+    return new (Plan)
+        VPDerivedIVRecipe(Kind, FPBinOp, getStartValue(), getOperand(1),
+                          getStepValue(), getNoWrapFlags());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPDerivedIVSC)
@@ -4353,8 +4384,8 @@ public:
 
   ~VPScalarIVStepsRecipe() override = default;
 
-  VPScalarIVStepsRecipe *clone() override {
-    auto *NewR = new VPScalarIVStepsRecipe(
+  VPScalarIVStepsRecipe *clone(VPlan &Plan) override {
+    auto *NewR = new (Plan) VPScalarIVStepsRecipe(
         getOperand(0), getOperand(1), getOperand(2), InductionOpcode,
         getFastMathFlagsOrNone(), getDebugLoc());
     if (VPValue *StartIndex = getStartIndex())

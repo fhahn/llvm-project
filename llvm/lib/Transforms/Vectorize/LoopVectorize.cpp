@@ -6614,7 +6614,7 @@ void LoopVectorizationPlanner::addReductionResultComputation(
       // Build a fresh i1 chain (phi, or, and i1 versions of any blend/select
       // the exiting value flows through).
       auto *NewPhiR =
-          PhiR->cloneWithOperands(Plan->getFalse(), Plan->getFalse());
+          PhiR->cloneWithOperands(Plan->getFalse(), Plan->getFalse(), *Plan);
       NewPhiR->insertBefore(PhiR);
       VPValue *NewExiting = Builder.createOr(NewPhiR, Cmp);
 
@@ -6638,13 +6638,13 @@ void LoopVectorizationPlanner::addReductionResultComputation(
             }
             VPSingleDefRecipe *New;
             if (auto *B = dyn_cast<VPBlendRecipe>(Old))
-              New = B->cloneWithOperands(NewOps);
+              New = B->cloneWithOperands(NewOps, *Plan);
             else if (auto *W = dyn_cast<VPWidenRecipe>(Old))
-              New = W->cloneWithOperands(NewOps);
+              New = W->cloneWithOperands(NewOps, *Plan);
             else if (auto *Rep = dyn_cast<VPReplicateRecipe>(Old))
-              New = Rep->cloneWithOperands(NewOps);
+              New = Rep->cloneWithOperands(NewOps, *Plan);
             else
-              New = cast<VPInstruction>(Old)->cloneWithOperands(NewOps);
+              New = cast<VPInstruction>(Old)->cloneWithOperands(NewOps, *Plan);
             New->insertBefore(Old);
             Substitutions[Old] = New;
           };
@@ -7326,7 +7326,7 @@ static void preparePlanForEpilogueVectorLoop(
         } else {
           // The start vector may be shared by multiple reductions, so create
           // a new one using the resume.
-          auto *NewStart = cast<VPInstruction>(VPI->clone());
+          auto *NewStart = cast<VPInstruction>(VPI->clone(Plan));
           NewStart->setOperand(0, ResumeVPV);
           NewStart->insertBefore(VPI);
           ReductionPhi->setStartValue(NewStart);

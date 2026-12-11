@@ -258,7 +258,7 @@ void UnrollState::unrollHeaderPHIByUF(VPHeaderPHIRecipe *R,
 
   auto InsertPt = std::next(R->getIterator());
   for (unsigned Part = 1; Part != UF; ++Part) {
-    VPRecipeBase *Copy = R->clone();
+    VPRecipeBase *Copy = R->clone(Plan);
     Copy->insertBefore(InsertPt);
     addRecipeForPart(R, Copy, Part);
     if (RdxPhi) {
@@ -275,7 +275,7 @@ void UnrollState::unrollHeaderPHIByUF(VPHeaderPHIRecipe *R,
         if (match(VPI->getOperand(2), m_One())) {
           StartV = VPI->getOperand(1);
         } else {
-          auto *C = VPI->clone();
+          auto *C = VPI->clone(Plan);
           C->setOperand(0, C->getOperand(1));
           C->insertAfter(VPI);
           StartV = C;
@@ -321,7 +321,7 @@ void UnrollState::unrollRecipeByUF(VPRecipeBase &R) {
   // Unroll non-uniform recipes.
   auto InsertPt = std::next(R.getIterator());
   for (unsigned Part = 1; Part != UF; ++Part) {
-    VPRecipeBase *Copy = R.clone();
+    VPRecipeBase *Copy = R.clone(Plan);
     Copy->insertBefore(InsertPt);
     addRecipeForPart(&R, Copy, Part);
 
@@ -682,7 +682,7 @@ cloneForLane(VPlan &Plan, VPBuilder &Builder, Type *IdxTy,
         RepR->getOpcode(), NewOps, /*Mask=*/nullptr, *RepR, *RepR,
         RepR->getDebugLoc(), RepR->getScalarType(), RepR->getUnderlyingInstr());
   } else {
-    New = DefR->clone();
+    New = DefR->clone(Plan);
     for (const auto &[Idx, Op] : enumerate(NewOps)) {
       New->setOperand(Idx, Op);
     }

@@ -1146,7 +1146,7 @@ VPlanTransforms::expandSCEVs(VPlan &Plan, ScalarEvolution &SE) {
       EI++;
       continue;
     }
-    VPIRInstruction::create(I)->insertBefore(EI);
+    VPIRInstruction::create(I, Plan)->insertBefore(EI);
   }
 
   return ExpandedSCEVs;

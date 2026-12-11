@@ -453,7 +453,7 @@ void VPIRBasicBlock::execute(VPTransformState *State) {
 VPIRBasicBlock *VPIRBasicBlock::clone(VPlan &Plan) {
   auto *NewBlock = Plan.createEmptyVPIRBasicBlock(IRBB);
   for (VPRecipeBase &R : Recipes)
-    NewBlock->appendRecipe(R.clone());
+    NewBlock->appendRecipe(R.clone(Plan));
   return NewBlock;
 }
 
@@ -494,7 +494,7 @@ void VPBasicBlock::execute(VPTransformState *State) {
 VPBasicBlock *VPBasicBlock::clone(VPlan &Plan) {
   auto *NewBlock = Plan.createVPBasicBlock(getName());
   for (VPRecipeBase &R : *this)
-    NewBlock->appendRecipe(R.clone());
+    NewBlock->appendRecipe(R.clone(Plan));
   return NewBlock;
 }
 
@@ -1303,7 +1303,7 @@ VPIRBasicBlock *VPlan::createVPIRBasicBlock(BasicBlock *IRBB) {
   auto *VPIRBB = createEmptyVPIRBasicBlock(IRBB);
   for (Instruction &I :
        make_range(IRBB->begin(), IRBB->getTerminator()->getIterator()))
-    VPIRBB->appendRecipe(VPIRInstruction::create(I));
+    VPIRBB->appendRecipe(VPIRInstruction::create(I, *this));
   return VPIRBB;
 }
 
