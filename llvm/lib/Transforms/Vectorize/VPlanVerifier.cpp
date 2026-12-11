@@ -235,6 +235,15 @@ bool VPlanVerifier::verifyVPBasicBlock(const VPBasicBlock *VPBB) {
     RecipeNumbering[&R] = Cnt++;
 
   for (const VPRecipeBase &R : *VPBB) {
+    if (!VPBB->getPlan()->hasAllocated(R)) {
+      errs() << "Recipe ";
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+      R.dump();
+      errs() << " ";
+#endif
+      errs() << "not allocated by its plan!\n";
+      return false;
+    }
     if (isa<VPIRInstruction>(&R) && !isa<VPIRBasicBlock>(VPBB)) {
       errs() << "VPIRInstructions ";
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -541,6 +550,15 @@ bool llvm::verifyVPlanIsValid(const VPlan &Plan) {
   if (Plan.getEntry()->hasPredecessors()) {
     errs() << "VPlan entry block has predecessors\n";
     return false;
+  }
+
+  // Blocks are numbered per plan, so a block of another plan breaks the
+  // dominator tree construction below.
+  for (const VPBlockBase *VPB : vp_depth_first_deep(Plan.getEntry())) {
+    if (VPB->getPlan() != &Plan) {
+      errs() << "Block " << VPB->getName() << " not created by its plan!\n";
+      return false;
+    }
   }
 
   VPDominatorTree VPDT(const_cast<VPlan &>(Plan));

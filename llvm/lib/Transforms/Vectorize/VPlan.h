@@ -5384,6 +5384,13 @@ public:
 
   /// The type of the canonical induction variable of the vector loop.
   Type *getIndexType() const { return VF.getType(); }
+
+  /// Returns true if \p R was allocated by this plan.
+  bool hasAllocated(const VPRecipeBase &R) const {
+    return const_cast<BumpPtrAllocator &>(Allocator)
+        .identifyObject(&R)
+        .has_value();
+  }
 };
 
 inline void *VPRecipeBase::operator new(size_t Size, VPlan &Plan) {

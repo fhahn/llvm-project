@@ -472,6 +472,46 @@ TEST_F(VPVerifierTest, DerivedIVWithStartInLoopRegions) {
 #endif
 }
 
+TEST_F(VPVerifierTest, RecipeNotAllocatedByItsPlan) {
+  VPlan &OtherPlan = getPlan();
+  VPlan &Plan = getPlan();
+  auto *Freeze =
+      new (OtherPlan) VPInstruction(Instruction::Freeze, {Plan.getFalse()});
+  VPBasicBlock *Entry = Plan.getEntry();
+  Entry->appendRecipe(Freeze);
+  VPBlockUtils::connectBlocks(Entry, Plan.getScalarHeader());
+
+#if GTEST_HAS_STREAM_REDIRECTION
+  ::testing::internal::CaptureStderr();
+#endif
+  EXPECT_FALSE(verifyVPlanIsValid(Plan));
+#if GTEST_HAS_STREAM_REDIRECTION
+  EXPECT_TRUE(StringRef(::testing::internal::GetCapturedStderr())
+                  .ends_with("not allocated by its plan!\n"));
+#endif
+  Freeze->eraseFromParent();
+}
+
+TEST_F(VPVerifierTest, BlockNotCreatedByItsPlan) {
+  VPlan &OtherPlan = getPlan();
+  VPlan &Plan = getPlan();
+  VPBasicBlock *VPBB = OtherPlan.createVPBasicBlock("other");
+  VPBasicBlock *Entry = Plan.getEntry();
+  VPBlockUtils::connectBlocks(Entry, VPBB);
+  VPBlockUtils::connectBlocks(VPBB, Plan.getScalarHeader());
+
+#if GTEST_HAS_STREAM_REDIRECTION
+  ::testing::internal::CaptureStderr();
+#endif
+  EXPECT_FALSE(verifyVPlanIsValid(Plan));
+#if GTEST_HAS_STREAM_REDIRECTION
+  EXPECT_STREQ("Block other not created by its plan!\n",
+               ::testing::internal::GetCapturedStderr().c_str());
+#endif
+  VPBlockUtils::disconnectBlocks(Entry, VPBB);
+  VPBlockUtils::disconnectBlocks(VPBB, Plan.getScalarHeader());
+}
+
 TEST_F(VPVerifierTest, testRUN_VPLAN_PASS) {
   VPlan &Plan = getPlan();
   VPIRValue *Zero = Plan.getConstantInt(32, 0);
