@@ -907,7 +907,7 @@ VPlan::~VPlan() {
     delete VPB;
   }
   for (VPValue *VPV : getLiveIns())
-    delete VPV;
+    VPV->~VPValue();
 }
 
 bool VPlan::isExitBlock(VPBlockBase *VPBB) {

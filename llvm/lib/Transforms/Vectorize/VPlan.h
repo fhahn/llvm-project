@@ -40,6 +40,7 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/FMF.h"
 #include "llvm/IR/Operator.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/BlockFrequency.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/InstructionCost.h"
@@ -4973,6 +4974,9 @@ class VPlan {
   /// from IR Values to VPIRValues.
   SmallMapVector<Value *, VPIRValue *, 16> LiveIns;
 
+  /// Allocator for the live-ins in LiveIns.
+  BumpPtrAllocator LiveInAllocator;
+
   /// Blocks allocated and owned by the VPlan. They will be deleted once the
   /// VPlan is destroyed.
   SmallVector<VPBlockBase *> CreatedBlocks;
@@ -5207,9 +5211,9 @@ public:
     auto [It, Inserted] = LiveIns.try_emplace(V);
     if (Inserted) {
       if (auto *CI = dyn_cast<ConstantInt>(V))
-        It->second = new VPConstantInt(CI);
+        It->second = new (LiveInAllocator) VPConstantInt(CI);
       else
-        It->second = new VPIRValue(V);
+        It->second = new (LiveInAllocator) VPIRValue(V);
     }
 
     assert(isa<VPIRValue>(It->second) &&
