@@ -8608,6 +8608,27 @@ void ScalarEvolution::forgetTopmostLoop(const Loop *L) {
   forgetLoop(L->getOutermostLoop());
 }
 
+void ScalarEvolution::forgetLoopAndEnclosingExitCounts(const Loop *L) {
+  forgetLoop(L);
+
+  // Forget the exit counts of enclosing loops exited from L or its exit blocks.
+  // Loops are nested, so stop at the first enclosing loop that is not exited.
+  SmallVector<BasicBlock *> ExitBlocks;
+  L->getUniqueExitBlocks(ExitBlocks);
+  auto IsExited = [&ExitBlocks](const Loop *P) {
+    return any_of(ExitBlocks, [P](BasicBlock *Exit) {
+      return !P->contains(Exit) ||
+             any_of(successors(Exit),
+                    [P](BasicBlock *Succ) { return !P->contains(Succ); });
+    });
+  };
+  for (const Loop *P = L->getParentLoop(); P && IsExited(P);
+       P = P->getParentLoop()) {
+    forgetBackedgeTakenCounts(P, /*Predicated=*/false);
+    forgetBackedgeTakenCounts(P, /*Predicated=*/true);
+  }
+}
+
 void ScalarEvolution::forgetValue(Value *V) {
   Instruction *I = dyn_cast<Instruction>(V);
   if (!I) return;

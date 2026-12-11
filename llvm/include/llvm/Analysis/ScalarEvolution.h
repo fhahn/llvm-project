@@ -1180,6 +1180,12 @@ public:
   // outer loop, such as exit counts for branches.
   LLVM_ABI void forgetTopmostLoop(const Loop *L);
 
+  /// This method should be called by the client when it has changed loop \p L
+  /// and its exit blocks, but not the values of enclosing loops. In addition to
+  /// \p L, it forgets the backedge-taken counts of enclosing loops exited from
+  /// \p L or its exit blocks.
+  LLVM_ABI void forgetLoopAndEnclosingExitCounts(const Loop *L);
+
   /// This method should be called by the client when it has changed a value
   /// in a way that may effect its value, or which may disconnect it from a
   /// def-use chain linking it to a loop.
