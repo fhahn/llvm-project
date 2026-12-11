@@ -453,17 +453,14 @@ public:
   ~VPRecipeBase() override = default;
 
   /// Recipes are created in the VPlan that owns them, using
-  /// `new (Plan) Recipe(...)`. For now, all recipes are allocated with the
-  /// global operator new.
-  static void *operator new(size_t Size, VPlan &Plan) {
-    return ::operator new(Size);
-  }
-  static void operator delete(void *Ptr, VPlan &Plan) {
-    ::operator delete(Ptr);
-  }
+  /// `new (Plan) Recipe(...)`, and are allocated with the plan's allocator.
+  /// Deleting a recipe runs its destructor; its memory is released when the
+  /// plan is destroyed.
+  static void *operator new(size_t Size, VPlan &Plan);
+  static void operator delete(void *Ptr, VPlan &Plan) {}
   static void *operator new(size_t Size) = delete;
   static void operator delete(void *Ptr, size_t Size) {
-    ::operator delete(Ptr);
+    __asan_poison_memory_region(Ptr, Size);
   }
 
   /// Clone the current recipe into \p Plan.
@@ -4955,6 +4952,7 @@ inline const VPRegionBlock *VPRecipeBase::getRegion() const {
 class VPlan {
   friend class VPlanPrinter;
   friend class VPSlotTracker;
+  friend class VPRecipeBase;
 
   /// VPBasicBlock corresponding to the original preheader. Used to place
   /// VPExpandSCEV recipes for expressions used during VPlan execution.
@@ -5001,8 +4999,8 @@ class VPlan {
   /// from IR Values to VPIRValues.
   SmallMapVector<Value *, VPIRValue *, 16> LiveIns;
 
-  /// Allocator for the live-ins in LiveIns.
-  BumpPtrAllocator LiveInAllocator;
+  /// Allocator for the live-ins in LiveIns and the recipes of the plan.
+  BumpPtrAllocator Allocator;
 
   /// Blocks allocated and owned by the VPlan. They will be deleted once the
   /// VPlan is destroyed.
@@ -5231,9 +5229,9 @@ public:
     auto [It, Inserted] = LiveIns.try_emplace(V);
     if (Inserted) {
       if (auto *CI = dyn_cast<ConstantInt>(V))
-        It->second = new (LiveInAllocator) VPConstantInt(CI);
+        It->second = new (Allocator) VPConstantInt(CI);
       else
-        It->second = new (LiveInAllocator) VPIRValue(V);
+        It->second = new (Allocator) VPIRValue(V);
     }
 
     assert(isa<VPIRValue>(It->second) &&
@@ -5387,6 +5385,10 @@ public:
   /// The type of the canonical induction variable of the vector loop.
   Type *getIndexType() const { return VF.getType(); }
 };
+
+inline void *VPRecipeBase::operator new(size_t Size, VPlan &Plan) {
+  return Plan.Allocator.Allocate(Size, Align(alignof(VPRecipeBase)));
+}
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 inline raw_ostream &operator<<(raw_ostream &OS, const VPlan &Plan) {
