@@ -107,7 +107,7 @@ void VPlanTransforms::replaceWideCanonicalIVWithWideIV(
   InductionDescriptor ID =
       InductionDescriptor::getCanonicalIntInduction(CanIVTy, SE);
   VPValue *StepV = Plan.getConstantInt(CanIVTy, 1);
-  auto *NewWideIV = new VPWidenIntOrFpInductionRecipe(
+  auto *NewWideIV = new (Plan) VPWidenIntOrFpInductionRecipe(
       /*IV=*/nullptr, Plan.getZero(CanIVTy), StepV, &Plan.getVF(), ID,
       WideCanIV->getNoWrapFlags(), WideCanIV->getDebugLoc());
   NewWideIV->insertBefore(&*Header->getFirstNonPhi());
@@ -163,7 +163,7 @@ addVPLaneMaskPhiAndUpdateExitBranch(VPlan &Plan) {
   // Now create the ActiveLaneMaskPhi recipe in the main loop using the
   // preheader WideActiveLaneMask instruction.
   auto *LaneMaskPhi =
-      new VPActiveLaneMaskPHIRecipe(EntryALM, DebugLoc::getUnknown());
+      new (Plan) VPActiveLaneMaskPHIRecipe(EntryALM, DebugLoc::getUnknown());
   auto *HeaderVPBB = TopRegion->getEntryBasicBlock();
   LaneMaskPhi->insertBefore(HeaderVPBB->begin());
 
@@ -263,7 +263,7 @@ void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
 
   VPBasicBlock *Header = LoopRegion->getEntryBasicBlock();
   VPBuilder Builder(Header->getFirstNonPhi());
-  auto *WideCanonicalIV = Builder.insert(new VPWidenCanonicalIVRecipe(
+  auto *WideCanonicalIV = Builder.insert(new (Plan) VPWidenCanonicalIVRecipe(
       LoopRegion->getCanonicalIV(),
       VPIRFlags::WrapFlagsTy(/*HasNUW=*/true, /*HasNSW=*/false)));
   VPValue *Mask;
@@ -863,7 +863,7 @@ void VPlanTransforms::materializeUnpacks(VPlan &Plan) {
         if (!NumFirstLaneUsers || NumFirstLaneUsers == Def->getNumUsers())
           continue;
 
-        auto *Unpack = new VPInstruction(VPInstruction::Unpack, {Def});
+        auto *Unpack = new (Plan) VPInstruction(VPInstruction::Unpack, {Def});
         if (R.isPhi())
           Unpack->insertBefore(VPBB->getFirstNonPhi());
         else
@@ -1011,9 +1011,11 @@ VPlanTransforms::materializeAliasMask(VPlan &Plan, VPBasicBlock *AliasCheckVPBB,
     // dependency between the source and the sink. This is not necessary for
     // correctness of the mask, but using the "raw" variant prevents loads
     // depending on the completion of stores.
-    VPWidenIntrinsicRecipe *WARMask = Builder.insert(new VPWidenIntrinsicRecipe(
-        Intrinsic::loop_dependence_war_mask,
-        {Src, Sink, Plan.getConstantInt(AddrType, Check.AccessSize)}, I1Ty));
+    VPWidenIntrinsicRecipe *WARMask =
+        Builder.insert(new (Plan) VPWidenIntrinsicRecipe(
+            Intrinsic::loop_dependence_war_mask,
+            {Src, Sink, Plan.getConstantInt(AddrType, Check.AccessSize)},
+            I1Ty));
 
     if (AliasMask)
       AliasMask = Builder.createAnd(AliasMask, WARMask);

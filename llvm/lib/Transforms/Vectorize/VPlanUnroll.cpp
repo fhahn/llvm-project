@@ -873,7 +873,7 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
     Type *ScalarTy = Phi.getScalarType();
     VPValue *Poison = Plan.getPoison(ScalarTy);
     SmallVector<VPValue *> BVOps(NumLanes, Poison);
-    auto *BV = new VPInstruction(VPInstruction::BuildVector, BVOps);
+    auto *BV = new (Plan) VPInstruction(VPInstruction::BuildVector, BVOps);
     if (!vputils::onlyScalarValuesOrLanesUsed(&Phi))
       BuildVectors.push_back(BV);
     Phi.replaceAllUsesWith(BV);

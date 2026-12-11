@@ -105,7 +105,7 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
                        DL](VPValue *V) -> VPWidenIntrinsicRecipe * {
     if (!V)
       return nullptr;
-    auto *Reverse = new VPWidenIntrinsicRecipe(
+    auto *Reverse = new (*Plan) VPWidenIntrinsicRecipe(
         Intrinsic::experimental_vp_reverse, {V, Plan->getTrue(), &EVL},
         V->getScalarType(), {}, {}, DL);
     Reverse->insertBefore(&CurRecipe);
@@ -114,8 +114,8 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
 
   if (match(&CurRecipe,
             m_MaskedLoad(m_VPValue(Addr), m_RemoveMask(HeaderMask, Mask))))
-    return new VPWidenLoadEVLRecipe(cast<VPWidenLoadRecipe>(CurRecipe), Addr,
-                                    EVL, Mask);
+    return new (*Plan) VPWidenLoadEVLRecipe(cast<VPWidenLoadRecipe>(CurRecipe),
+                                            Addr, EVL, Mask);
 
   if (match(&CurRecipe,
             m_MaskedLoad(m_VPValue(EndPtr),
@@ -123,13 +123,13 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
       match(EndPtr, m_VecEndPtr(m_VPValue(), m_Specific(&Plan->getVF())))) {
     Mask = GetVPReverse(Mask);
     Addr = AdjustEndPtr(EndPtr);
-    auto *LoadR = new VPWidenLoadEVLRecipe(cast<VPWidenLoadRecipe>(CurRecipe),
-                                           Addr, EVL, Mask);
+    auto *LoadR = new (*Plan) VPWidenLoadEVLRecipe(
+        cast<VPWidenLoadRecipe>(CurRecipe), Addr, EVL, Mask);
     LoadR->insertBefore(&CurRecipe);
     VPValue *Poison = Plan->getPoison(LoadR->getScalarType());
-    return new VPWidenIntrinsicRecipe(Intrinsic::vector_splice_left,
-                                      {Poison, LoadR, &EVL},
-                                      LoadR->getScalarType(), {}, {}, DL);
+    return new (*Plan) VPWidenIntrinsicRecipe(
+        Intrinsic::vector_splice_left, {Poison, LoadR, &EVL},
+        LoadR->getScalarType(), {}, {}, DL);
   }
 
   if (match(&CurRecipe,
@@ -145,8 +145,8 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
   VPValue *StoredVal;
   if (match(&CurRecipe, m_MaskedStore(m_VPValue(Addr), m_VPValue(StoredVal),
                                       m_RemoveMask(HeaderMask, Mask))))
-    return new VPWidenStoreEVLRecipe(cast<VPWidenStoreRecipe>(CurRecipe), Addr,
-                                     StoredVal, EVL, Mask);
+    return new (*Plan) VPWidenStoreEVLRecipe(
+        cast<VPWidenStoreRecipe>(CurRecipe), Addr, StoredVal, EVL, Mask);
 
   if (match(&CurRecipe,
             m_MaskedStore(m_VPValue(EndPtr), m_VPValue(StoredVal),
@@ -155,12 +155,12 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
     Mask = GetVPReverse(Mask);
     Addr = AdjustEndPtr(EndPtr);
     VPValue *Poison = Plan->getPoison(StoredVal->getScalarType());
-    auto *SpliceR = new VPWidenIntrinsicRecipe(
+    auto *SpliceR = new (*Plan) VPWidenIntrinsicRecipe(
         Intrinsic::vector_splice_right, {StoredVal, Poison, &EVL},
         StoredVal->getScalarType(), {}, {}, DL);
     SpliceR->insertBefore(&CurRecipe);
-    return new VPWidenStoreEVLRecipe(cast<VPWidenStoreRecipe>(CurRecipe), Addr,
-                                     SpliceR, EVL, Mask);
+    return new (*Plan) VPWidenStoreEVLRecipe(
+        cast<VPWidenStoreRecipe>(CurRecipe), Addr, SpliceR, EVL, Mask);
   }
 
   if (match(&CurRecipe, m_Intrinsic<Intrinsic::experimental_vp_strided_store>(
@@ -176,44 +176,44 @@ static VPRecipeBase *optimizeMaskToEVL(VPValue *HeaderMask,
   if (auto *Rdx = dyn_cast<VPReductionRecipe>(&CurRecipe))
     if (Rdx->isConditional() &&
         match(Rdx->getCondOp(), m_RemoveMask(HeaderMask, Mask)))
-      return new VPReductionEVLRecipe(*Rdx, EVL, Mask);
+      return new (*Plan) VPReductionEVLRecipe(*Rdx, EVL, Mask);
 
   if (auto *Interleave = dyn_cast<VPInterleaveRecipe>(&CurRecipe))
     if (Interleave->getMask() &&
         match(Interleave->getMask(), m_RemoveMask(HeaderMask, Mask)))
-      return new VPInterleaveEVLRecipe(*Interleave, EVL, Mask);
+      return new (*Plan) VPInterleaveEVLRecipe(*Interleave, EVL, Mask);
 
   VPValue *LHS, *RHS;
   if (match(&CurRecipe, m_SelectLike(m_RemoveMask(HeaderMask, Mask),
                                      m_VPValue(LHS), m_VPValue(RHS))))
-    return new VPWidenIntrinsicRecipe(
+    return new (*Plan) VPWidenIntrinsicRecipe(
         Intrinsic::vp_merge, {Mask ? Mask : Plan->getTrue(), LHS, RHS, &EVL},
         LHS->getScalarType(), {}, {}, DL);
 
   if (match(&CurRecipe, m_LastActiveLane(m_Specific(HeaderMask)))) {
     Type *Ty = CurRecipe.getVPSingleValue()->getScalarType();
     VPValue *ZExt = VPBuilder(&CurRecipe).createScalarZExtOrTrunc(&EVL, Ty, DL);
-    return new VPInstruction(
-        Instruction::Sub, {ZExt, Plan->getConstantInt(Ty, 1)},
-        VPIRFlags::getDefaultFlags(Instruction::Sub), {}, DL);
+    return new (*Plan)
+        VPInstruction(Instruction::Sub, {ZExt, Plan->getConstantInt(Ty, 1)},
+                      VPIRFlags::getDefaultFlags(Instruction::Sub), {}, DL);
   }
 
   // lhs | (headermask && rhs) -> vp.merge rhs, true, lhs, evl
   if (match(&CurRecipe,
             m_c_BinaryOr(m_VPValue(LHS),
                          m_LogicalAnd(m_Specific(HeaderMask), m_VPValue(RHS)))))
-    return new VPWidenIntrinsicRecipe(Intrinsic::vp_merge,
-                                      {RHS, Plan->getTrue(), LHS, &EVL},
-                                      LHS->getScalarType(), {}, {}, DL);
+    return new (*Plan) VPWidenIntrinsicRecipe(Intrinsic::vp_merge,
+                                              {RHS, Plan->getTrue(), LHS, &EVL},
+                                              LHS->getScalarType(), {}, {}, DL);
 
   if (auto *IntrR = dyn_cast<VPWidenIntrinsicRecipe>(&CurRecipe))
     if (auto VPID = getVPDivRemIntrinsic(IntrR->getVectorIntrinsicID()))
       if (match(IntrR->getOperand(2), m_RemoveMask(HeaderMask, Mask)))
-        return new VPWidenIntrinsicRecipe(*VPID,
-                                          {IntrR->getOperand(0),
-                                           IntrR->getOperand(1),
-                                           Mask ? Mask : Plan->getTrue(), &EVL},
-                                          IntrR->getScalarType(), {}, {}, DL);
+        return new (*Plan)
+            VPWidenIntrinsicRecipe(*VPID,
+                                   {IntrR->getOperand(0), IntrR->getOperand(1),
+                                    Mask ? Mask : Plan->getTrue(), &EVL},
+                                   IntrR->getScalarType(), {}, {}, DL);
 
   return nullptr;
 }
@@ -244,8 +244,8 @@ optimizeExpressionRecipeToEVL(VPValue *HeaderMask, VPRecipeBase &CurRecipe,
       replace(ExpressionRecipes, R, EVLR);
     }
 
-  auto *NewExpr =
-      new VPExpressionRecipe(Expr->getExpressionType(), ExpressionRecipes);
+  auto *NewExpr = new (*Expr->getParent()->getPlan())
+      VPExpressionRecipe(Expr->getExpressionType(), ExpressionRecipes);
   ExpressionRecipes.back()->replaceAllUsesWith(NewExpr);
   NewExpr->insertBefore(Expr);
   OldRecipes.push_back(Expr);
@@ -289,7 +289,7 @@ void VPlanTransforms::optimizeEVLMasks(VPlan &Plan) {
     VPValue *Mask;
     if (match(U, m_LogicalAnd(m_Specific(HeaderMask), m_VPValue(Mask)))) {
       auto *LogicalAnd = cast<VPInstruction>(U);
-      auto *Merge = new VPWidenIntrinsicRecipe(
+      auto *Merge = new (Plan) VPWidenIntrinsicRecipe(
           Intrinsic::vp_merge, {Plan.getTrue(), Mask, Plan.getFalse(), EVL},
           Mask->getScalarType(), {}, {}, LogicalAnd->getDebugLoc());
       Merge->insertBefore(LogicalAnd);
@@ -308,7 +308,7 @@ void VPlanTransforms::optimizeEVLMasks(VPlan &Plan) {
             m_Poison(), m_VPValue(X), m_Specific(EVL));
       },
       [&Plan, &EVL](auto *X) {
-        return new VPWidenIntrinsicRecipe(
+        return new (Plan) VPWidenIntrinsicRecipe(
             Intrinsic::vector_splice_left,
             {Plan.getPoison(X->getScalarType()), X, EVL}, X->getScalarType(),
             {}, {}, X->getDebugLoc());
@@ -345,7 +345,7 @@ void VPlanTransforms::optimizeEVLMasks(VPlan &Plan) {
                        m_Reverse(m_VPValue(X)), m_Poison(), m_Specific(EVL)))))
       continue;
 
-    auto *VPReverse = new VPWidenIntrinsicRecipe(
+    auto *VPReverse = new (Plan) VPWidenIntrinsicRecipe(
         Intrinsic::experimental_vp_reverse, {X, Plan.getTrue(), EVL},
         X->getScalarType(), {}, {}, R->getDebugLoc());
     VPReverse->insertBefore(R);
@@ -408,7 +408,7 @@ static void fixupVFUsersForEVL(VPlan &Plan, VPValue &EVL) {
           continue;
         VPValue *Imm = Plan.getOrAddLiveIn(
             ConstantInt::getSigned(Type::getInt32Ty(Plan.getContext()), -1));
-        VPWidenIntrinsicRecipe *VPSplice = new VPWidenIntrinsicRecipe(
+        VPWidenIntrinsicRecipe *VPSplice = new (Plan) VPWidenIntrinsicRecipe(
             Intrinsic::experimental_vp_splice,
             {V1, V2, Imm, Plan.getTrue(), PrevEVL, &EVL},
             R.getVPSingleValue()->getScalarType(), {}, {}, R.getDebugLoc());
@@ -509,7 +509,7 @@ void VPlanTransforms::addExplicitVectorLength(
 
   // Create the CurrentIteration recipe in the vector loop.
   auto *CurrentIteration =
-      new VPCurrentIterationPHIRecipe(StartV, DebugLoc::getUnknown());
+      new (Plan) VPCurrentIterationPHIRecipe(StartV, DebugLoc::getUnknown());
   CurrentIteration->insertBefore(Header->begin());
   VPBuilder Builder(Header->getFirstNonPhi());
   // Create the AVL (application vector length), starting from TC -> 0 in steps
@@ -690,7 +690,7 @@ void VPlanTransforms::foldPredicateMerge(VPlan &Plan, VPCostContext &CostCtx) {
         continue;
 
       auto IP = std::next(VPMerge->getIterator());
-      auto *Expr = new VPExpressionRecipe(InLoopOp, VPMerge);
+      auto *Expr = new (Plan) VPExpressionRecipe(InLoopOp, VPMerge);
       Expr->insertBefore(IP);
       VPMerge->replaceAllUsesWith(Expr);
     }
