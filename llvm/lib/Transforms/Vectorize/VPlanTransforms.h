@@ -663,8 +663,9 @@ struct VPlanTransforms {
 
   /// Convert call VPInstructions in \p Plan into widened call, vector
   /// intrinsic or replicate recipes based on a cost comparison via \p CostCtx.
-  /// Returns true if any call was widened.
-  static bool makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
+  /// If any call was widened, make scalarization decisions again, as widened
+  /// calls may only use the first lane of some operands.
+  static void makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
                                         VPRecipeBuilder &RecipeBuilder,
                                         VPCostContext &CostCtx);
 

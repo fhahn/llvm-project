@@ -6331,7 +6331,7 @@ static CallWideningDecision decideCallWidening(VPInstruction &VPI,
   return CallWideningDecision::KindTy::Scalarize;
 }
 
-bool VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
+void VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
                                                 VPRecipeBuilder &RecipeBuilder,
                                                 VPCostContext &CostCtx) {
   bool Widened = false;
@@ -6391,7 +6391,10 @@ bool VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
       VPI.eraseFromParent();
     }
   }
-  return Widened;
+
+  // Widened calls may only use the first lane of some operands.
+  if (Widened)
+    RUN_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, Plan, Range);
 }
 
 void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
