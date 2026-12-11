@@ -431,7 +431,8 @@ static bool canonicalHeaderAndLatch(VPBlockBase *HeaderVPB,
   assert(cast<VPInstruction>(Term)->getOpcode() ==
              VPInstruction::BranchOnCond &&
          "terminator must be a BranchOnCond");
-  auto *Not = new VPInstruction(VPInstruction::Not, {Term->getOperand(0)});
+  auto *Not = new (*HeaderVPB->getPlan())
+      VPInstruction(VPInstruction::Not, {Term->getOperand(0)});
   Not->insertBefore(Term);
   Term->setOperand(0, Not);
   LatchVPBB->swapSuccessors();
@@ -695,7 +696,7 @@ createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
   };
 
   if (IndDesc.getKind() == InductionDescriptor::IK_PtrInduction) {
-    auto *WideIV = new VPWidenPointerInductionRecipe(
+    auto *WideIV = new (Plan) VPWidenPointerInductionRecipe(
         Phi, Start, Step, &Plan.getVFxUF(), IndDesc, DL);
     ReplaceExtractsWithExitingIVValueIfPossible(WideIV);
     return WideIV;
@@ -716,7 +717,7 @@ createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
   // used, so it is safe.
   VPIRFlags Flags = vputils::getFlagsForInduction(IndDesc, PhiR);
 
-  auto *WideIV = new VPWidenIntOrFpInductionRecipe(
+  auto *WideIV = new (Plan) VPWidenIntOrFpInductionRecipe(
       Phi, Start, Step, &Plan.getVF(), IndDesc, Flags, DL);
 
   ReplaceExtractsWithExitingIVValueIfPossible(WideIV);
@@ -952,7 +953,8 @@ bool VPlanTransforms::createHeaderPhiRecipes(
       // first-order recurrences. If there are no users of the intermediate
       // recurrences in the chain, the fixed order recurrence should be
       // modeled directly, enabling more efficient codegen.
-      return new VPFirstOrderRecurrencePHIRecipe(Phi, *Start, *BackedgeValue);
+      return new (Plan)
+          VPFirstOrderRecurrencePHIRecipe(Phi, *Start, *BackedgeValue);
     }
 
     auto InductionIt = Inductions.find(Phi);
@@ -965,8 +967,8 @@ bool VPlanTransforms::createHeaderPhiRecipes(
     if (ConditionalInductionIt != ConditionalInductions.end()) {
       const ConditionalInductionDescriptor &CondID =
           ConditionalInductionIt->second;
-      return new VPConditionalInductionPHIRecipe(*Phi, *Start, *BackedgeValue,
-                                                 CondID.getStepSCEV());
+      return new (Plan) VPConditionalInductionPHIRecipe(
+          *Phi, *Start, *BackedgeValue, CondID.getStepSCEV());
     }
 
     assert(Reductions.contains(Phi) && "only reductions are expected now");
@@ -977,7 +979,7 @@ bool VPlanTransforms::createHeaderPhiRecipes(
     // Will be updated later to >1 if reduction is partial.
     unsigned ScaleFactor = 1;
     bool UseOrderedReductions = !AllowReordering && RdxDesc.isOrdered();
-    return new VPReductionPHIRecipe(
+    return new (Plan) VPReductionPHIRecipe(
         Phi, RdxDesc.getRecurrenceKind(), *Start, *BackedgeValue,
         getReductionStyle(InLoopReductions.contains(Phi), UseOrderedReductions,
                           ScaleFactor),
@@ -1160,7 +1162,7 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
         // need to create an fmul recipe (multiplying the first two operands of
         // the fmuladd together) to use as the vector operand for the fadd
         // reduction.
-        auto *FMulRecipe = new VPInstruction(
+        auto *FMulRecipe = new (Plan) VPInstruction(
             Instruction::FMul,
             {CurrentLink->getOperand(0), CurrentLink->getOperand(1)},
             CurrentLinkI->getFastMathFlags());
@@ -1205,7 +1207,7 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
              "inloop reductions must be unscaled");
       VPValue *CondOp =
           BlendMask ? BlendMask : cast<VPInstruction>(CurrentLink)->getMask();
-      auto *RedRecipe = new VPReductionRecipe(
+      auto *RedRecipe = new (Plan) VPReductionRecipe(
           Kind, FMFs, CurrentLinkI, PreviousLink, VecOp, CondOp,
           getReductionStyle(/*IsInLoop=*/true, PhiR->isOrdered(), 1),
           CurrentLinkI->getDebugLoc());
@@ -2205,7 +2207,7 @@ static bool handleFirstArgMinOrMax(
   if (!WideIV->isCanonical()) {
     VPIRValue *Zero = Plan.getConstantInt(Ty, 0);
     VPIRValue *One = Plan.getConstantInt(Ty, 1);
-    auto *WidenCanIV = new VPWidenIntOrFpInductionRecipe(
+    auto *WidenCanIV = new (Plan) VPWidenIntOrFpInductionRecipe(
         nullptr, Zero, One, WideIV->getVFValue(),
         WideIV->getInductionDescriptor(),
         VPIRFlags::WrapFlagsTy(/*HasNUW=*/true, /*HasNSW=*/false),
@@ -2285,7 +2287,7 @@ static bool handleFirstArgMinOrMax(
   // If we used a new wide canonical IV convert the reduction result back to the
   // original IV scale before the final select.
   if (!WideIV->isCanonical()) {
-    auto *DerivedIVRecipe = new VPDerivedIVRecipe(
+    auto *DerivedIVRecipe = new (Plan) VPDerivedIVRecipe(
         InductionDescriptor::IK_IntInduction,
         nullptr, // No FPBinOp for integer induction
         WideIV->getStartValue(), FinalCanIV, WideIV->getStepValue());

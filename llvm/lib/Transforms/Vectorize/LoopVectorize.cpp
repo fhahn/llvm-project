@@ -5826,7 +5826,7 @@ VPRecipeWithIRFlags *VPRecipeBuilder::tryToWiden(VPInstruction *VPI) {
   case Instruction::URem:
     // If not provably safe, use a masked intrinsic.
     if (CM.isPredicatedInst(I))
-      return new VPWidenIntrinsicRecipe(
+      return new (Plan) VPWidenIntrinsicRecipe(
           getMaskedDivRemIntrinsic(VPI->getOpcode()), VPI->operands(),
           I->getType(), {}, {}, VPI->getDebugLoc());
     [[fallthrough]];
@@ -5850,8 +5850,8 @@ VPRecipeWithIRFlags *VPRecipeBuilder::tryToWiden(VPInstruction *VPI) {
   case Instruction::Xor:
   case Instruction::Freeze:
   case Instruction::ExtractValue:
-    return new VPWidenRecipe(*I, VPI->operandsWithoutMask(), *VPI, *VPI,
-                             VPI->getDebugLoc());
+    return new (Plan) VPWidenRecipe(*I, VPI->operandsWithoutMask(), *VPI, *VPI,
+                                    VPI->getDebugLoc());
   };
 }
 
@@ -5875,8 +5875,9 @@ VPHistogramRecipe *VPRecipeBuilder::widenIfHistogram(VPInstruction *VPI) {
   if (VPValue *Mask = VPI->getMask())
     HGramOps.push_back(Mask);
 
-  return new VPHistogramRecipe(HistInfo->UpdateKind, HGramOps,
-                               cast<VPIRMetadata>(*VPI), VPI->getDebugLoc());
+  return new (Plan)
+      VPHistogramRecipe(HistInfo->UpdateKind, HGramOps,
+                        cast<VPIRMetadata>(*VPI), VPI->getDebugLoc());
 }
 
 std::optional<CompressedPtrInfo>
@@ -5906,14 +5907,14 @@ VPRecipeBuilder::widenCompressedLoadOrStore(VPInstruction *VPI) {
 
   // Note: For expandload we fill masked-off lanes with passthru poison.
   if (VPI->getOpcode() == Instruction::Load)
-    return new VPWidenMemIntrinsicRecipe(
+    return new (Plan) VPWidenMemIntrinsicRecipe(
         Intrinsic::masked_expandload, {Ptr, Mask, Plan.getPoison(AccessTy)},
         AccessTy, Alignment, *VPI, VPI->getDebugLoc());
 
   VPValue *StoredValue = VPI->getOperand(0);
-  return new VPWidenMemIntrinsicRecipe(Intrinsic::masked_compressstore,
-                                       {StoredValue, Ptr, Mask}, AccessTy,
-                                       Alignment, *VPI, VPI->getDebugLoc());
+  return new (Plan) VPWidenMemIntrinsicRecipe(
+      Intrinsic::masked_compressstore, {StoredValue, Ptr, Mask}, AccessTy,
+      Alignment, *VPI, VPI->getDebugLoc());
 }
 
 bool VPRecipeBuilder::replaceWithFinalIfReductionStore(
@@ -5933,9 +5934,9 @@ bool VPRecipeBuilder::replaceWithFinalIfReductionStore(
           VPlanPatternMatch::findSingleUser<VPReductionPHIRecipe>(Val);
       assert((isa<VPIRValue>(Val) || !Rdx || Rdx->getBackedgeValue() == Val) &&
              "Store of reduction thats not the backedge value?");
-      auto *Recipe = new VPReplicateRecipe(
-          SI, {Val, Addr}, true /* IsUniform */, nullptr /*Mask*/, *VPI, *VPI,
-          VPI->getDebugLoc());
+      auto *Recipe = new (Plan)
+          VPReplicateRecipe(SI, {Val, Addr}, true /* IsUniform */,
+                            nullptr /*Mask*/, *VPI, *VPI, VPI->getDebugLoc());
       FinalRedStoresBuilder.insert(Recipe);
     }
     VPI->eraseFromParent();
@@ -6006,11 +6007,11 @@ VPSingleDefRecipe *VPRecipeBuilder::handleReplication(VPInstruction *VPI,
   if (IsUniform) {
     return VPBuilder::createSingleScalarOp(
         VPI->getOpcode(), VPI->operandsWithoutMask(), BlockInMask, *VPI, *VPI,
-        VPI->getDebugLoc(), VPI->getScalarType(), I);
+        VPI->getDebugLoc(), VPI->getScalarType(), I, Plan);
   }
-  auto *Recipe = new VPReplicateRecipe(I, VPI->operandsWithoutMask(),
-                                       /*IsSingleScalar=*/false, BlockInMask,
-                                       *VPI, *VPI, VPI->getDebugLoc());
+  auto *Recipe = new (Plan) VPReplicateRecipe(
+      I, VPI->operandsWithoutMask(),
+      /*IsSingleScalar=*/false, BlockInMask, *VPI, *VPI, VPI->getDebugLoc());
   return Recipe;
 }
 
@@ -6037,9 +6038,9 @@ VPRecipeBuilder::tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
   if (VPI->getOpcode() == Instruction::ExtractValue) {
     bool IsSingleScalar = vputils::isSingleScalar(VPI);
     if (IsSingleScalar || vputils::doesGeneratePerAllLanes(VPI))
-      return new VPReplicateRecipe(
-          Instr, VPI->operandsWithoutMask(), IsSingleScalar,
-          /*Mask=*/nullptr, *VPI, *VPI, VPI->getDebugLoc());
+      return new (Plan)
+          VPReplicateRecipe(Instr, VPI->operandsWithoutMask(), IsSingleScalar,
+                            /*Mask=*/nullptr, *VPI, *VPI, VPI->getDebugLoc());
     return tryToWiden(VPI);
   }
 
@@ -6048,16 +6049,16 @@ VPRecipeBuilder::tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
 
   if (VPI->getOpcode() == Instruction::GetElementPtr) {
     auto *GEP = cast<GetElementPtrInst>(Instr);
-    return new VPWidenGEPRecipe(GEP->getSourceElementType(),
-                                VPI->operandsWithoutMask(), *VPI,
-                                VPI->getDebugLoc(), GEP);
+    return new (Plan) VPWidenGEPRecipe(GEP->getSourceElementType(),
+                                       VPI->operandsWithoutMask(), *VPI,
+                                       VPI->getDebugLoc(), GEP);
   }
 
   if (Instruction::isCast(VPI->getOpcode())) {
     auto *CI = cast<CastInst>(Instr);
-    return new VPWidenCastRecipe(CI->getOpcode(), VPI->getOperand(0),
-                                 VPI->getScalarType(), CI, *VPI, *VPI,
-                                 VPI->getDebugLoc());
+    return new (Plan) VPWidenCastRecipe(CI->getOpcode(), VPI->getOperand(0),
+                                        VPI->getScalarType(), CI, *VPI, *VPI,
+                                        VPI->getDebugLoc());
   }
 
   return tryToWiden(VPI);

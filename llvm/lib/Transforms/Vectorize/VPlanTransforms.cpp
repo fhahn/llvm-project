@@ -420,7 +420,7 @@ static bool sinkScalarOperands(VPlan &Plan) {
             SinkCandidateRepR->getOpcode(), SinkCandidate->operands(),
             /*Mask=*/nullptr, *SinkCandidateRepR, *SinkCandidateRepR,
             SinkCandidate->getDebugLoc(), SinkCandidate->getScalarType(),
-            SinkCandidate->getUnderlyingInstr());
+            SinkCandidate->getUnderlyingInstr(), Plan);
         // TODO: add ".cloned" suffix to name of Clone's VPValue.
       } else {
         Clone = SinkCandidate->clone(Plan);
@@ -845,7 +845,7 @@ static void legalizeAndOptimizeInductions(VPlan &Plan) {
       auto *Clone = VPBuilder::createSingleScalarOp(
           Def->getUnderlyingInstr()->getOpcode(), Def->operands(),
           /*Mask=*/nullptr, *Def, getMetadataOf(Def), DebugLoc::getUnknown(),
-          Def->getScalarType(), Def->getUnderlyingInstr());
+          Def->getScalarType(), Def->getUnderlyingInstr(), Plan);
       Clone->insertAfter(Def);
       Def->replaceAllUsesWith(Clone);
       Def->eraseFromParent();
@@ -1957,7 +1957,7 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
           vputils::getOpcode(RepOrWidenR), RepOrWidenR->operands(),
           /*Mask=*/nullptr, Flags, getMetadataOf(RepOrWidenR),
           DebugLoc::getUnknown(), RepOrWidenR->getScalarType(),
-          RepOrWidenR->getUnderlyingInstr());
+          RepOrWidenR->getUnderlyingInstr(), Plan);
       Clone->insertBefore(RepOrWidenR);
       RepOrWidenR->replaceAllUsesWith(Clone);
       if (vputils::isDeadRecipe(*RepOrWidenR))
@@ -6214,7 +6214,7 @@ void VPlanTransforms::makeScalarizationDecisions(VPlan &Plan, VFRange &Range) {
 
       auto *Recipe = VPBuilder::createSingleScalarOp(
           VPI.getOpcode(), VPI.operandsWithoutMask(), /*Mask=*/nullptr, VPI,
-          VPI, VPI.getDebugLoc(), VPI.getScalarType(), I);
+          VPI, VPI.getDebugLoc(), VPI.getScalarType(), I, Plan);
       Recipe->insertBefore(&VPI);
       VPI.replaceAllUsesWith(Recipe);
       VPI.eraseFromParent();

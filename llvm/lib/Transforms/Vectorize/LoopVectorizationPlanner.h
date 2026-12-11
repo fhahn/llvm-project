@@ -151,7 +151,7 @@ protected:
                                    const VPIRMetadata &MD, DebugLoc DL,
                                    const Twine &Name = "") {
     return tryInsertInstruction(
-        new VPInstruction(Opcode, Operands, {}, MD, DL, Name));
+        new (getPlan()) VPInstruction(Opcode, Operands, {}, MD, DL, Name));
   }
 
 public:
@@ -199,8 +199,9 @@ public:
                               DebugLoc DL = DebugLoc::getUnknown(),
                               const Twine &Name = "", Type *ResultTy = nullptr,
                               const VPIRAttributes &Attrs = {}) {
-    VPInstruction *NewVPInst = tryInsertInstruction(new VPInstruction(
-        Opcode, Operands, Flags, MD, DL, Name, ResultTy, Attrs));
+    VPInstruction *NewVPInst =
+        tryInsertInstruction(new (getPlan()) VPInstruction(
+            Opcode, Operands, Flags, MD, DL, Name, ResultTy, Attrs));
     NewVPInst->setUnderlyingValue(Inst);
     return NewVPInst;
   }
@@ -213,15 +214,15 @@ public:
                               DebugLoc DL = DebugLoc::getUnknown(),
                               const Twine &Name = "") {
     return tryInsertInstruction(
-        new VPInstruction(Opcode, Operands, Flags, {}, DL, Name));
+        new (getPlan()) VPInstruction(Opcode, Operands, Flags, {}, DL, Name));
   }
 
   VPInstruction *createNaryOp(unsigned Opcode, ArrayRef<VPValue *> Operands,
                               Type *ResultTy, const VPIRFlags &Flags = {},
                               DebugLoc DL = DebugLoc::getUnknown(),
                               const Twine &Name = "") {
-    return tryInsertInstruction(
-        new VPInstruction(Opcode, Operands, Flags, {}, DL, Name, ResultTy));
+    return tryInsertInstruction(new (getPlan()) VPInstruction(
+        Opcode, Operands, Flags, {}, DL, Name, ResultTy));
   }
 
   VPInstruction *createFirstActiveLane(ArrayRef<VPValue *> Masks,
@@ -231,7 +232,7 @@ public:
     // within the index type for the default address space.
     VPlan &Plan = getPlan();
     Type *IndexTy = Plan.getDataLayout().getIndexType(Plan.getContext(), 0);
-    return tryInsertInstruction(new VPInstruction(
+    return tryInsertInstruction(new (Plan) VPInstruction(
         VPInstruction::FirstActiveLane, Masks, {}, {}, DL, Name, IndexTy));
   }
 
@@ -242,7 +243,7 @@ public:
     // within the index type for the default address space.
     VPlan &Plan = getPlan();
     Type *IndexTy = Plan.getDataLayout().getIndexType(Plan.getContext(), 0);
-    return tryInsertInstruction(new VPInstruction(
+    return tryInsertInstruction(new (Plan) VPInstruction(
         VPInstruction::LastActiveLane, Masks, {}, {}, DL, Name, IndexTy));
   }
 
@@ -250,8 +251,8 @@ public:
       unsigned Opcode, ArrayRef<VPValue *> Operands,
       VPRecipeWithIRFlags::WrapFlagsTy WrapFlags = {false, false},
       DebugLoc DL = DebugLoc::getUnknown(), const Twine &Name = "") {
-    return tryInsertInstruction(
-        new VPInstruction(Opcode, Operands, WrapFlags, {}, DL, Name));
+    return tryInsertInstruction(new (getPlan()) VPInstruction(
+        Opcode, Operands, WrapFlags, {}, DL, Name));
   }
 
   VPInstruction *createNot(VPValue *Operand,
@@ -271,7 +272,7 @@ public:
                           DebugLoc DL = DebugLoc::getUnknown(),
                           const Twine &Name = "") {
 
-    return tryInsertInstruction(new VPInstruction(
+    return tryInsertInstruction(new (getPlan()) VPInstruction(
         Instruction::BinaryOps::Or, {LHS, RHS},
         VPRecipeWithIRFlags::DisjointFlagsTy(false), {}, DL, Name));
   }
@@ -311,11 +312,11 @@ public:
                               DebugLoc DL = DebugLoc::getUnknown(),
                               const Twine &Name = "",
                               std::optional<VPIRFlags> Flags = std::nullopt) {
-    return tryInsertInstruction(
-        new VPInstruction(Instruction::Select, {Cond, TrueVal, FalseVal},
-                          Flags.value_or(VPIRFlags::getDefaultFlags(
-                              Instruction::Select, TrueVal->getScalarType())),
-                          {}, DL, Name));
+    return tryInsertInstruction(new (getPlan()) VPInstruction(
+        Instruction::Select, {Cond, TrueVal, FalseVal},
+        Flags.value_or(VPIRFlags::getDefaultFlags(Instruction::Select,
+                                                  TrueVal->getScalarType())),
+        {}, DL, Name));
   }
 
   /// Create a new ICmp VPInstruction with predicate \p Pred and operands \p A
@@ -325,8 +326,8 @@ public:
                             const Twine &Name = "") {
     assert(Pred >= CmpInst::FIRST_ICMP_PREDICATE &&
            Pred <= CmpInst::LAST_ICMP_PREDICATE && "invalid predicate");
-    return tryInsertInstruction(
-        new VPInstruction(Instruction::ICmp, {A, B}, Pred, {}, DL, Name));
+    return tryInsertInstruction(new (getPlan()) VPInstruction(
+        Instruction::ICmp, {A, B}, Pred, {}, DL, Name));
   }
 
   /// Create a new FCmp VPInstruction with predicate \p Pred and operands \p A
@@ -336,9 +337,9 @@ public:
                             const Twine &Name = "") {
     assert(Pred >= CmpInst::FIRST_FCMP_PREDICATE &&
            Pred <= CmpInst::LAST_FCMP_PREDICATE && "invalid predicate");
-    return tryInsertInstruction(
-        new VPInstruction(Instruction::FCmp, {A, B},
-                          VPIRFlags(Pred, FastMathFlags()), {}, DL, Name));
+    return tryInsertInstruction(new (getPlan()) VPInstruction(
+        Instruction::FCmp, {A, B}, VPIRFlags(Pred, FastMathFlags()), {}, DL,
+        Name));
   }
 
   /// Create an AnyOf reduction pattern: or-reduce \p ChainOp, freeze the
@@ -366,7 +367,7 @@ public:
                                     GEPNoWrapFlags GEPFlags,
                                     DebugLoc DL = DebugLoc::getUnknown(),
                                     const Twine &Name = "") {
-    return tryInsertInstruction(new VPInstruction(
+    return tryInsertInstruction(new (getPlan()) VPInstruction(
         VPInstruction::PtrAdd, {Ptr, Offset}, GEPFlags, {}, DL, Name));
   }
 
@@ -374,8 +375,8 @@ public:
                                   DebugLoc DL = DebugLoc::getUnknown(),
                                   const Twine &Name = "") {
     return tryInsertInstruction(
-        new VPInstruction(VPInstruction::WidePtrAdd, {Ptr, Offset},
-                          GEPNoWrapFlags::none(), {}, DL, Name));
+        new (getPlan()) VPInstruction(VPInstruction::WidePtrAdd, {Ptr, Offset},
+                                      GEPNoWrapFlags::none(), {}, DL, Name));
   }
 
   /// Create a phi with \p IncomingValues, using the default flags for the
@@ -386,7 +387,7 @@ public:
                          std::optional<VPIRFlags> Flags = std::nullopt,
                          Type *ResultTy = nullptr) {
     Type *ScalarTy = ResultTy ? ResultTy : IncomingValues[0]->getScalarType();
-    return tryInsertInstruction(new VPPhi(
+    return tryInsertInstruction(new (getPlan()) VPPhi(
         IncomingValues,
         Flags.value_or(VPIRFlags::getDefaultFlags(Instruction::PHI, ScalarTy)),
         DL, Name, ResultTy));
@@ -395,7 +396,8 @@ public:
   VPWidenPHIRecipe *createWidenPhi(ArrayRef<VPValue *> IncomingValues,
                                    DebugLoc DL = DebugLoc::getUnknown(),
                                    const Twine &Name = "") {
-    return tryInsertInstruction(new VPWidenPHIRecipe(IncomingValues, DL, Name));
+    return tryInsertInstruction(new (getPlan())
+                                    VPWidenPHIRecipe(IncomingValues, DL, Name));
   }
 
   VPValue *createElementCount(Type *Ty, ElementCount EC) {
@@ -423,15 +425,15 @@ public:
                                      FPMathOperator *FPBinOp, VPValue *Start,
                                      VPValue *Current, VPValue *Step,
                                      const VPIRFlags::WrapFlagsTy &Flags = {}) {
-    return tryInsertInstruction(
-        new VPDerivedIVRecipe(Kind, FPBinOp, Start, Current, Step, Flags));
+    return tryInsertInstruction(new (getPlan()) VPDerivedIVRecipe(
+        Kind, FPBinOp, Start, Current, Step, Flags));
   }
 
   VPInstruction *createScalarCast(Instruction::CastOps Opcode, VPValue *Op,
                                   Type *ResultTy, DebugLoc DL,
                                   std::optional<VPIRFlags> Flags = std::nullopt,
                                   const VPIRMetadata &Metadata = {}) {
-    return tryInsertInstruction(new VPInstruction(
+    return tryInsertInstruction(new (getPlan()) VPInstruction(
         Opcode, Op, Flags.value_or(VPIRFlags::getDefaultFlags(Opcode)),
         Metadata, DL, "", ResultTy, /*Attrs=*/{},
         /*GeneratesSingleScalar=*/true));
@@ -446,8 +448,8 @@ public:
     VPlan &Plan = getPlan();
     SmallVector<VPValue *, 2> Ops(Operands);
     Ops.push_back(Plan.getConstantInt(8 * sizeof(IntrinsicID), IntrinsicID));
-    return tryInsertInstruction(new VPInstruction(VPInstruction::Intrinsic, Ops,
-                                                  {}, {}, DL, Name, ResultTy));
+    return tryInsertInstruction(new (Plan) VPInstruction(
+        VPInstruction::Intrinsic, Ops, {}, {}, DL, Name, ResultTy));
   }
 
   /// Create a scalar llvm.vscale call.
@@ -487,27 +489,28 @@ public:
                                      Type *ResultTy) {
     assert(Op->getScalarType() != ResultTy &&
            "must not create a no-op cast recipe");
-    return tryInsertInstruction(new VPWidenCastRecipe(
+    return tryInsertInstruction(new (getPlan()) VPWidenCastRecipe(
         Opcode, Op, ResultTy, nullptr, VPIRFlags::getDefaultFlags(Opcode)));
   }
 
-  /// Create a single-scalar recipe with \p Opcode and \p Operands without
-  /// inserting it.
+  /// Create a single-scalar recipe with \p Opcode and \p Operands in \p Plan
+  /// without inserting it.
   static VPSingleDefRecipe *
   createSingleScalarOp(unsigned Opcode, ArrayRef<VPValue *> Operands,
                        VPValue *Mask, const VPIRFlags &Flags,
                        const VPIRMetadata &Metadata, DebugLoc DL,
-                       Type *ResultTy, Instruction *UV) {
+                       Type *ResultTy, Instruction *UV, VPlan &Plan) {
     if (Instruction::isCast(Opcode)) {
       assert(!Mask && "Cast cannot be predicated");
-      auto *VPI = new VPInstruction(Opcode, Operands, Flags, Metadata, DL,
-                                    UV->getName(), ResultTy, /*Attrs=*/{},
-                                    /*GeneratesSingleScalar=*/true);
+      auto *VPI =
+          new (Plan) VPInstruction(Opcode, Operands, Flags, Metadata, DL,
+                                   UV->getName(), ResultTy, /*Attrs=*/{},
+                                   /*GeneratesSingleScalar=*/true);
       VPI->setUnderlyingValue(UV);
       return VPI;
     }
-    auto *RepR = new VPReplicateRecipe(UV, Operands, /*IsSingleScalar=*/true,
-                                       Mask, Flags, Metadata, DL);
+    auto *RepR = new (Plan) VPReplicateRecipe(
+        UV, Operands, /*IsSingleScalar=*/true, Mask, Flags, Metadata, DL);
     assert(RepR->getScalarType() == ResultTy && "unexpected result type");
     return RepR;
   }
@@ -516,20 +519,20 @@ public:
   createScalarIVSteps(Instruction::BinaryOps InductionOpcode,
                       FPMathOperator *FPBinOp, VPValue *IV, VPValue *Step,
                       VPValue *VF, DebugLoc DL) {
-    return tryInsertInstruction(new VPScalarIVStepsRecipe(
+    return tryInsertInstruction(new (getPlan()) VPScalarIVStepsRecipe(
         IV, Step, VF, InductionOpcode,
         FPBinOp ? FPBinOp->getFastMathFlags() : FastMathFlags(), DL));
   }
 
   VPExpandSCEVRecipe *createExpandSCEV(const SCEV *Expr) {
-    return tryInsertInstruction(new VPExpandSCEVRecipe(Expr));
+    return tryInsertInstruction(new (getPlan()) VPExpandSCEVRecipe(Expr));
   }
 
   VPVectorPointerRecipe *
   createVectorPointer(VPValue *Ptr, Type *SourceElementTy, VPValue *Stride,
                       GEPNoWrapFlags GEPFlags, DebugLoc DL) {
-    return tryInsertInstruction(
-        new VPVectorPointerRecipe(Ptr, SourceElementTy, Stride, GEPFlags, DL));
+    return tryInsertInstruction(new (getPlan()) VPVectorPointerRecipe(
+        Ptr, SourceElementTy, Stride, GEPFlags, DL));
   }
 
   /// Create a vector pointer recipe for a consecutive memory access to \p Ptr
@@ -547,9 +550,9 @@ public:
       GEPNoWrapFlags ReverseFlags = Plan.hasTailFolded()
                                         ? GEPNoWrapFlags::none()
                                         : Flags.withoutNoUnsignedWrap();
-      return tryInsertInstruction(
-          new VPVectorEndPointerRecipe(Ptr, &Plan.getVF(), SourceElementTy,
-                                       /*Stride=*/-1, ReverseFlags, DL));
+      return tryInsertInstruction(new (Plan) VPVectorEndPointerRecipe(
+          Ptr, &Plan.getVF(), SourceElementTy,
+          /*Stride=*/-1, ReverseFlags, DL));
     }
     Type *StrideTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
     VPValue *StrideOne = Plan.getConstantInt(StrideTy, 1);
@@ -561,14 +564,14 @@ public:
                        ArrayRef<VPValue *> CallArguments, Type *Ty,
                        const VPIRFlags &Flags = {}, const VPIRMetadata &MD = {},
                        DebugLoc DL = DebugLoc::getUnknown()) {
-    return tryInsertInstruction(new VPWidenIntrinsicRecipe(
+    return tryInsertInstruction(new (getPlan()) VPWidenIntrinsicRecipe(
         VectorIntrinsicID, CallArguments, Ty, Flags, MD, DL));
   }
 
   VPWidenMemIntrinsicRecipe *createWidenMemIntrinsic(
       Intrinsic::ID VectorIntrinsicID, ArrayRef<VPValue *> CallArguments,
       Type *Ty, Align Alignment, const VPIRMetadata &MD, DebugLoc DL) {
-    return tryInsertInstruction(new VPWidenMemIntrinsicRecipe(
+    return tryInsertInstruction(new (getPlan()) VPWidenMemIntrinsicRecipe(
         VectorIntrinsicID, CallArguments, Ty, Alignment, MD, DL));
   }
 
@@ -579,7 +582,7 @@ public:
                                      Align Alignment,
                                      const VPIRMetadata &Metadata,
                                      DebugLoc DL) {
-    return tryInsertInstruction(new VPWidenLoadRecipe(
+    return tryInsertInstruction(new (getPlan()) VPWidenLoadRecipe(
         Load, Addr, Mask, Consecutive, Alignment, Metadata, DL));
   }
 
@@ -590,7 +593,7 @@ public:
                                        bool Consecutive, Align Alignment,
                                        const VPIRMetadata &Metadata,
                                        DebugLoc DL) {
-    return tryInsertInstruction(new VPWidenStoreRecipe(
+    return tryInsertInstruction(new (getPlan()) VPWidenStoreRecipe(
         Store, Addr, StoredVal, Mask, Consecutive, Alignment, Metadata, DL));
   }
 
