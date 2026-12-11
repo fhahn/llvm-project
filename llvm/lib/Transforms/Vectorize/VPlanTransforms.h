@@ -675,8 +675,8 @@ struct VPlanTransforms {
 
   /// Wrap reduction operations and their vp.merge in expression recipes when
   /// the merge is expected to be folded, to better model the cost and register
-  /// pressure of the \p Plan.
-  static void foldPredicateMerge(VPlan &Plan, VPCostContext &CostCtx);
+  /// pressure of the \p Plan. The cost of \p Plan is computed using \p CM.
+  static void foldPredicateMerge(VPlan &Plan, LoopVectorizationCostModel &CM);
 };
 
 } // namespace llvm

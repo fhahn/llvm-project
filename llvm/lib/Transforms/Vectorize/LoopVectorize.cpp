@@ -360,6 +360,9 @@ public:
         TheLoop(L), PSE(PSE), LI(LI), Legal(Legal), TTI(TTI), TLI(TLI), AC(AC),
         ORE(ORE), GetBFI(GetBFI), TheFunction(F), InterleaveInfo(IAI) {}
 
+  /// Returns the VF selection state independent of cost-modeling decisions.
+  VFSelectionContext &getConfig() const { return Config; }
+
   /// \return An upper bound for the vectorization factors (both fixed and
   /// scalable). If the factors are 0, vectorization and interleaving should be
   /// avoided up front.
@@ -2697,8 +2700,7 @@ void LoopVectorizationPlanner::emitInvalidCostRemarks(
       if (VF.isScalar())
         continue;
 
-      VPCostContext CostCtx(*TLI, *Plan, *CM, Config,
-                            /*ReusePrintingSlotTracker=*/true);
+      VPCostContext CostCtx(*Plan, *CM, /*ReusePrintingSlotTracker=*/true);
       precomputeCosts(*Plan, VF, CostCtx);
       auto Iter = vp_depth_first_deep(Plan->getVectorLoopRegion()->getEntry());
       for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(Iter)) {
@@ -3437,11 +3439,9 @@ LoopVectorizationPlanner::selectInterleaveCount(VPlan &Plan, ElementCount VF,
       LLVM_DEBUG(dbgs() << "LV: Not interleaving due to replicator region.\n");
       return 1;
     }
-    VPCostContext LatencyCtx(*TLI, Plan, *CM, Config,
-                             /*ReusePrintingSlotTracker=*/true);
+    VPCostContext LatencyCtx(Plan, *CM, /*ReusePrintingSlotTracker=*/true);
     LatencyCtx.CostKind = TTI::TCK_Latency;
-    VPCostContext ThroughputCtx(*TLI, Plan, *CM, Config,
-                                /*ReusePrintingSlotTracker=*/true);
+    VPCostContext ThroughputCtx(Plan, *CM, /*ReusePrintingSlotTracker=*/true);
     ThroughputCtx.CostKind = TTI::TCK_RecipThroughput;
     // Find the largest interleave count that will help with reducing stalls.
     unsigned StallsIC = 1;
@@ -5183,12 +5183,10 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
   return true;
 }
 
-VPCostContext::VPCostContext(const TargetLibraryInfo &TLI, const VPlan &Plan,
-                             LoopVectorizationCostModel &CM,
-                             VFSelectionContext &Config,
+VPCostContext::VPCostContext(const VPlan &Plan, LoopVectorizationCostModel &CM,
                              bool ReusePrintingSlotTracker)
-    : Opts(Config.getOpts()), TTI(Config.getTTI()), TLI(TLI),
-      LLVMCtx(Plan.getContext()), CM(CM), Config(Config),
+    : Opts(CM.getConfig().getOpts()), TTI(CM.getConfig().getTTI()),
+      TLI(*CM.TLI), LLVMCtx(Plan.getContext()), CM(CM), Config(CM.getConfig()),
       CostKind(Config.CostKind), PSE(Config.getPSE()), L(Config.getLoop()) {
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   if (ReusePrintingSlotTracker)
@@ -5328,8 +5326,7 @@ InstructionCost
 LoopVectorizationPlanner::cost(VPlan &Plan, ElementCount VF,
                                VPRegisterUsage *RU,
                                LoopVectorizationCostModel &PlanCM) const {
-  VPCostContext CostCtx(*TLI, Plan, PlanCM, Config,
-                        /*ReusePrintingSlotTracker=*/true);
+  VPCostContext CostCtx(Plan, PlanCM, /*ReusePrintingSlotTracker=*/true);
   InstructionCost Cost = precomputeCosts(Plan, VF, CostCtx);
   LLVM_DEBUG(dbgs() << "Precomputed costs for VF " << VF << ": " << Cost
                     << '\n');
@@ -6254,8 +6251,7 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
       RUN_VPLAN_PASS(VPlanTransforms::addExplicitVectorLength, *Plan,
                      Config.getMaxSafeElements());
       RUN_VPLAN_PASS(VPlanTransforms::optimizeEVLMasks, *Plan);
-      VPCostContext CostCtx(*TLI, *Plan, *CM, Config);
-      RUN_VPLAN_PASS(VPlanTransforms::foldPredicateMerge, *Plan, CostCtx);
+      RUN_VPLAN_PASS(VPlanTransforms::foldPredicateMerge, *Plan, *CM);
     }
 
     if (auto P =
@@ -6378,7 +6374,7 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   RUN_VPLAN_PASS(VPlanTransforms::createInLoopReductionRecipes, *Plan,
                  Range.Start);
 
-  VPCostContext CostCtx(*TLI, *Plan, PlanCM, Config);
+  VPCostContext CostCtx(*Plan, PlanCM);
 
   RUN_VPLAN_PASS(VPlanTransforms::makeMemOpWideningDecisions, *Plan, Range,
                  RecipeBuilder, CostCtx);
@@ -7658,7 +7654,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
         Hints.getForce() == LoopVectorizeHints::FK_Enabled;
     assert((IsInnerLoop || ForceVectorization) &&
            "Outer loops must be forced to vectorize");
-    VPCostContext CostCtx(*TLI, *BestPlanPtr, LVP.getCostModel(), Config,
+    VPCostContext CostCtx(*BestPlanPtr, LVP.getCostModel(),
                           /*ReusePrintingSlotTracker=*/true);
     if (!ForceVectorization &&
         !isOutsideLoopWorkProfitable(Checks, VF, L, PSE, CostCtx, *BestPlanPtr,

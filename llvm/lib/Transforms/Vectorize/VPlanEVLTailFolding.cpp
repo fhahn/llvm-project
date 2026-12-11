@@ -646,9 +646,12 @@ void VPlanTransforms::convertEVLExitCond(VPlan &Plan) {
       0, Builder.createICmp(CmpInst::ICMP_EQ, AVLNext, Plan.getZero(AVLTy)));
 }
 
-void VPlanTransforms::foldPredicateMerge(VPlan &Plan, VPCostContext &CostCtx) {
+void VPlanTransforms::foldPredicateMerge(VPlan &Plan,
+                                         LoopVectorizationCostModel &CM) {
   if (Plan.hasScalarVFOnly())
     return;
+
+  VPCostContext CostCtx(Plan, CM);
 
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getVectorLoopRegion()))) {

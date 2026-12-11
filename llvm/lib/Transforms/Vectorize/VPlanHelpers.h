@@ -294,8 +294,7 @@ struct VPCostContext {
   /// Number of predicated stores in the VPlan, computed on demand.
   std::optional<unsigned> NumPredStores;
 
-  VPCostContext(const TargetLibraryInfo &TLI, const VPlan &Plan,
-                LoopVectorizationCostModel &CM, VFSelectionContext &Config,
+  VPCostContext(const VPlan &Plan, LoopVectorizationCostModel &CM,
                 bool ReusePrintingSlotTracker = false);
 
   /// Return the cost for \p UI with \p VF using the legacy cost model as
