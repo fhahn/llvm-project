@@ -5,8 +5,8 @@
 ; RUN:     -vplan-print-before=hoistPredicatedLoads %s 2>&1 | FileCheck --check-prefix=MAX-BW %s
 
 ; With -tail-folding-policy=must-fold-tail, the tail is folded and all members
-; are masked. IC 3 is needed, as the trip count is a multiple of VF * IC
-; otherwise and the tail is not folded.
+; are masked, so no copies are created. IC 3 is needed, as the trip count is a
+; multiple of VF * IC otherwise and the tail is not folded.
 ; RUN: opt -passes=loop-vectorize -force-vector-interleave=3 \
 ; RUN:     -enable-masked-interleaved-mem-accesses -tail-folding-policy=must-fold-tail \
 ; RUN:     -mtriple=x86_64-- -disable-output -vplan-print-before=hoistPredicatedLoads \
@@ -14,10 +14,13 @@
 
 ; REQUIRES: asserts
 
+; hoistPredicatedLoads runs on the original VPlan and all copies.
+
 @src = global [4095 x i64] zeroinitializer, align 8
 
 ; The cost model chooses gathers and scatters for both interleave groups. The
-; load of the last member may access @src out of bounds and is masked.
+; load of the last member may access @src out of bounds and is masked, so the
+; alternative plan only forms the interleave group of the stores.
 define void @load_group_with_masked_member(ptr noalias %dst, ptr noalias %c) #0 {
 ; CHECK-LABEL: VPlan for loop in 'load_group_with_masked_member' before VPlanTransforms::hoistPredicatedLoads@3
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
@@ -30,7 +33,13 @@ define void @load_group_with_masked_member(ptr noalias %dst, ptr noalias %c) #0 
 ; CHECK:         WIDEN store ir<%gep.dst.2>, ir<%p.2>, align 8
 ; CHECK:         WIDEN store ir<%gep.dst.3>, ir<%p.3>, align 8
 ; CHECK-NOT:     INTERLEAVE-GROUP
-; CHECK:       scalar.ph:
+; CHECK-LABEL: VPlan for loop in 'load_group_with_masked_member' before VPlanTransforms::hoistPredicatedLoads@4
+; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
+; CHECK:         WIDEN ir<%l.0> = load ir<%gep.src.0>, align 8
+; CHECK:         WIDEN ir<%l.1> = load ir<%gep.src.1>, align 8
+; CHECK:         WIDEN ir<%l.2> = load ir<%gep.src.2>, align 8
+; CHECK:         WIDEN ir<%l.3> = load ir<%gep.src.3>, ir<%cmp>, align 8
+; CHECK:         INTERLEAVE-GROUP with factor 4, ir<%gep.dst.0>
 ; CHECK-NOT:     VPlan for loop in 'load_group_with_masked_member'
 ;
 ; FOLD-LABEL: VPlan for loop in 'load_group_with_masked_member' before VPlanTransforms::hoistPredicatedLoads@3
@@ -85,7 +94,7 @@ exit:
 }
 
 ; The cost model chooses gathers and scatters for both interleave groups. Their
-; members have different types.
+; members have different types, so no alternative plan is built.
 define void @groups_with_different_member_types(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-LABEL: VPlan for loop in 'groups_with_different_member_types' before VPlanTransforms::hoistPredicatedLoads@3
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
@@ -133,7 +142,7 @@ exit:
 }
 
 ; The cost model chooses gathers and scatters for both interleave groups. Their
-; factor does not match VF 4.
+; factor does not match VF 4, so no alternative plan is built.
 define void @groups_with_factor_8(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-LABEL: VPlan for loop in 'groups_with_factor_8' before VPlanTransforms::hoistPredicatedLoads@3
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
@@ -197,13 +206,23 @@ exit:
 }
 
 ; The cost model chooses scatters for both interleave groups. The group with
-; factor 4 could be narrowed for VF 4 and the group with factor 8 for VF 8.
+; factor 4 could be narrowed for VF 4 and the group with factor 8 for VF 8, so
+; an alternative plan is built for each of the two VFs.
 define void @groups_with_factor_4_and_8(ptr noalias %dst.a, ptr noalias %dst.b, ptr noalias %src) #0 {
 ; MAX-BW-LABEL: VPlan for loop in 'groups_with_factor_4_and_8' before VPlanTransforms::hoistPredicatedLoads@3
 ; MAX-BW-NEXT:  VPlan 'Initial VPlan for VF={4,8},UF>=1' {
 ; MAX-BW:         WIDEN store ir<%gep.a.0>, ir<%l>, align 8
 ; MAX-BW:         WIDEN store ir<%gep.b.0>, ir<%t>, align 4
 ; MAX-BW-NOT:     INTERLEAVE-GROUP
+; MAX-BW-LABEL: VPlan for loop in 'groups_with_factor_4_and_8' before VPlanTransforms::hoistPredicatedLoads@4
+; MAX-BW-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
+; MAX-BW:         INTERLEAVE-GROUP with factor 4, ir<%gep.a.0>
+; MAX-BW:         WIDEN store ir<%gep.b.0>, ir<%t>, align 4
+; MAX-BW-NOT:     INTERLEAVE-GROUP
+; MAX-BW-LABEL: VPlan for loop in 'groups_with_factor_4_and_8' before VPlanTransforms::hoistPredicatedLoads@5
+; MAX-BW-NEXT:  VPlan 'Initial VPlan for VF={8},UF>=1' {
+; MAX-BW:         WIDEN store ir<%gep.a.0>, ir<%l>, align 8
+; MAX-BW:         INTERLEAVE-GROUP with factor 8, ir<%gep.b.0>
 ; MAX-BW-NOT:     VPlan for loop in 'groups_with_factor_4_and_8'
 ;
 entry:
@@ -258,4 +277,69 @@ exit:
   ret void
 }
 
+; The call is widened using its vector variant for VF 4 and scalarized for VF 8,
+; which removes VF 8 from the VPlan for VFs 4 and 8 after its alternative plan
+; for VF 8 was built. That alternative plan is dropped; the VPlan built for VF 8
+; builds it again.
+define void @alternative_plan_for_vf_removed_later(ptr noalias %dst, ptr noalias %src) #0 {
+; CHECK-LABEL: VPlan for loop in 'alternative_plan_for_vf_removed_later' before VPlanTransforms::hoistPredicatedLoads@3
+; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
+; CHECK:         WIDEN-CALL ir<%c> = call @foo(ir<%l>) (using library function: foo_vec4)
+; CHECK:         WIDEN store ir<%gep.0>, ir<%c>, align 4
+; CHECK-NOT:     INTERLEAVE-GROUP
+; CHECK-LABEL: VPlan for loop in 'alternative_plan_for_vf_removed_later' before VPlanTransforms::hoistPredicatedLoads@4
+; CHECK-NEXT:  VPlan 'Initial VPlan for VF={8},UF>=1' {
+; CHECK:         REPLICATE ir<%c> = call @foo(ir<%l>)
+; CHECK:         WIDEN store ir<%gep.0>, ir<%c>, align 4
+; CHECK-NOT:     INTERLEAVE-GROUP
+; CHECK-LABEL: VPlan for loop in 'alternative_plan_for_vf_removed_later' before VPlanTransforms::hoistPredicatedLoads@5
+; CHECK-NEXT:  VPlan 'Initial VPlan for VF={8},UF>=1' {
+; CHECK:         REPLICATE ir<%c> = call @foo(ir<%l>)
+; CHECK:         INTERLEAVE-GROUP with factor 8, ir<%gep.0>
+; CHECK-NOT:     VPlan for loop in 'alternative_plan_for_vf_removed_later'
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src = getelementptr inbounds nuw i32, ptr %src, i64 %iv
+  %l = load i32, ptr %gep.src, align 4
+  %c = call i32 @foo(i32 %l) #1
+  %base = shl nuw nsw i64 %iv, 3
+  %gep.0 = getelementptr inbounds nuw i32, ptr %dst, i64 %base
+  store i32 %c, ptr %gep.0, align 4
+  %off.1 = or disjoint i64 %base, 1
+  %gep.1 = getelementptr inbounds nuw i32, ptr %dst, i64 %off.1
+  store i32 %c, ptr %gep.1, align 4
+  %off.2 = or disjoint i64 %base, 2
+  %gep.2 = getelementptr inbounds nuw i32, ptr %dst, i64 %off.2
+  store i32 %c, ptr %gep.2, align 4
+  %off.3 = or disjoint i64 %base, 3
+  %gep.3 = getelementptr inbounds nuw i32, ptr %dst, i64 %off.3
+  store i32 %c, ptr %gep.3, align 4
+  %off.4 = or disjoint i64 %base, 4
+  %gep.4 = getelementptr inbounds nuw i32, ptr %dst, i64 %off.4
+  store i32 %c, ptr %gep.4, align 4
+  %off.5 = or disjoint i64 %base, 5
+  %gep.5 = getelementptr inbounds nuw i32, ptr %dst, i64 %off.5
+  store i32 %c, ptr %gep.5, align 4
+  %off.6 = or disjoint i64 %base, 6
+  %gep.6 = getelementptr inbounds nuw i32, ptr %dst, i64 %off.6
+  store i32 %c, ptr %gep.6, align 4
+  %off.7 = or disjoint i64 %base, 7
+  %gep.7 = getelementptr inbounds nuw i32, ptr %dst, i64 %off.7
+  store i32 %c, ptr %gep.7, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1024
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+declare i32 @foo(i32)
+declare <4 x i32> @foo_vec4(<4 x i32>)
+
 attributes #0 = { "min-legal-vector-width"="0" "target-cpu"="skylake-avx512" }
+attributes #1 = { "vector-function-abi-variant"="_ZGV_LLVM_N4v_foo(foo_vec4)" }

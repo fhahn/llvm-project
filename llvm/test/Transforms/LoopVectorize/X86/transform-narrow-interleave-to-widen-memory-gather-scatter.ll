@@ -9,72 +9,71 @@ target triple = "x86_64-unknown-linux"
 define void @test_8xi32_gather_scatter(ptr noalias %out, ptr noalias %in, i64 %n) #0 {
 ; CHECK-LABEL: define void @test_8xi32_gather_scatter(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:  [[ITER_CHECK:.*:]]
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 8
-; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; CHECK:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; CHECK-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 32
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 7
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <8 x i64> [ <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw nsw <8 x i64> [[VEC_IND]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP1]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; CHECK-NEXT:    [[TMP2:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER]], splat (i32 3)
-; CHECK-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP1]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP2]], <8 x ptr> align 4 [[WIDE_GEP1]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP3:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 1)
-; CHECK-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP3]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER3:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP2]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; CHECK-NEXT:    [[TMP4:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER3]], splat (i32 3)
-; CHECK-NEXT:    [[WIDE_GEP4:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP3]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP4]], <8 x ptr> align 4 [[WIDE_GEP4]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP5:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 2)
-; CHECK-NEXT:    [[WIDE_GEP5:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP5]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER6:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP5]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; CHECK-NEXT:    [[TMP6:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER6]], splat (i32 3)
-; CHECK-NEXT:    [[WIDE_GEP7:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP5]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP6]], <8 x ptr> align 4 [[WIDE_GEP7]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP7:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP8:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP7]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER9:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP8]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; CHECK-NEXT:    [[TMP8:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER9]], splat (i32 3)
-; CHECK-NEXT:    [[WIDE_GEP10:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP7]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP8]], <8 x ptr> align 4 [[WIDE_GEP10]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP9:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 4)
-; CHECK-NEXT:    [[WIDE_GEP11:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP9]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER12:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP11]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; CHECK-NEXT:    [[TMP10:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER12]], splat (i32 3)
-; CHECK-NEXT:    [[WIDE_GEP13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP9]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP10]], <8 x ptr> align 4 [[WIDE_GEP13]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP11:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 5)
-; CHECK-NEXT:    [[WIDE_GEP14:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP11]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER15:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP14]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; CHECK-NEXT:    [[TMP12:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER15]], splat (i32 3)
-; CHECK-NEXT:    [[WIDE_GEP16:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP11]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP12]], <8 x ptr> align 4 [[WIDE_GEP16]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 6)
-; CHECK-NEXT:    [[WIDE_GEP17:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP13]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER18:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP17]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; CHECK-NEXT:    [[TMP14:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER18]], splat (i32 3)
-; CHECK-NEXT:    [[WIDE_GEP19:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP13]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP14]], <8 x ptr> align 4 [[WIDE_GEP19]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP15:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 7)
-; CHECK-NEXT:    [[WIDE_GEP20:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], <8 x i64> [[TMP15]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER21:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[WIDE_GEP20]], <8 x i1> splat (i1 true), <8 x i32> poison)
-; CHECK-NEXT:    [[TMP16:%.*]] = add nsw <8 x i32> [[WIDE_MASKED_GATHER21]], splat (i32 3)
-; CHECK-NEXT:    [[WIDE_GEP22:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], <8 x i64> [[TMP15]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> [[TMP16]], <8 x ptr> align 4 [[WIDE_GEP22]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
-; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <8 x i64> [[VEC_IND]], splat (i64 8)
-; CHECK-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[TMP1]], 3
+; CHECK-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP2]], 3
+; CHECK-NEXT:    [[TMP7:%.*]] = shl nuw nsw i64 [[TMP3]], 3
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP7]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP8]], align 4
+; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <8 x i32>, ptr [[TMP9]], align 4
+; CHECK-NEXT:    [[WIDE_LOAD3:%.*]] = load <8 x i32>, ptr [[TMP10]], align 4
+; CHECK-NEXT:    [[WIDE_LOAD4:%.*]] = load <8 x i32>, ptr [[TMP11]], align 4
+; CHECK-NEXT:    [[TMP12:%.*]] = add nsw <8 x i32> [[WIDE_LOAD]], splat (i32 3)
+; CHECK-NEXT:    [[TMP13:%.*]] = add nsw <8 x i32> [[WIDE_LOAD2]], splat (i32 3)
+; CHECK-NEXT:    [[TMP14:%.*]] = add nsw <8 x i32> [[WIDE_LOAD3]], splat (i32 3)
+; CHECK-NEXT:    [[TMP15:%.*]] = add nsw <8 x i32> [[WIDE_LOAD4]], splat (i32 3)
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP7]]
+; CHECK-NEXT:    store <8 x i32> [[TMP12]], ptr [[TMP16]], align 4
+; CHECK-NEXT:    store <8 x i32> [[TMP13]], ptr [[TMP17]], align 4
+; CHECK-NEXT:    store <8 x i32> [[TMP14]], ptr [[TMP18]], align 4
+; CHECK-NEXT:    store <8 x i32> [[TMP15]], ptr [[TMP19]], align 4
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
-; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; CHECK:       [[VEC_EPILOG_ITER_CHECK]]:
+; CHECK-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 8
+; CHECK-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3:![0-9]+]]
+; CHECK:       [[VEC_EPILOG_PH]]:
+; CHECK-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; CHECK-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX5:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT7:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP21:%.*]] = shl nuw nsw i64 [[INDEX5]], 3
+; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[TMP21]]
+; CHECK-NEXT:    [[WIDE_LOAD6:%.*]] = load <8 x i32>, ptr [[TMP22]], align 4
+; CHECK-NEXT:    [[TMP23:%.*]] = add nsw <8 x i32> [[WIDE_LOAD6]], splat (i32 3)
+; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[TMP21]]
+; CHECK-NEXT:    store <8 x i32> [[TMP23]], ptr [[TMP24]], align 4
+; CHECK-NEXT:    [[INDEX_NEXT7]] = add nuw i64 [[INDEX5]], 1
+; CHECK-NEXT:    [[TMP25:%.*]] = icmp eq i64 [[INDEX_NEXT7]], [[N]]
+; CHECK-NEXT:    br i1 [[TMP25]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; CHECK:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br i1 true, [[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; CHECK:       [[VEC_EPILOG_SCALAR_PH]]:
 ;
 entry:
   br label %loop
@@ -202,7 +201,7 @@ define void @test_8xi32_gather_scatter_mismatched_ops(ptr noalias %out, ptr noal
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <8 x i64> [[VEC_IND]], splat (i64 8)
 ; CHECK-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -313,7 +312,7 @@ define void @test_8xi32_gather_scatter_512_bit_regs(ptr noalias %out, ptr noalia
 ; CHECK-NEXT:    store <32 x i32> [[INTERLEAVED_VEC]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP19:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP19]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP19]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -384,72 +383,71 @@ exit:
 define void @test_8xi64_gather_scatter_512_bit_regs(ptr noalias %out, ptr noalias %in, i64 %n) #1 {
 ; CHECK-LABEL: define void @test_8xi64_gather_scatter_512_bit_regs(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:  [[ITER_CHECK:.*:]]
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 8
-; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; CHECK:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; CHECK-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 32
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 7
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <8 x i64> [ <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw nsw <8 x i64> [[VEC_IND]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <8 x i64> [[TMP1]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <8 x i64> @llvm.masked.gather.v8i64.v8p0(<8 x ptr> align 8 [[WIDE_GEP]], <8 x i1> splat (i1 true), <8 x i64> poison)
-; CHECK-NEXT:    [[TMP2:%.*]] = add nsw <8 x i64> [[WIDE_MASKED_GATHER]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <8 x i64> [[TMP1]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i64.v8p0(<8 x i64> [[TMP2]], <8 x ptr> align 8 [[WIDE_GEP1]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP3:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 1)
-; CHECK-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <8 x i64> [[TMP3]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER3:%.*]] = call <8 x i64> @llvm.masked.gather.v8i64.v8p0(<8 x ptr> align 8 [[WIDE_GEP2]], <8 x i1> splat (i1 true), <8 x i64> poison)
-; CHECK-NEXT:    [[TMP4:%.*]] = add nsw <8 x i64> [[WIDE_MASKED_GATHER3]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP4:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <8 x i64> [[TMP3]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i64.v8p0(<8 x i64> [[TMP4]], <8 x ptr> align 8 [[WIDE_GEP4]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP5:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 2)
-; CHECK-NEXT:    [[WIDE_GEP5:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <8 x i64> [[TMP5]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER6:%.*]] = call <8 x i64> @llvm.masked.gather.v8i64.v8p0(<8 x ptr> align 8 [[WIDE_GEP5]], <8 x i1> splat (i1 true), <8 x i64> poison)
-; CHECK-NEXT:    [[TMP6:%.*]] = add nsw <8 x i64> [[WIDE_MASKED_GATHER6]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP7:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <8 x i64> [[TMP5]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i64.v8p0(<8 x i64> [[TMP6]], <8 x ptr> align 8 [[WIDE_GEP7]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP7:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP8:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <8 x i64> [[TMP7]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER9:%.*]] = call <8 x i64> @llvm.masked.gather.v8i64.v8p0(<8 x ptr> align 8 [[WIDE_GEP8]], <8 x i1> splat (i1 true), <8 x i64> poison)
-; CHECK-NEXT:    [[TMP8:%.*]] = add nsw <8 x i64> [[WIDE_MASKED_GATHER9]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP10:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <8 x i64> [[TMP7]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i64.v8p0(<8 x i64> [[TMP8]], <8 x ptr> align 8 [[WIDE_GEP10]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP9:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 4)
-; CHECK-NEXT:    [[WIDE_GEP11:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <8 x i64> [[TMP9]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER12:%.*]] = call <8 x i64> @llvm.masked.gather.v8i64.v8p0(<8 x ptr> align 8 [[WIDE_GEP11]], <8 x i1> splat (i1 true), <8 x i64> poison)
-; CHECK-NEXT:    [[TMP10:%.*]] = add nsw <8 x i64> [[WIDE_MASKED_GATHER12]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP13:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <8 x i64> [[TMP9]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i64.v8p0(<8 x i64> [[TMP10]], <8 x ptr> align 8 [[WIDE_GEP13]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP11:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 5)
-; CHECK-NEXT:    [[WIDE_GEP14:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <8 x i64> [[TMP11]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER15:%.*]] = call <8 x i64> @llvm.masked.gather.v8i64.v8p0(<8 x ptr> align 8 [[WIDE_GEP14]], <8 x i1> splat (i1 true), <8 x i64> poison)
-; CHECK-NEXT:    [[TMP12:%.*]] = add nsw <8 x i64> [[WIDE_MASKED_GATHER15]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP16:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <8 x i64> [[TMP11]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i64.v8p0(<8 x i64> [[TMP12]], <8 x ptr> align 8 [[WIDE_GEP16]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 6)
-; CHECK-NEXT:    [[WIDE_GEP17:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <8 x i64> [[TMP13]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER18:%.*]] = call <8 x i64> @llvm.masked.gather.v8i64.v8p0(<8 x ptr> align 8 [[WIDE_GEP17]], <8 x i1> splat (i1 true), <8 x i64> poison)
-; CHECK-NEXT:    [[TMP14:%.*]] = add nsw <8 x i64> [[WIDE_MASKED_GATHER18]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP19:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <8 x i64> [[TMP13]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i64.v8p0(<8 x i64> [[TMP14]], <8 x ptr> align 8 [[WIDE_GEP19]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP15:%.*]] = or disjoint <8 x i64> [[TMP1]], splat (i64 7)
-; CHECK-NEXT:    [[WIDE_GEP20:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <8 x i64> [[TMP15]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER21:%.*]] = call <8 x i64> @llvm.masked.gather.v8i64.v8p0(<8 x ptr> align 8 [[WIDE_GEP20]], <8 x i1> splat (i1 true), <8 x i64> poison)
-; CHECK-NEXT:    [[TMP16:%.*]] = add nsw <8 x i64> [[WIDE_MASKED_GATHER21]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP22:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <8 x i64> [[TMP15]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v8i64.v8p0(<8 x i64> [[TMP16]], <8 x ptr> align 8 [[WIDE_GEP22]], <8 x i1> splat (i1 true))
-; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
-; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <8 x i64> [[VEC_IND]], splat (i64 8)
-; CHECK-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[TMP1]], 3
+; CHECK-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP2]], 3
+; CHECK-NEXT:    [[TMP7:%.*]] = shl nuw nsw i64 [[TMP3]], 3
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP7]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i64>, ptr [[TMP8]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <8 x i64>, ptr [[TMP9]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD3:%.*]] = load <8 x i64>, ptr [[TMP10]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD4:%.*]] = load <8 x i64>, ptr [[TMP11]], align 8
+; CHECK-NEXT:    [[TMP12:%.*]] = add nsw <8 x i64> [[WIDE_LOAD]], splat (i64 3)
+; CHECK-NEXT:    [[TMP13:%.*]] = add nsw <8 x i64> [[WIDE_LOAD2]], splat (i64 3)
+; CHECK-NEXT:    [[TMP14:%.*]] = add nsw <8 x i64> [[WIDE_LOAD3]], splat (i64 3)
+; CHECK-NEXT:    [[TMP15:%.*]] = add nsw <8 x i64> [[WIDE_LOAD4]], splat (i64 3)
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP7]]
+; CHECK-NEXT:    store <8 x i64> [[TMP12]], ptr [[TMP16]], align 8
+; CHECK-NEXT:    store <8 x i64> [[TMP13]], ptr [[TMP17]], align 8
+; CHECK-NEXT:    store <8 x i64> [[TMP14]], ptr [[TMP18]], align 8
+; CHECK-NEXT:    store <8 x i64> [[TMP15]], ptr [[TMP19]], align 8
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
-; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; CHECK:       [[VEC_EPILOG_ITER_CHECK]]:
+; CHECK-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 8
+; CHECK-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3]]
+; CHECK:       [[VEC_EPILOG_PH]]:
+; CHECK-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; CHECK-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX5:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT7:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP21:%.*]] = shl nuw nsw i64 [[INDEX5]], 3
+; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP21]]
+; CHECK-NEXT:    [[WIDE_LOAD6:%.*]] = load <8 x i64>, ptr [[TMP22]], align 8
+; CHECK-NEXT:    [[TMP23:%.*]] = add nsw <8 x i64> [[WIDE_LOAD6]], splat (i64 3)
+; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP21]]
+; CHECK-NEXT:    store <8 x i64> [[TMP23]], ptr [[TMP24]], align 8
+; CHECK-NEXT:    [[INDEX_NEXT7]] = add nuw i64 [[INDEX5]], 1
+; CHECK-NEXT:    [[TMP25:%.*]] = icmp eq i64 [[INDEX_NEXT7]], [[N]]
+; CHECK-NEXT:    br i1 [[TMP25]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP11:![0-9]+]]
+; CHECK:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br i1 true, [[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; CHECK:       [[VEC_EPILOG_SCALAR_PH]]:
 ;
 entry:
   br label %loop
@@ -550,7 +548,7 @@ define void @test_4xi64_gather_scatter_shared_ops_not_profitable(ptr noalias %ou
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
 ; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP12]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP12]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP13:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -659,7 +657,7 @@ define void @test_4xi64_gather_scatter_predicated_store(ptr noalias %out, ptr no
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
 ; CHECK-NEXT:    [[TMP18:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP18]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP18]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP15:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -708,41 +706,93 @@ exit:
 }
 
 ; Same as test_4xi64_gather_scatter_shared_ops_not_profitable, but with fewer
-; ops and 19 iterations.
+; ops and 19 iterations. The narrowed plan is chosen for VF 4, as with its
+; effective VF 1 no iterations are left to the scalar loop when comparing costs.
+; IC 4 is picked afterwards, leaving 3 iterations to the scalar loop.
+; TODO: selectInterleaveCount does not account for the effective VF of narrowed
+; plans.
 define void @test_4xi64_gather_scatter_shared_ops_known_trip_count(ptr noalias %out, ptr noalias %src) #0 {
 ; CHECK-LABEL: define void @test_4xi64_gather_scatter_shared_ops_known_trip_count(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[SRC:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-NEXT:  [[ITER_CHECK:.*:]]
+; CHECK-NEXT:    br i1 false, label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; CHECK:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; CHECK-NEXT:    br i1 false, label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i64, ptr [[SRC]], i64 [[INDEX]]
-; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP0]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = mul <4 x i64> [[WIDE_LOAD]], splat (i64 3)
-; CHECK-NEXT:    [[TMP2:%.*]] = xor <4 x i64> [[TMP1]], splat (i64 4)
-; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i64> [[TMP2]], splat (i64 5)
-; CHECK-NEXT:    [[TMP4:%.*]] = shl nuw nsw <4 x i64> [[VEC_IND]], splat (i64 2)
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <4 x i64> [[TMP4]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[TMP3]], <4 x ptr> align 8 [[WIDE_GEP]], <4 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP5:%.*]] = or disjoint <4 x i64> [[TMP4]], splat (i64 1)
-; CHECK-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <4 x i64> [[TMP5]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[TMP3]], <4 x ptr> align 8 [[WIDE_GEP1]], <4 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP6:%.*]] = or disjoint <4 x i64> [[TMP4]], splat (i64 2)
-; CHECK-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <4 x i64> [[TMP6]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[TMP3]], <4 x ptr> align 8 [[WIDE_GEP2]], <4 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP7:%.*]] = or disjoint <4 x i64> [[TMP4]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP3:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <4 x i64> [[TMP7]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[TMP3]], <4 x ptr> align 8 [[WIDE_GEP3]], <4 x i1> splat (i1 true))
+; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i64, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i64, ptr [[SRC]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i64, ptr [[SRC]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i64, ptr [[SRC]], i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP7:%.*]] = load i64, ptr [[TMP3]], align 8
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TMP7]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP8:%.*]] = load i64, ptr [[TMP4]], align 8
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x i64> poison, i64 [[TMP8]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT1]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP5]], align 8
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT3:%.*]] = insertelement <4 x i64> poison, i64 [[TMP9]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT4:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT3]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP10:%.*]] = load i64, ptr [[TMP6]], align 8
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT5:%.*]] = insertelement <4 x i64> poison, i64 [[TMP10]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT6:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT5]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP11:%.*]] = mul <4 x i64> [[BROADCAST_SPLAT]], splat (i64 3)
+; CHECK-NEXT:    [[TMP12:%.*]] = mul <4 x i64> [[BROADCAST_SPLAT2]], splat (i64 3)
+; CHECK-NEXT:    [[TMP13:%.*]] = mul <4 x i64> [[BROADCAST_SPLAT4]], splat (i64 3)
+; CHECK-NEXT:    [[TMP14:%.*]] = mul <4 x i64> [[BROADCAST_SPLAT6]], splat (i64 3)
+; CHECK-NEXT:    [[TMP15:%.*]] = xor <4 x i64> [[TMP11]], splat (i64 4)
+; CHECK-NEXT:    [[TMP16:%.*]] = xor <4 x i64> [[TMP12]], splat (i64 4)
+; CHECK-NEXT:    [[TMP17:%.*]] = xor <4 x i64> [[TMP13]], splat (i64 4)
+; CHECK-NEXT:    [[TMP18:%.*]] = xor <4 x i64> [[TMP14]], splat (i64 4)
+; CHECK-NEXT:    [[TMP19:%.*]] = add <4 x i64> [[TMP15]], splat (i64 5)
+; CHECK-NEXT:    [[TMP20:%.*]] = add <4 x i64> [[TMP16]], splat (i64 5)
+; CHECK-NEXT:    [[TMP21:%.*]] = add <4 x i64> [[TMP17]], splat (i64 5)
+; CHECK-NEXT:    [[TMP22:%.*]] = add <4 x i64> [[TMP18]], splat (i64 5)
+; CHECK-NEXT:    [[TMP23:%.*]] = shl nuw nsw i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP24:%.*]] = shl nuw nsw i64 [[TMP0]], 2
+; CHECK-NEXT:    [[TMP25:%.*]] = shl nuw nsw i64 [[TMP1]], 2
+; CHECK-NEXT:    [[TMP26:%.*]] = shl nuw nsw i64 [[TMP2]], 2
+; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP23]]
+; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP24]]
+; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP25]]
+; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP26]]
+; CHECK-NEXT:    store <4 x i64> [[TMP19]], ptr [[TMP27]], align 8
+; CHECK-NEXT:    store <4 x i64> [[TMP20]], ptr [[TMP28]], align 8
+; CHECK-NEXT:    store <4 x i64> [[TMP21]], ptr [[TMP29]], align 8
+; CHECK-NEXT:    store <4 x i64> [[TMP22]], ptr [[TMP30]], align 8
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
-; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
-; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], 16
-; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP14:![0-9]+]]
+; CHECK-NEXT:    [[TMP31:%.*]] = icmp eq i64 [[INDEX_NEXT]], 16
+; CHECK-NEXT:    br i1 [[TMP31]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP17:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    br label %[[SCALAR_PH:.*]]
-; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br i1 false, [[EXIT:label %.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; CHECK:       [[VEC_EPILOG_ITER_CHECK]]:
+; CHECK-NEXT:    br i1 true, label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF18:![0-9]+]]
+; CHECK:       [[VEC_EPILOG_PH]]:
+; CHECK-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ 16, %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; CHECK-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX7:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT10:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i64, ptr [[SRC]], i64 [[INDEX7]]
+; CHECK-NEXT:    [[TMP33:%.*]] = load i64, ptr [[TMP32]], align 8
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT8:%.*]] = insertelement <4 x i64> poison, i64 [[TMP33]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT9:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT8]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP34:%.*]] = mul <4 x i64> [[BROADCAST_SPLAT9]], splat (i64 3)
+; CHECK-NEXT:    [[TMP35:%.*]] = xor <4 x i64> [[TMP34]], splat (i64 4)
+; CHECK-NEXT:    [[TMP36:%.*]] = add <4 x i64> [[TMP35]], splat (i64 5)
+; CHECK-NEXT:    [[TMP37:%.*]] = shl nuw nsw i64 [[INDEX7]], 2
+; CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP37]]
+; CHECK-NEXT:    store <4 x i64> [[TMP36]], ptr [[TMP38]], align 8
+; CHECK-NEXT:    [[INDEX_NEXT10]] = add nuw i64 [[INDEX7]], 1
+; CHECK-NEXT:    [[TMP39:%.*]] = icmp eq i64 [[INDEX_NEXT10]], 19
+; CHECK-NEXT:    br i1 [[TMP39]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP19:![0-9]+]]
+; CHECK:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br i1 true, [[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; CHECK:       [[VEC_EPILOG_SCALAR_PH]]:
 ;
 entry:
   br label %loop
@@ -775,7 +825,8 @@ exit:
 }
 
 ; Same as test_4xi64_gather_scatter_shared_ops_not_profitable, but with fewer
-; ops.
+; ops. Both plans have the same cost per iteration and the one built first is
+; kept.
 define void @test_4xi64_gather_scatter_shared_ops_same_cost(ptr noalias %out, ptr noalias %src, i64 %n) #0 {
 ; CHECK-LABEL: define void @test_4xi64_gather_scatter_shared_ops_same_cost(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
@@ -808,7 +859,7 @@ define void @test_4xi64_gather_scatter_shared_ops_same_cost(ptr noalias %out, pt
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP16:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP21:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
@@ -848,45 +899,71 @@ exit:
 define void @test_4xi64_gather_scatter_zext_index(ptr noalias %out, ptr noalias %in, i32 %n) #0 {
 ; CHECK-LABEL: define void @test_4xi64_gather_scatter_zext_index(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:  [[ITER_CHECK:.*:]]
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[N]], 4
-; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; CHECK:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; CHECK-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i32 [[N]], 16
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[N]], 3
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 [[N]], [[TMP0]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i32> [ <i32 0, i32 1, i32 2, i32 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw nsw <4 x i32> [[VEC_IND]], splat (i32 2)
-; CHECK-NEXT:    [[TMP2:%.*]] = zext <4 x i32> [[TMP1]] to <4 x i64>
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <4 x i64> [[TMP2]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x i64> @llvm.masked.gather.v4i64.v4p0(<4 x ptr> align 8 [[WIDE_GEP]], <4 x i1> splat (i1 true), <4 x i64> poison)
-; CHECK-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <4 x i64> [[TMP2]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[WIDE_MASKED_GATHER]], <4 x ptr> align 8 [[WIDE_GEP1]], <4 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP3:%.*]] = or disjoint <4 x i64> [[TMP2]], splat (i64 1)
-; CHECK-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <4 x i64> [[TMP3]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER3:%.*]] = call <4 x i64> @llvm.masked.gather.v4i64.v4p0(<4 x ptr> align 8 [[WIDE_GEP2]], <4 x i1> splat (i1 true), <4 x i64> poison)
-; CHECK-NEXT:    [[WIDE_GEP4:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <4 x i64> [[TMP3]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[WIDE_MASKED_GATHER3]], <4 x ptr> align 8 [[WIDE_GEP4]], <4 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP4:%.*]] = or disjoint <4 x i64> [[TMP2]], splat (i64 2)
-; CHECK-NEXT:    [[WIDE_GEP5:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <4 x i64> [[TMP4]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER6:%.*]] = call <4 x i64> @llvm.masked.gather.v4i64.v4p0(<4 x ptr> align 8 [[WIDE_GEP5]], <4 x i1> splat (i1 true), <4 x i64> poison)
-; CHECK-NEXT:    [[WIDE_GEP7:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <4 x i64> [[TMP4]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[WIDE_MASKED_GATHER6]], <4 x ptr> align 8 [[WIDE_GEP7]], <4 x i1> splat (i1 true))
-; CHECK-NEXT:    [[TMP5:%.*]] = or disjoint <4 x i64> [[TMP2]], splat (i64 3)
-; CHECK-NEXT:    [[WIDE_GEP8:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[IN]], <4 x i64> [[TMP5]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER9:%.*]] = call <4 x i64> @llvm.masked.gather.v4i64.v4p0(<4 x ptr> align 8 [[WIDE_GEP8]], <4 x i1> splat (i1 true), <4 x i64> poison)
-; CHECK-NEXT:    [[WIDE_GEP10:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[OUT]], <4 x i64> [[TMP5]]
-; CHECK-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[WIDE_MASKED_GATHER9]], <4 x ptr> align 8 [[WIDE_GEP10]], <4 x i1> splat (i1 true))
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = add i32 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP3:%.*]] = add i32 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP4:%.*]] = shl nuw nsw i32 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP5:%.*]] = shl nuw nsw i32 [[TMP1]], 2
+; CHECK-NEXT:    [[TMP6:%.*]] = shl nuw nsw i32 [[TMP2]], 2
+; CHECK-NEXT:    [[TMP7:%.*]] = shl nuw nsw i32 [[TMP3]], 2
+; CHECK-NEXT:    [[TMP8:%.*]] = zext i32 [[TMP4]] to i64
+; CHECK-NEXT:    [[TMP9:%.*]] = zext i32 [[TMP5]] to i64
+; CHECK-NEXT:    [[TMP10:%.*]] = zext i32 [[TMP6]] to i64
+; CHECK-NEXT:    [[TMP11:%.*]] = zext i32 [[TMP7]] to i64
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP11]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP12]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x i64>, ptr [[TMP13]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD3:%.*]] = load <4 x i64>, ptr [[TMP14]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD4:%.*]] = load <4 x i64>, ptr [[TMP15]], align 8
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP11]]
+; CHECK-NEXT:    store <4 x i64> [[WIDE_LOAD]], ptr [[TMP16]], align 8
+; CHECK-NEXT:    store <4 x i64> [[WIDE_LOAD2]], ptr [[TMP17]], align 8
+; CHECK-NEXT:    store <4 x i64> [[WIDE_LOAD3]], ptr [[TMP18]], align 8
+; CHECK-NEXT:    store <4 x i64> [[WIDE_LOAD4]], ptr [[TMP19]], align 8
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 4
-; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i32> [[VEC_IND]], splat (i32 4)
-; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP6]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP18:![0-9]+]]
+; CHECK-NEXT:    [[TMP20:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP23:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[N]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
-; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; CHECK:       [[VEC_EPILOG_ITER_CHECK]]:
+; CHECK-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i32 [[TMP0]], 4
+; CHECK-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF18]]
+; CHECK:       [[VEC_EPILOG_PH]]:
+; CHECK-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i32 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; CHECK-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX5:%.*]] = phi i32 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT7:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP21:%.*]] = shl nuw nsw i32 [[INDEX5]], 2
+; CHECK-NEXT:    [[TMP22:%.*]] = zext i32 [[TMP21]] to i64
+; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds nuw i64, ptr [[IN]], i64 [[TMP22]]
+; CHECK-NEXT:    [[WIDE_LOAD6:%.*]] = load <4 x i64>, ptr [[TMP23]], align 8
+; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds nuw i64, ptr [[OUT]], i64 [[TMP22]]
+; CHECK-NEXT:    store <4 x i64> [[WIDE_LOAD6]], ptr [[TMP24]], align 8
+; CHECK-NEXT:    [[INDEX_NEXT7]] = add nuw i32 [[INDEX5]], 1
+; CHECK-NEXT:    [[TMP25:%.*]] = icmp eq i32 [[INDEX_NEXT7]], [[N]]
+; CHECK-NEXT:    br i1 [[TMP25]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP24:![0-9]+]]
+; CHECK:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br i1 true, [[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; CHECK:       [[VEC_EPILOG_SCALAR_PH]]:
 ;
 entry:
   br label %loop

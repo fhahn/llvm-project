@@ -980,8 +980,8 @@ public:
   /// interleaving should be avoided up-front, no plans are generated.
   void plan(ElementCount UserVF, unsigned UserIC);
 
-  /// Return the VPlan for \p VF. At the moment, there is always a single VPlan
-  /// for each VF.
+  /// Return the VPlan for \p VF, which must be in a single VPlan. This holds
+  /// for forced VFs, for which no transform creates alternative VPlans.
   VPlan &getPlanFor(ElementCount VF) const;
 
   /// Compute and return the most profitable vectorization factor and the

@@ -369,9 +369,14 @@ struct VPlanTransforms {
   /// For each interleave group which \p CM decided to interleave, replace the
   /// recipes widening its memory instructions with a single VPInterleaveRecipe
   /// at its insertion point. Removes VFs from \p Plan so the decisions are the
-  /// same for all its VFs.
-  static void createInterleaveGroups(VPlan &Plan,
-                                     LoopVectorizationCostModel &CM);
+  /// same for all its VFs. If \p CreateNarrowablePlans is set, also return
+  /// copies of \p Plan, each restricted to one of its VFs, with the groups
+  /// formed that are not interleaved, whose members are all unmasked
+  /// gathers/scatters and that narrowInterleaveGroups can narrow at that VF.
+  static SmallVector<std::unique_ptr<VPlan>>
+  createInterleaveGroups(VPlan &Plan, LoopVectorizationCostModel &CM,
+                         bool CreateNarrowablePlans,
+                         const TargetTransformInfo &TTI);
 
   /// Transform widen memory recipes into strided access recipes when legal
   /// and profitable. Removes VFs from \p Plan to maintain consistency with
@@ -689,11 +694,11 @@ class VPlanPassManager {
 
 public:
   /// Add \p Pass named \p PassName to \p PM, to be run via
-  /// VPlanTransforms::runPass with \p Args. \p Pass returns void, bool or a
-  /// VPlan it created. A bool result is ignored, unless \p DropOnFalse is set:
-  /// then \p Pass must return bool, and false drops the VPlan. Arguments
-  /// passed as lvalues are bound by reference and must outlive run(); other
-  /// arguments are stored by value.
+  /// VPlanTransforms::runPass with \p Args. \p Pass returns void, bool, or a
+  /// VPlan or a vector of VPlans it created. A bool result is ignored, unless
+  /// \p DropOnFalse is set: then \p Pass must return bool, and false drops the
+  /// VPlan. Arguments passed as lvalues are bound by reference and must outlive
+  /// run(); other arguments are stored by value.
   template <bool DropOnFalse = false, typename PassTy, typename... ArgsTy>
   static void addPass(StringRef PassName, PassTy &&Pass, VPlanPassManager &PM,
                       ArgsTy &&...Args) {
@@ -712,11 +717,16 @@ public:
           } else if constexpr (std::is_void_v<RetTy> ||
                                std::is_same_v<RetTy, bool>) {
             std::apply(RunPass, BoundArgs);
-          } else {
-            static_assert(std::is_same_v<RetTy, std::unique_ptr<VPlan>>,
-                          "Passes added to a VPlanPassManager must return "
-                          "void, bool or a VPlan");
+          } else if constexpr (std::is_same_v<RetTy, std::unique_ptr<VPlan>>) {
             if (std::unique_ptr<VPlan> NewPlan = std::apply(RunPass, BoundArgs))
+              NewPlans.push_back(std::move(NewPlan));
+          } else {
+            static_assert(
+                std::is_same_v<RetTy, SmallVector<std::unique_ptr<VPlan>>>,
+                "Passes added to a VPlanPassManager must return void, bool, a "
+                "VPlan or a vector of VPlans");
+            for (std::unique_ptr<VPlan> &NewPlan :
+                 std::apply(RunPass, BoundArgs))
               NewPlans.push_back(std::move(NewPlan));
           }
           return true;

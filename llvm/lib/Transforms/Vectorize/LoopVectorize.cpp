@@ -6304,6 +6304,13 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
     SmallVector<VPlanPtr> Dropped = ConstructionPM.run(std::move(Plan), Built);
     // Continue after the largest VF of Root, also if it was dropped.
     VF = *max_element(Root.vectorFactors(), ElementCount::isKnownLT) * 2;
+    // The other VPlans are alternatives for some VFs of Root. Drop those for
+    // VFs Root lost during construction; the VPlans built for these VFs create
+    // them again.
+    erase_if(Built, [&Root](const VPlanPtr &P) {
+      return !all_of(P->vectorFactors(),
+                     [&Root](ElementCount VF) { return Root.hasVF(VF); });
+    });
     for (VPlanPtr &P : Built)
       PM.run(std::move(P), VPlans);
   }
@@ -6705,8 +6712,11 @@ void LoopVectorizationPlanner::addConstructionPasses(
   ADD_VPLAN_PASS(VPlanTransforms::makeMemOpWideningDecisions, PM, PlanCM);
 
   // Form interleave groups before scalarization decisions, so those see the
-  // group's single address use.
-  ADD_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, PM, PlanCM);
+  // group's single address use. Forced VFs bypass the cost-based choice and
+  // assume a single VPlan per VF, so no VPlans may be created for them.
+  bool HasForcedVF = Config.getHints().getWidth() || hasForcedEpilogueVF();
+  ADD_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, PM, PlanCM,
+                 /*CreateNarrowablePlans=*/!HasForcedVF, TTI);
 
   ADD_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, PM);
 

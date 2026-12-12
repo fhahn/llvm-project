@@ -3006,14 +3006,55 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
   }
 }
 
-void VPlanTransforms::createInterleaveGroups(VPlan &Plan,
-                                             LoopVectorizationCostModel &CM) {
-  VPRecipeBuilder RecipeBuilder(Plan, CM);
-  SmallVector<const InterleaveGroup<Instruction> *> InterleaveGroups;
-  for (const InterleaveGroup<Instruction> *IG :
-       RecipeBuilder.getInterleaveInfo().getInterleaveGroups())
-    if (RecipeBuilder.shouldInterleave(IG))
-      InterleaveGroups.push_back(IG);
+/// Returns the scalar type of all \p Vals, or nullptr if they differ. \p Vals
+/// must be non-empty.
+template <typename RangeTy>
+static Type *getCommonScalarType(const RangeTy &Vals) {
+  auto Tys = map_range(Vals, [](VPValue *V) { return V->getScalarType(); });
+  return all_equal(Tys) ? *Tys.begin() : nullptr;
+}
+
+/// Returns VF from \p VFs if \p IG is a full interleave group with factor and
+/// number of members both equal to VF. The interleave group must also access
+/// the full vector width with elements of type \p GroupElementTy. For scalable
+/// VFs, the factor must be <= 8.
+static std::optional<ElementCount>
+isConsecutiveInterleaveGroup(const InterleaveGroup<Instruction> *IG,
+                             Type *GroupElementTy, ArrayRef<ElementCount> VFs,
+                             const TargetTransformInfo &TTI) {
+  if (IG->getFactor() != IG->getNumMembers() || IG->isReverse())
+    return std::nullopt;
+
+  auto GetVectorBitWidthForVF = [&TTI](ElementCount VF) {
+    TypeSize Size = TTI.getRegisterBitWidth(
+        VF.isFixed() ? TargetTransformInfo::RGK_FixedWidthVector
+                     : TargetTransformInfo::RGK_ScalableVector);
+    assert(Size.isScalable() == VF.isScalable() &&
+           "if Size is scalable, VF must be scalable and vice versa");
+    return Size.getKnownMinValue();
+  };
+
+  for (ElementCount VF : VFs) {
+    // For scalable vectors, the interleave factors must be <= 8 since we
+    // require the (de)interleaveN intrinsics instead of shufflevectors.
+    if (VF.isScalable() && IG->getFactor() > 8)
+      continue;
+    unsigned MinVal = VF.getKnownMinValue();
+    unsigned GroupSize = GroupElementTy->getScalarSizeInBits() * MinVal;
+    if (IG->getFactor() == MinVal && GroupSize == GetVectorBitWidthForVF(VF))
+      return {VF};
+  }
+  return std::nullopt;
+}
+
+/// Replace the recipes widening the members of each group of \p
+/// InterleaveGroups with a single VPInterleaveRecipe at the group's insertion
+/// point. \p EpilogueAllowed indicates whether a scalar epilogue may execute
+/// the last iterations, so groups with gaps at the end need no mask.
+static void formInterleaveGroups(
+    VPlan &Plan,
+    ArrayRef<const InterleaveGroup<Instruction> *> InterleaveGroups,
+    bool EpilogueAllowed) {
   if (InterleaveGroups.empty())
     return;
 
@@ -3056,7 +3097,7 @@ void VPlanTransforms::createInterleaveGroups(VPlan &Plan,
     }
 
     bool NeedsMaskForGaps =
-        (IG->requiresScalarEpilogue() && !RecipeBuilder.isEpilogueAllowed()) ||
+        (IG->requiresScalarEpilogue() && !EpilogueAllowed) ||
         (!StoredValues.empty() && !IG->isFull());
 
     Instruction *IRInsertPos = IG->getInsertPos();
@@ -3133,6 +3174,77 @@ void VPlanTransforms::createInterleaveGroups(VPlan &Plan,
           MemberR->getAsRecipe()->eraseFromParent();
       }
   }
+}
+
+SmallVector<std::unique_ptr<VPlan>> VPlanTransforms::createInterleaveGroups(
+    VPlan &Plan, LoopVectorizationCostModel &CM, bool CreateNarrowablePlans,
+    const TargetTransformInfo &TTI) {
+  VPRecipeBuilder RecipeBuilder(Plan, CM);
+  InterleavedAccessInfo &IAI = RecipeBuilder.getInterleaveInfo();
+  SmallVector<const InterleaveGroup<Instruction> *> InterleaveGroups;
+  for (const InterleaveGroup<Instruction> *IG : IAI.getInterleaveGroups())
+    if (RecipeBuilder.shouldInterleave(IG))
+      InterleaveGroups.push_back(IG);
+  formInterleaveGroups(Plan, InterleaveGroups,
+                       RecipeBuilder.isEpilogueAllowed());
+  if (!CreateNarrowablePlans)
+    return {};
+
+  // Collect the unmasked widen memory recipes (gathers/scatters) of each group
+  // not interleaved.
+  MapVector<const InterleaveGroup<Instruction> *,
+            SmallVector<VPWidenMemoryRecipe *>>
+      MembersOfGroup;
+  for (VPBasicBlock *VPBB :
+       VPBlockUtils::blocksOnly<VPBasicBlock>(vp_depth_first_shallow(
+           Plan.getVectorLoopRegion()->getEntryBasicBlock()))) {
+    for (VPWidenMemoryRecipe *MemR :
+         make_isa_range<VPWidenMemoryRecipe>(make_pointer_range(*VPBB))) {
+      if (MemR->isMasked())
+        continue;
+      if (const auto *IG = IAI.getInterleaveGroup(&MemR->getIngredient()))
+        MembersOfGroup[IG].push_back(MemR);
+    }
+  }
+
+  auto GetAccessedValue = [](VPWidenMemoryRecipe *MemR) {
+    VPRecipeBase *R = MemR->getAsRecipe();
+    if (auto *StoreR = dyn_cast<VPWidenStoreRecipe>(R))
+      return StoreR->getStoredValue();
+    return R->getVPSingleValue();
+  };
+
+  MapVector<ElementCount, SmallVector<const InterleaveGroup<Instruction> *>>
+      GroupsForVF;
+  for (const auto &[IG, Members] : MembersOfGroup) {
+    // The members must form the whole group and access the same type.
+    if (Members.size() != IG->getNumMembers())
+      continue;
+    Type *GroupElementTy =
+        getCommonScalarType(map_range(Members, GetAccessedValue));
+    if (!GroupElementTy)
+      continue;
+
+    if (std::optional<ElementCount> VF = isConsecutiveInterleaveGroup(
+            IG, GroupElementTy, to_vector(Plan.vectorFactors()), TTI))
+      GroupsForVF[*VF].push_back(IG);
+  }
+
+  // The groups are legal even if not narrowed later, as they meet the
+  // conditions LoopVectorizationCostModel::interleavedAccessCanBeWidened checks
+  // for unmasked groups: their members are unmasked and access a single type,
+  // which rules out mixing non-integral pointers or address spaces; their
+  // factors are <= 8 for scalable VFs; full groups have no gaps that need
+  // masking. InterleavedAccessInfo does not group accesses of irregular types.
+  SmallVector<std::unique_ptr<VPlan>> NewPlans;
+  for (const auto &[VF, Groups] : GroupsForVF) {
+    auto NewPlan = std::unique_ptr<VPlan>(Plan.duplicate());
+    NewPlan->setVF(VF);
+    // Full groups need no scalar epilogue.
+    formInterleaveGroups(*NewPlan, Groups, /*EpilogueAllowed=*/true);
+    NewPlans.push_back(std::move(NewPlan));
+  }
+  return NewPlans;
 }
 
 /// Matches an exit condition formed by comparing a value loaded from memory
@@ -4562,9 +4674,9 @@ canNarrowOps(ArrayRef<VPValue *> Ops, bool IsScalable,
   return true;
 }
 
-/// Returns VF from \p VFs if \p IR is a full interleave group with factor and
-/// number of members both equal to VF. The interleave group must also access
-/// the full vector width.
+/// Returns VF from \p VFs if the group of \p InterleaveR is a consecutive
+/// interleave group, see the overload above. Returns std::nullopt if it is
+/// masked or its members have different scalar types.
 static std::optional<ElementCount>
 isConsecutiveInterleaveGroup(VPInterleaveRecipe *InterleaveR,
                              ArrayRef<ElementCount> VFs,
@@ -4572,41 +4684,15 @@ isConsecutiveInterleaveGroup(VPInterleaveRecipe *InterleaveR,
   if (!InterleaveR || InterleaveR->getMask())
     return std::nullopt;
 
-  Type *GroupElementTy = nullptr;
-  if (InterleaveR->getStoredValues().empty()) {
-    GroupElementTy = InterleaveR->getVPValue(0)->getScalarType();
-    if (!all_of(InterleaveR->definedValues(), [GroupElementTy](VPValue *Op) {
-          return Op->getScalarType() == GroupElementTy;
-        }))
-      return std::nullopt;
-  } else {
-    GroupElementTy = InterleaveR->getStoredValues()[0]->getScalarType();
-    if (!all_of(InterleaveR->getStoredValues(), [GroupElementTy](VPValue *Op) {
-          return Op->getScalarType() == GroupElementTy;
-        }))
-      return std::nullopt;
-  }
-
-  auto IG = InterleaveR->getInterleaveGroup();
-  if (IG->getFactor() != IG->getNumMembers() || IG->isReverse())
+  ArrayRef<VPValue *> StoredValues = InterleaveR->getStoredValues();
+  Type *GroupElementTy = StoredValues.empty()
+                             ? getCommonScalarType(InterleaveR->definedValues())
+                             : getCommonScalarType(StoredValues);
+  if (!GroupElementTy)
     return std::nullopt;
 
-  auto GetVectorBitWidthForVF = [&TTI](ElementCount VF) {
-    TypeSize Size = TTI.getRegisterBitWidth(
-        VF.isFixed() ? TargetTransformInfo::RGK_FixedWidthVector
-                     : TargetTransformInfo::RGK_ScalableVector);
-    assert(Size.isScalable() == VF.isScalable() &&
-           "if Size is scalable, VF must be scalable and vice versa");
-    return Size.getKnownMinValue();
-  };
-
-  for (ElementCount VF : VFs) {
-    unsigned MinVal = VF.getKnownMinValue();
-    unsigned GroupSize = GroupElementTy->getScalarSizeInBits() * MinVal;
-    if (IG->getFactor() == MinVal && GroupSize == GetVectorBitWidthForVF(VF))
-      return {VF};
-  }
-  return std::nullopt;
+  return isConsecutiveInterleaveGroup(InterleaveR->getInterleaveGroup(),
+                                      GroupElementTy, VFs, TTI);
 }
 
 /// Returns true if \p VPValue is a narrow VPValue.

@@ -3,9 +3,11 @@
 ; RUN:     -disable-output -vplan-print-before=hoistPredicatedLoads %s 2>&1 | FileCheck %s
 ; REQUIRES: asserts
 
+; hoistPredicatedLoads runs on the original VPlan and all copies.
+
 ; For scalable VFs, the cost model chooses gathers and scatters for both
 ; interleave groups. Interleave groups with factor 16 are not supported for
-; scalable VFs.
+; scalable VFs, so no alternative plan is built.
 define void @scalable_groups_with_factor_16(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-LABEL: VPlan for loop in 'scalable_groups_with_factor_16' before VPlanTransforms::hoistPredicatedLoads@4
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={vscale x 2,vscale x 4,vscale x 8,vscale x 16},UF>=1' {

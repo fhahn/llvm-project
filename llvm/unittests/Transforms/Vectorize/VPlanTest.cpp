@@ -2359,6 +2359,16 @@ static std::unique_ptr<VPlan> duplicatePass(VPlan &Plan, PassLog &Log,
   return std::unique_ptr<VPlan>(Plan.duplicate());
 }
 
+/// Same as duplicatePass, returning the copy in a vector.
+static SmallVector<std::unique_ptr<VPlan>>
+duplicateIntoVectorPass(VPlan &Plan, PassLog &Log, unsigned Id,
+                        const VPlan *Orig) {
+  SmallVector<std::unique_ptr<VPlan>> NewPlans;
+  if (std::unique_ptr<VPlan> NewPlan = duplicatePass(Plan, Log, Id, Orig))
+    NewPlans.push_back(std::move(NewPlan));
+  return NewPlans;
+}
+
 TEST_F(VPlanPassManagerTest, RunCreatedPlansOnRemainingPasses) {
   VPlan *P = &getPlan();
   PassLog Log;
@@ -2366,16 +2376,19 @@ TEST_F(VPlanPassManagerTest, RunCreatedPlansOnRemainingPasses) {
   VPlanPassManager PM;
   ADD_VPLAN_PASS(logPass, PM, Log, 0);
   ADD_VPLAN_PASS(duplicatePass, PM, Log, 1, P);
-  ADD_VPLAN_PASS(logPass, PM, Log, 2);
+  ADD_VPLAN_PASS(duplicateIntoVectorPass, PM, Log, 2, P);
   ADD_VPLAN_PASS(logPass, PM, Log, 3);
   PM.run(Plans.pop_back_val(), Plans);
 
-  // P runs all passes first, then the copy C created by pass 1 runs passes 2
-  // and 3. C is appended after P.
-  ASSERT_EQ(Plans.size(), 2u);
+  // P runs all passes first, then the copy C1 created by pass 1 runs passes 2
+  // and 3, then the copy C2 created by pass 2 runs pass 3. They are appended
+  // in that order.
+  ASSERT_EQ(Plans.size(), 3u);
   EXPECT_EQ(Plans[0].get(), P);
-  VPlan *C = Plans[1].get();
-  PassLog ExpectedLog = {{0, P}, {1, P}, {2, P}, {3, P}, {2, C}, {3, C}};
+  VPlan *C1 = Plans[1].get();
+  VPlan *C2 = Plans[2].get();
+  PassLog ExpectedLog = {{0, P},  {1, P},  {2, P}, {3, P},
+                         {2, C1}, {3, C1}, {3, C2}};
   EXPECT_EQ(Log, ExpectedLog);
 }
 
