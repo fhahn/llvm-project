@@ -46,6 +46,7 @@ class LoopVectorizeHints;
 class RecurrenceDescriptor;
 class OptimizationRemarkEmitter;
 class TargetLibraryInfo;
+class VPlanPassManager;
 struct VPRegisterUsage;
 struct VectorizeOptions;
 
@@ -1091,15 +1092,16 @@ private:
   /// building the plan.
   VPlanPtr tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM);
 
-  /// Build a VPlan using VPRecipes according to the information gathered by
-  /// Legal and VPlan-based analysis, starting from \p Plan, a copy of the plain
-  /// CFG VPlan wrapping the original scalar loop with the VFs to build it for.
-  /// For outer loops, performs basic recipe conversion only. For inner loops,
-  /// the VFs \p Plan is not valid for are removed from it, starting from the
-  /// largest. Returns false if no VPlan can be built for the remaining VFs of
-  /// \p Plan. \p PlanCM is the cost model used for legality and widening
-  /// decisions while building the plan.
-  bool tryToBuildVPlan(VPlan &Plan, LoopVectorizationCostModel &PlanCM);
+  /// Add the passes building VPlans using VPRecipes according to the
+  /// information gathered by Legal and VPlan-based analysis to \p PM. They
+  /// start from a copy of \p VPlan1, the plain CFG VPlan wrapping the original
+  /// scalar loop, with the VFs to build it for. For outer loops, they perform
+  /// basic recipe conversion only. For inner loops, they remove the VFs a VPlan
+  /// is not valid for from it, starting from the largest. A VPlan which cannot
+  /// be built for its remaining VFs is dropped. \p PlanCM is the cost model
+  /// used for legality and widening decisions while building the VPlans.
+  void addConstructionPasses(VPlanPassManager &PM, const VPlan &VPlan1,
+                             LoopVectorizationCostModel &PlanCM);
 
   /// Build VPlans for power-of-2 VF's between \p MinVF and \p MaxVF inclusive,
   /// based on \p VPlan1 and according to the information gathered by Legal

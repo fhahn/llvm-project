@@ -677,56 +677,75 @@ struct VPlanTransforms {
 
 /// A sequence of VPlan passes. run() takes each VPlan through all passes in
 /// order. VPlans returned by a pass are queued and run the passes after it.
+/// A VPlan for which a pass added via ADD_VPLAN_PASS_OR_DROP returns false is
+/// dropped.
 class VPlanPassManager {
-  /// Runs a pass on a VPlan and returns the VPlans it created.
-  using PassFn = std::function<SmallVector<std::unique_ptr<VPlan>>(VPlan &)>;
+  /// Runs a pass on a VPlan, adding the VPlans it created to the vector.
+  /// Returns false if the VPlan is dropped.
+  using PassFn =
+      std::function<bool(VPlan &, SmallVectorImpl<std::unique_ptr<VPlan>> &)>;
 
   SmallVector<PassFn> Passes;
 
 public:
   /// Add \p Pass named \p PassName to \p PM, to be run via
-  /// VPlanTransforms::runPass with \p Args. \p Pass returns void or a VPlan it
-  /// created. Arguments passed as lvalues are bound by reference and must
-  /// outlive run(); other arguments are stored by value.
-  template <typename PassTy, typename... ArgsTy>
+  /// VPlanTransforms::runPass with \p Args. \p Pass returns void, bool or a
+  /// VPlan it created. A bool result is ignored, unless \p DropOnFalse is set:
+  /// then \p Pass must return bool, and false drops the VPlan. Arguments
+  /// passed as lvalues are bound by reference and must outlive run(); other
+  /// arguments are stored by value.
+  template <bool DropOnFalse = false, typename PassTy, typename... ArgsTy>
   static void addPass(StringRef PassName, PassTy &&Pass, VPlanPassManager &PM,
                       ArgsTy &&...Args) {
-    PM.Passes.push_back([PassName, Pass = std::forward<PassTy>(Pass),
-                         BoundArgs = std::tuple<ArgsTy...>(
-                             std::forward<ArgsTy>(Args)...)](VPlan &Plan) {
-      auto RunPass = [&](auto &...PassArgs) {
-        return VPlanTransforms::runPass(PassName, Pass, Plan, PassArgs...);
-      };
-      using RetTy = decltype(std::apply(RunPass, BoundArgs));
-      SmallVector<std::unique_ptr<VPlan>> NewPlans;
-      if constexpr (std::is_void_v<RetTy>) {
-        std::apply(RunPass, BoundArgs);
-      } else {
-        static_assert(std::is_same_v<RetTy, std::unique_ptr<VPlan>>,
-                      "Passes added to a VPlanPassManager must return void "
-                      "or a VPlan");
-        if (std::unique_ptr<VPlan> NewPlan = std::apply(RunPass, BoundArgs))
-          NewPlans.push_back(std::move(NewPlan));
-      }
-      return NewPlans;
-    });
+    PM.Passes.push_back(
+        [PassName, Pass = std::forward<PassTy>(Pass),
+         BoundArgs = std::tuple<ArgsTy...>(std::forward<ArgsTy>(Args)...)](
+            VPlan &Plan, SmallVectorImpl<std::unique_ptr<VPlan>> &NewPlans) {
+          auto RunPass = [&](auto &...PassArgs) {
+            return VPlanTransforms::runPass(PassName, Pass, Plan, PassArgs...);
+          };
+          using RetTy = decltype(std::apply(RunPass, BoundArgs));
+          if constexpr (DropOnFalse) {
+            static_assert(std::is_same_v<RetTy, bool>,
+                          "Only passes returning bool can drop VPlans");
+            return std::apply(RunPass, BoundArgs);
+          } else if constexpr (std::is_void_v<RetTy> ||
+                               std::is_same_v<RetTy, bool>) {
+            std::apply(RunPass, BoundArgs);
+          } else {
+            static_assert(std::is_same_v<RetTy, std::unique_ptr<VPlan>>,
+                          "Passes added to a VPlanPassManager must return "
+                          "void, bool or a VPlan");
+            if (std::unique_ptr<VPlan> NewPlan = std::apply(RunPass, BoundArgs))
+              NewPlans.push_back(std::move(NewPlan));
+          }
+          return true;
+        });
   }
 
-  /// Run all passes on \p Plan and the VPlans created from it; append them to
-  /// \p Out, each after the VPlan it was created from.
-  void run(std::unique_ptr<VPlan> Plan,
-           SmallVectorImpl<std::unique_ptr<VPlan>> &Out) const {
+  /// Run all passes on \p Plan and the VPlans created from it; append the ones
+  /// not dropped to \p Out, each after the VPlan it was created from. Returns
+  /// the dropped VPlans.
+  SmallVector<std::unique_ptr<VPlan>>
+  run(std::unique_ptr<VPlan> Plan,
+      SmallVectorImpl<std::unique_ptr<VPlan>> &Out) const {
+    SmallVector<std::unique_ptr<VPlan>> Dropped;
     // VPlans to run, with the index of the first pass to run on them.
     SmallVector<std::pair<std::unique_ptr<VPlan>, unsigned>> Worklist;
     Worklist.emplace_back(std::move(Plan), 0);
     for (unsigned I = 0; I != Worklist.size(); ++I) {
       auto [P, Start] = std::move(Worklist[I]);
-      for (unsigned Idx = Start; Idx != Passes.size(); ++Idx)
-        for (std::unique_ptr<VPlan> &NewPlan : Passes[Idx](*P))
+      bool Keep = true;
+      for (unsigned Idx = Start; Keep && Idx != Passes.size(); ++Idx) {
+        SmallVector<std::unique_ptr<VPlan>> NewPlans;
+        Keep = Passes[Idx](*P, NewPlans);
+        for (std::unique_ptr<VPlan> &NewPlan : NewPlans)
           Worklist.emplace_back(std::move(NewPlan), Idx + 1);
-      assert(verifyVPlanIsValid(*P) && "VPlan is invalid");
-      Out.push_back(std::move(P));
+      }
+      assert((!Keep || verifyVPlanIsValid(*P)) && "VPlan is invalid");
+      (Keep ? Out : Dropped).push_back(std::move(P));
     }
+    return Dropped;
   }
 };
 
@@ -735,6 +754,11 @@ public:
 /// the pass.
 #define ADD_VPLAN_PASS(PASS, ...)                                              \
   llvm::VPlanPassManager::addPass(#PASS, PASS, __VA_ARGS__)
+/// Like ADD_VPLAN_PASS, for a pass returning bool: the VPlan is dropped if it
+/// returns false.
+#define ADD_VPLAN_PASS_OR_DROP(PASS, ...)                                      \
+  llvm::VPlanPassManager::addPass</*DropOnFalse=*/true>(#PASS, PASS,           \
+                                                        __VA_ARGS__)
 
 } // namespace llvm
 

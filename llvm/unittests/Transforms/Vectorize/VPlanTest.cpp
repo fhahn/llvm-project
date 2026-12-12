@@ -2379,6 +2379,37 @@ TEST_F(VPlanPassManagerTest, RunCreatedPlansOnRemainingPasses) {
   EXPECT_EQ(Log, ExpectedLog);
 }
 
+/// Log running pass \p Id on \p Plan and return false if \p Plan is
+/// \p ToDrop.
+static bool dropPass(VPlan &Plan, PassLog &Log, unsigned Id,
+                     const VPlan *ToDrop) {
+  logPass(Plan, Log, Id);
+  return &Plan != ToDrop;
+}
+
+TEST_F(VPlanPassManagerTest, DropPlansOnFailure) {
+  VPlan *P = &getPlan();
+  PassLog Log;
+
+  VPlanPassManager PM;
+  ADD_VPLAN_PASS(duplicatePass, PM, Log, 0, P);
+  ADD_VPLAN_PASS(dropPass, PM, Log, 1, P);
+  ADD_VPLAN_PASS_OR_DROP(dropPass, PM, Log, 2, P);
+  ADD_VPLAN_PASS(logPass, PM, Log, 3);
+  SmallVector<std::unique_ptr<VPlan>> Dropped =
+      PM.run(Plans.pop_back_val(), Plans);
+
+  // P is kept by pass 1, whose result is ignored, and dropped by pass 2, added
+  // via ADD_VPLAN_PASS_OR_DROP. The copy C created by pass 0 runs passes 1 to
+  // 3.
+  ASSERT_EQ(Dropped.size(), 1u);
+  EXPECT_EQ(Dropped[0].get(), P);
+  ASSERT_EQ(Plans.size(), 1u);
+  VPlan *C = Plans[0].get();
+  PassLog ExpectedLog = {{0, P}, {1, P}, {2, P}, {1, C}, {2, C}, {3, C}};
+  EXPECT_EQ(Log, ExpectedLog);
+}
+
 #if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)
 TEST_F(VPInstructionTest, VPSymbolicValueConstructUserAfterMaterialization) {
   VPlan &Plan = getPlan();

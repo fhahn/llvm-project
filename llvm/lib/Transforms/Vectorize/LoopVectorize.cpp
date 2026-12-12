@@ -6240,6 +6240,8 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
 
   RUN_VPLAN_PASS(VPlanTransforms::introduceMasksAndLinearize, *VPlan0);
 
+  if (IsInnerLoop)
+    VPlan0->setName("Initial VPlan");
   return VPlan0;
 }
 
@@ -6248,6 +6250,10 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
                                            LoopVectorizationCostModel &PlanCM) {
   if (ElementCount::isKnownGT(MinVF, MaxVF))
     return;
+
+  // The passes to build the initial VPlans.
+  VPlanPassManager ConstructionPM;
+  addConstructionPasses(ConstructionPM, VPlan1, PlanCM);
 
   // The passes to optimize the initial VPlans.
   VPlanPassManager PM;
@@ -6281,13 +6287,14 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
     for (ElementCount PlanVF :
          VFRange(VF, VF.isScalar() ? VF * 2 : MaxVFTimes2))
       Plan->addVF(PlanVF);
-    bool Built = tryToBuildVPlan(*Plan, PlanCM);
-    // Continue after the largest VF of the VPlan, also if building it failed.
-    VF = *max_element(Plan->vectorFactors(), ElementCount::isKnownLT) * 2;
-    if (!Built)
-      continue;
-
-    PM.run(std::move(Plan), VPlans);
+    const VPlan &Root = *Plan;
+    SmallVector<VPlanPtr> Built;
+    // Root may be dropped, but stays alive until the end of the iteration.
+    SmallVector<VPlanPtr> Dropped = ConstructionPM.run(std::move(Plan), Built);
+    // Continue after the largest VF of Root, also if it was dropped.
+    VF = *max_element(Root.vectorFactors(), ElementCount::isKnownLT) * 2;
+    for (VPlanPtr &P : Built)
+      PM.run(std::move(P), VPlans);
   }
 }
 
@@ -6657,102 +6664,93 @@ static void addReductionResultComputation(VPlan &Plan,
   }
 }
 
-bool LoopVectorizationPlanner::tryToBuildVPlan(
-    VPlan &Plan, LoopVectorizationCostModel &PlanCM) {
+void LoopVectorizationPlanner::addConstructionPasses(
+    VPlanPassManager &PM, const VPlan &VPlan1,
+    LoopVectorizationCostModel &PlanCM) {
   // For outer loops, the plan only needs basic recipe conversion and induction
   // live-out optimization; the full inner-loop recipe building below does not
   // apply (no widening decisions, interleave groups, reductions, etc.).
-  if (Plan.isOuterLoop()) {
-    if (!RUN_VPLAN_PASS(VPlanTransforms::tryToConvertVPInstructionsToVPRecipes,
-                        Plan, *TLI, PSE, OrigLoop))
-      return false;
-    RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, Plan, PSE,
+  if (VPlan1.isOuterLoop()) {
+    ADD_VPLAN_PASS_OR_DROP(
+        VPlanTransforms::tryToConvertVPInstructionsToVPRecipes, PM, *TLI, PSE,
+        OrigLoop);
+    ADD_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, PM, PSE,
                    OrigLoop);
-    return true;
+    return;
   }
 
-  Plan.setName("Initial VPlan");
-
-  RUN_VPLAN_PASS(handleScalarEpilogueRequirement, Plan, PlanCM);
-  RUN_VPLAN_PASS(clearCanonicalIVNUWIfMayOverflow, Plan, PlanCM, Opts);
+  ADD_VPLAN_PASS(handleScalarEpilogueRequirement, PM, PlanCM);
+  ADD_VPLAN_PASS(clearCanonicalIVNUWIfMayOverflow, PM, PlanCM, Opts);
 
   // ---------------------------------------------------------------------------
   // Construct wide recipes and apply predication for original scalar
   // VPInstructions in the loop.
   // ---------------------------------------------------------------------------
-  if (!RUN_VPLAN_PASS(VPlanTransforms::widenCompressingPatterns, Plan, PlanCM,
-                      *PSE.getSE()))
-    return false;
+  ADD_VPLAN_PASS_OR_DROP(VPlanTransforms::widenCompressingPatterns, PM, PlanCM,
+                         *PSE.getSE());
 
-  RUN_VPLAN_PASS(VPlanTransforms::createInLoopReductionRecipes, Plan);
+  ADD_VPLAN_PASS(VPlanTransforms::createInLoopReductionRecipes, PM);
 
-  RUN_VPLAN_PASS(VPlanTransforms::makeMemOpWideningDecisions, Plan, PlanCM);
+  ADD_VPLAN_PASS(VPlanTransforms::makeMemOpWideningDecisions, PM, PlanCM);
 
   // Form interleave groups before scalarization decisions, so those see the
   // group's single address use.
-  RUN_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, Plan, PlanCM);
+  ADD_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, PM, PlanCM);
 
-  RUN_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, Plan);
+  ADD_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, PM);
 
-  RUN_VPLAN_PASS(VPlanTransforms::makeCallWideningDecisions, Plan, PlanCM);
+  ADD_VPLAN_PASS(VPlanTransforms::makeCallWideningDecisions, PM, PlanCM);
 
-  RUN_VPLAN_PASS(VPlanTransforms::narrowInductionTruncates, Plan, TTI);
+  ADD_VPLAN_PASS(VPlanTransforms::narrowInductionTruncates, PM, TTI);
 
-  RUN_VPLAN_PASS(widenRemainingInstructions, Plan, PlanCM);
+  ADD_VPLAN_PASS(widenRemainingInstructions, PM, PlanCM);
 
-  RUN_VPLAN_PASS(VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers, Plan);
+  ADD_VPLAN_PASS(VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers, PM);
 
   // ---------------------------------------------------------------------------
   // Transform initial VPlan: Apply previously taken decisions, in order, to
   // bring the VPlan to its final state.
   // ---------------------------------------------------------------------------
 
-  RUN_VPLAN_PASS(addReductionResultComputation, Plan, PlanCM);
-  RUN_VPLAN_PASS(VPlanTransforms::clearReductionWrapFlags, Plan);
+  ADD_VPLAN_PASS(addReductionResultComputation, PM, PlanCM);
+  ADD_VPLAN_PASS(VPlanTransforms::clearReductionWrapFlags, PM);
 
   // Optimize FindIV reductions to use sentinel-based approach when possible.
-  RUN_VPLAN_PASS(VPlanTransforms::optimizeFindIVReductions, Plan, PSE,
-                 *OrigLoop);
-  RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, Plan, PSE,
+  ADD_VPLAN_PASS(VPlanTransforms::optimizeFindIVReductions, PM, PSE, *OrigLoop);
+  ADD_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, PM, PSE,
                  OrigLoop);
 
   // Apply mandatory transformation to handle reductions with multiple in-loop
   // uses if possible, bail out otherwise.
-  if (!RUN_VPLAN_PASS(VPlanTransforms::handleMultiUseReductions, Plan, ORE,
-                      OrigLoop))
-    return false;
+  ADD_VPLAN_PASS_OR_DROP(VPlanTransforms::handleMultiUseReductions, PM, ORE,
+                         OrigLoop);
   // Apply mandatory transformation to handle FP maxnum/minnum reduction with
   // NaNs if possible, bail out otherwise.
-  if (!RUN_VPLAN_PASS(VPlanTransforms::handleMaxMinNumReductions, Plan))
-    return false;
+  ADD_VPLAN_PASS_OR_DROP(VPlanTransforms::handleMaxMinNumReductions, PM);
 
   // Create whole-vector selects for find-last recurrences.
-  if (!RUN_VPLAN_PASS(VPlanTransforms::handleFindLastReductions, Plan))
-    return false;
+  ADD_VPLAN_PASS_OR_DROP(VPlanTransforms::handleFindLastReductions, PM);
 
-  RUN_VPLAN_PASS(VPlanTransforms::removeBranchOnConst, Plan, false);
+  ADD_VPLAN_PASS(VPlanTransforms::removeBranchOnConst, PM, false);
 
   // Create partial reduction recipes for scaled reductions and transform
   // recipes to abstract recipes if it is legal and beneficial and clamp the
   // range for better cost estimation.
-  RUN_VPLAN_PASS(VPlanTransforms::createPartialReductions, Plan, PlanCM);
-  RUN_VPLAN_PASS(VPlanTransforms::convertToAbstractRecipes, Plan, PlanCM);
+  ADD_VPLAN_PASS(VPlanTransforms::createPartialReductions, PM, PlanCM);
+  ADD_VPLAN_PASS(VPlanTransforms::convertToAbstractRecipes, PM, PlanCM);
 
   // Convert memory recipes to strided access recipes if the strided access is
   // legal and profitable.
-  RUN_VPLAN_PASS(VPlanTransforms::convertToStridedAccesses, Plan, PSE,
-                 *OrigLoop, PlanCM);
+  ADD_VPLAN_PASS(VPlanTransforms::convertToStridedAccesses, PM, PSE, *OrigLoop,
+                 PlanCM);
 
   if (Legal->hasUncountableExitWithSideEffects())
-    RUN_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, Plan, PlanCM);
+    ADD_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, PM, PlanCM);
 
-  RUN_VPLAN_PASS(VPlanTransforms::dropPoisonGeneratingRecipes, Plan);
+  ADD_VPLAN_PASS(VPlanTransforms::dropPoisonGeneratingRecipes, PM);
 
   if (PlanCM.maskPartialAliasing())
-    RUN_VPLAN_PASS(VPlanTransforms::attachAliasMaskToHeaderMask, Plan);
-
-  assert(verifyVPlanIsValid(Plan) && "VPlan is invalid");
-  return true;
+    ADD_VPLAN_PASS(VPlanTransforms::attachAliasMaskToHeaderMask, PM);
 }
 
 void LoopVectorizationPlanner::attachRuntimeChecks(
