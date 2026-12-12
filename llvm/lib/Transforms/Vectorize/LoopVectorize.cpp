@@ -6230,6 +6230,30 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
   if (ElementCount::isKnownGT(MinVF, MaxVF))
     return;
 
+  // The passes to optimize the initial VPlans.
+  VPlanPassManager PM;
+  ADD_VPLAN_PASS(VPlanTransforms::hoistPredicatedLoads, PM, PSE, OrigLoop);
+  ADD_VPLAN_PASS(VPlanTransforms::sinkPredicatedStores, PM, PSE, OrigLoop);
+  ADD_VPLAN_PASS(VPlanTransforms::truncateToMinimalBitwidths, PM,
+                 Config.getMinimalBitwidths());
+  ADD_VPLAN_PASS(VPlanTransforms::optimize, PM);
+  // TODO: try to put addExplicitVectorLength close to addActiveLaneMask
+  if (PlanCM.foldTailWithEVL()) {
+    ADD_VPLAN_PASS(VPlanTransforms::addExplicitVectorLength, PM,
+                   Config.getMaxSafeElements());
+    ADD_VPLAN_PASS(VPlanTransforms::optimizeEVLMasks, PM);
+    ADD_VPLAN_PASS(VPlanTransforms::foldPredicateMerge, PM, *CM);
+  }
+
+  ADD_VPLAN_PASS(VPlanTransforms::narrowInterleaveGroups, PM, TTI);
+
+  TailFoldingStyle Style = PlanCM.getTailFoldingStyle();
+  ADD_VPLAN_PASS(VPlanTransforms::materializeHeaderMaskAndLastActiveLane, PM,
+                 useActiveLaneMask(Style),
+                 useActiveLaneMaskForControlFlow(Style));
+
+  ADD_VPLAN_PASS(printOptimizedVPlan, PM);
+
   auto MaxVFTimes2 = MaxVF * 2;
   for (ElementCount VF = MinVF; ElementCount::isKnownLT(VF, MaxVFTimes2);) {
     VFRange SubRange = {VF, MaxVFTimes2};
@@ -6240,32 +6264,7 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
     if (!Plan)
       continue;
 
-    // Now optimize the initial VPlan.
-    RUN_VPLAN_PASS(VPlanTransforms::hoistPredicatedLoads, *Plan, PSE, OrigLoop);
-    RUN_VPLAN_PASS(VPlanTransforms::sinkPredicatedStores, *Plan, PSE, OrigLoop);
-    RUN_VPLAN_PASS(VPlanTransforms::truncateToMinimalBitwidths, *Plan,
-                   Config.getMinimalBitwidths());
-    RUN_VPLAN_PASS(VPlanTransforms::optimize, *Plan);
-    // TODO: try to put addExplicitVectorLength close to addActiveLaneMask
-    if (PlanCM.foldTailWithEVL()) {
-      RUN_VPLAN_PASS(VPlanTransforms::addExplicitVectorLength, *Plan,
-                     Config.getMaxSafeElements());
-      RUN_VPLAN_PASS(VPlanTransforms::optimizeEVLMasks, *Plan);
-      RUN_VPLAN_PASS(VPlanTransforms::foldPredicateMerge, *Plan, *CM);
-    }
-
-    if (auto P =
-            RUN_VPLAN_PASS(VPlanTransforms::narrowInterleaveGroups, *Plan, TTI))
-      VPlans.push_back(std::move(P));
-
-    TailFoldingStyle Style = PlanCM.getTailFoldingStyle();
-    RUN_VPLAN_PASS(VPlanTransforms::materializeHeaderMaskAndLastActiveLane,
-                   *Plan, useActiveLaneMask(Style),
-                   useActiveLaneMaskForControlFlow(Style));
-
-    RUN_VPLAN_PASS_NO_VERIFY(printOptimizedVPlan, *Plan);
-    assert(verifyVPlanIsValid(*Plan) && "VPlan is invalid");
-    VPlans.push_back(std::move(Plan));
+    PM.run(std::move(Plan), VPlans);
   }
 }
 

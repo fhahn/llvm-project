@@ -272,6 +272,130 @@ exit:
   ret i32 %add
 }
 
+; Test that the VPlan for VF 2 split off by narrowInterleaveGroups is printed.
+; printOptimizedVPlan runs on the scalar VPlan, the narrowed VPlan for VF 4 and
+; then the split-off VPlan, so printOptimizedVPlan@3 is the split-off VPlan.
+define void @print_split_off_plan_after_narrowing(ptr %x, ptr noalias %y) {
+; CHECK-LABEL: VPlan for loop in 'print_split_off_plan_after_narrowing'
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
+; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
+; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
+; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
+; CHECK-NEXT:  Live-in ir<256> = original trip-count
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  vector.ph:
+; CHECK-NEXT:    vp<[[VP3:%[0-9]+]]> = DERIVED-IV ir<0> + vp<[[VP2]]> * ir<4>
+; CHECK-NEXT:  Successor(s): vector loop
+; CHECK-EMPTY:
+; CHECK-NEXT:  <x1> vector loop: {
+; CHECK-NEXT:  vp<[[VP4:%[0-9]+]]> = CANONICAL-IV
+; CHECK-EMPTY:
+; CHECK-NEXT:    vector.body:
+; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = DERIVED-IV nuw ir<0> + vp<[[VP4]]> * ir<4>
+; CHECK-NEXT:      vp<[[VP6:%[0-9]+]]> = SCALAR-STEPS vp<[[VP5]]>, ir<4>, vp<[[VP0]]>
+; CHECK-NEXT:      CLONE ir<%gep.x> = getelementptr inbounds nuw ir<%x>, vp<[[VP6]]>
+; CHECK-NEXT:      INTERLEAVE-GROUP with factor 4, ir<%gep.x>
+; CHECK-NEXT:        ir<%l.x> = load from index 0
+; CHECK-NEXT:        ir<%l.x.1> = load from index 1
+; CHECK-NEXT:        ir<%l.x.2> = load from index 2
+; CHECK-NEXT:        ir<%l.x.3> = load from index 3
+; CHECK-NEXT:      WIDEN ir<%neg.0> = fneg ir<%l.x>
+; CHECK-NEXT:      CLONE ir<%gep.y> = getelementptr inbounds nuw ir<%y>, vp<[[VP6]]>
+; CHECK-NEXT:      WIDEN ir<%neg.1> = fneg ir<%l.x.1>
+; CHECK-NEXT:      WIDEN ir<%neg.2> = fneg ir<%l.x.2>
+; CHECK-NEXT:      WIDEN ir<%neg.3> = fneg ir<%l.x.3>
+; CHECK-NEXT:      INTERLEAVE-GROUP with factor 4, ir<%gep.y>
+; CHECK-NEXT:        store ir<%neg.0> to index 0
+; CHECK-NEXT:        store ir<%neg.1> to index 1
+; CHECK-NEXT:        store ir<%neg.2> to index 2
+; CHECK-NEXT:        store ir<%neg.3> to index 3
+; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP4]]>, vp<[[VP1]]>
+; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
+; CHECK-NEXT:    No successors
+; CHECK-NEXT:  }
+; CHECK-NEXT:  Successor(s): middle.block
+; CHECK-EMPTY:
+; CHECK-NEXT:  middle.block:
+; CHECK-NEXT:    EMIT vp<%cmp.n> = icmp eq ir<256>, vp<[[VP2]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%cmp.n>
+; CHECK-NEXT:  Successor(s): ir-bb<exit>, scalar.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<exit>:
+; CHECK-NEXT:  No successors
+; CHECK-EMPTY:
+; CHECK-NEXT:  scalar.ph:
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP3]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
+; CHECK-NEXT:  Successor(s): ir-bb<loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<loop>:
+; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
+; CHECK-NEXT:    IR   %gep.x = getelementptr inbounds nuw float, ptr %x, i64 %iv
+; CHECK-NEXT:    IR   %l.x = load float, ptr %gep.x, align 4
+; CHECK-NEXT:    IR   %neg.0 = fneg float %l.x
+; CHECK-NEXT:    IR   %gep.y = getelementptr inbounds nuw float, ptr %y, i64 %iv
+; CHECK-NEXT:    IR   store float %neg.0, ptr %gep.y, align 4
+; CHECK-NEXT:    IR   %iv.1 = or disjoint i64 %iv, 1
+; CHECK-NEXT:    IR   %gep.x.1 = getelementptr inbounds nuw float, ptr %x, i64 %iv.1
+; CHECK-NEXT:    IR   %l.x.1 = load float, ptr %gep.x.1, align 4
+; CHECK-NEXT:    IR   %neg.1 = fneg float %l.x.1
+; CHECK-NEXT:    IR   %gep.y.1 = getelementptr inbounds nuw float, ptr %y, i64 %iv.1
+; CHECK-NEXT:    IR   store float %neg.1, ptr %gep.y.1, align 4
+; CHECK-NEXT:    IR   %iv.2 = or disjoint i64 %iv, 2
+; CHECK-NEXT:    IR   %gep.x.2 = getelementptr inbounds nuw float, ptr %x, i64 %iv.2
+; CHECK-NEXT:    IR   %l.x.2 = load float, ptr %gep.x.2, align 4
+; CHECK-NEXT:    IR   %neg.2 = fneg float %l.x.2
+; CHECK-NEXT:    IR   %gep.y.2 = getelementptr inbounds nuw float, ptr %y, i64 %iv.2
+; CHECK-NEXT:    IR   store float %neg.2, ptr %gep.y.2, align 4
+; CHECK-NEXT:    IR   %iv.3 = or disjoint i64 %iv, 3
+; CHECK-NEXT:    IR   %gep.x.3 = getelementptr inbounds nuw float, ptr %x, i64 %iv.3
+; CHECK-NEXT:    IR   %l.x.3 = load float, ptr %gep.x.3, align 4
+; CHECK-NEXT:    IR   %neg.3 = fneg float %l.x.3
+; CHECK-NEXT:    IR   %gep.y.3 = getelementptr inbounds nuw float, ptr %y, i64 %iv.3
+; CHECK-NEXT:    IR   store float %neg.3, ptr %gep.y.3, align 4
+; CHECK-NEXT:    IR   %iv.next = add nuw nsw i64 %iv, 4
+; CHECK-NEXT:    IR   %ec = icmp samesign ult i64 %iv, 1020
+; CHECK-NEXT:  No successors
+; CHECK-NEXT:  }
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.x = getelementptr inbounds nuw float, ptr %x, i64 %iv
+  %l.x = load float, ptr %gep.x, align 4
+  %neg.0 = fneg float %l.x
+  %gep.y = getelementptr inbounds nuw float, ptr %y, i64 %iv
+  store float %neg.0, ptr %gep.y, align 4
+  %iv.1 = or disjoint i64 %iv, 1
+  %gep.x.1 = getelementptr inbounds nuw float, ptr %x, i64 %iv.1
+  %l.x.1 = load float, ptr %gep.x.1, align 4
+  %neg.1 = fneg float %l.x.1
+  %gep.y.1 = getelementptr inbounds nuw float, ptr %y, i64 %iv.1
+  store float %neg.1, ptr %gep.y.1, align 4
+  %iv.2 = or disjoint i64 %iv, 2
+  %gep.x.2 = getelementptr inbounds nuw float, ptr %x, i64 %iv.2
+  %l.x.2 = load float, ptr %gep.x.2, align 4
+  %neg.2 = fneg float %l.x.2
+  %gep.y.2 = getelementptr inbounds nuw float, ptr %y, i64 %iv.2
+  store float %neg.2, ptr %gep.y.2, align 4
+  %iv.3 = or disjoint i64 %iv, 3
+  %gep.x.3 = getelementptr inbounds nuw float, ptr %x, i64 %iv.3
+  %l.x.3 = load float, ptr %gep.x.3, align 4
+  %neg.3 = fneg float %l.x.3
+  %gep.y.3 = getelementptr inbounds nuw float, ptr %y, i64 %iv.3
+  store float %neg.3, ptr %gep.y.3, align 4
+  %iv.next = add nuw nsw i64 %iv, 4
+  %ec = icmp samesign ult i64 %iv, 1020
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 !0 = distinct !{!0, !2, !3}
 !1 = distinct !{!1, !2, !4}
 !2 = !{!"llvm.loop.interleave.count", i32 1}

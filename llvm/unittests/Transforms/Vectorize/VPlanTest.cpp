@@ -2341,6 +2341,44 @@ TEST_F(VPRecipeTest, VPWidenCompressStoreExpandLoadIntr) {
   }
 }
 
+using VPlanPassManagerTest = VPlanTestBase;
+using PassLog = SmallVector<std::pair<unsigned, VPlan *>>;
+
+/// Log running pass \p Id on \p Plan.
+static void logPass(VPlan &Plan, PassLog &Log, unsigned Id) {
+  Log.emplace_back(Id, &Plan);
+}
+
+/// Log running pass \p Id on \p Plan and return a copy of \p Plan if it is
+/// \p Orig.
+static std::unique_ptr<VPlan> duplicatePass(VPlan &Plan, PassLog &Log,
+                                            unsigned Id, const VPlan *Orig) {
+  logPass(Plan, Log, Id);
+  if (&Plan != Orig)
+    return nullptr;
+  return std::unique_ptr<VPlan>(Plan.duplicate());
+}
+
+TEST_F(VPlanPassManagerTest, RunCreatedPlansOnRemainingPasses) {
+  VPlan *P = &getPlan();
+  PassLog Log;
+
+  VPlanPassManager PM;
+  ADD_VPLAN_PASS(logPass, PM, Log, 0);
+  ADD_VPLAN_PASS(duplicatePass, PM, Log, 1, P);
+  ADD_VPLAN_PASS(logPass, PM, Log, 2);
+  ADD_VPLAN_PASS(logPass, PM, Log, 3);
+  PM.run(Plans.pop_back_val(), Plans);
+
+  // P runs all passes first, then the copy C created by pass 1 runs passes 2
+  // and 3. C is appended after P.
+  ASSERT_EQ(Plans.size(), 2u);
+  EXPECT_EQ(Plans[0].get(), P);
+  VPlan *C = Plans[1].get();
+  PassLog ExpectedLog = {{0, P}, {1, P}, {2, P}, {3, P}, {2, C}, {3, C}};
+  EXPECT_EQ(Log, ExpectedLog);
+}
+
 #if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)
 TEST_F(VPInstructionTest, VPSymbolicValueConstructUserAfterMaterialization) {
   VPlan &Plan = getPlan();

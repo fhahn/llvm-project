@@ -19,6 +19,9 @@
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Support/Compiler.h"
+#include <functional>
+#include <tuple>
+#include <type_traits>
 
 namespace llvm {
 
@@ -678,6 +681,67 @@ struct VPlanTransforms {
   /// pressure of the \p Plan. The cost of \p Plan is computed using \p CM.
   static void foldPredicateMerge(VPlan &Plan, LoopVectorizationCostModel &CM);
 };
+
+/// A sequence of VPlan passes. run() takes each VPlan through all passes in
+/// order. VPlans returned by a pass are queued and run the passes after it.
+class VPlanPassManager {
+  /// Runs a pass on a VPlan and returns the VPlans it created.
+  using PassFn = std::function<SmallVector<std::unique_ptr<VPlan>>(VPlan &)>;
+
+  SmallVector<PassFn> Passes;
+
+public:
+  /// Add \p Pass named \p PassName to \p PM, to be run via
+  /// VPlanTransforms::runPass with \p Args. \p Pass returns void or a VPlan it
+  /// created. Arguments passed as lvalues are bound by reference and must
+  /// outlive run(); other arguments are stored by value.
+  template <typename PassTy, typename... ArgsTy>
+  static void addPass(StringRef PassName, PassTy &&Pass, VPlanPassManager &PM,
+                      ArgsTy &&...Args) {
+    PM.Passes.push_back([PassName, Pass = std::forward<PassTy>(Pass),
+                         BoundArgs = std::tuple<ArgsTy...>(
+                             std::forward<ArgsTy>(Args)...)](VPlan &Plan) {
+      auto RunPass = [&](auto &...PassArgs) {
+        return VPlanTransforms::runPass(PassName, Pass, Plan, PassArgs...);
+      };
+      using RetTy = decltype(std::apply(RunPass, BoundArgs));
+      SmallVector<std::unique_ptr<VPlan>> NewPlans;
+      if constexpr (std::is_void_v<RetTy>) {
+        std::apply(RunPass, BoundArgs);
+      } else {
+        static_assert(std::is_same_v<RetTy, std::unique_ptr<VPlan>>,
+                      "Passes added to a VPlanPassManager must return void "
+                      "or a VPlan");
+        if (std::unique_ptr<VPlan> NewPlan = std::apply(RunPass, BoundArgs))
+          NewPlans.push_back(std::move(NewPlan));
+      }
+      return NewPlans;
+    });
+  }
+
+  /// Run all passes on \p Plan and the VPlans created from it; append them to
+  /// \p Out, each after the VPlan it was created from.
+  void run(std::unique_ptr<VPlan> Plan,
+           SmallVectorImpl<std::unique_ptr<VPlan>> &Out) const {
+    // VPlans to run, with the index of the first pass to run on them.
+    SmallVector<std::pair<std::unique_ptr<VPlan>, unsigned>> Worklist;
+    Worklist.emplace_back(std::move(Plan), 0);
+    for (unsigned I = 0; I != Worklist.size(); ++I) {
+      auto [P, Start] = std::move(Worklist[I]);
+      for (unsigned Idx = Start; Idx != Passes.size(); ++Idx)
+        for (std::unique_ptr<VPlan> &NewPlan : Passes[Idx](*P))
+          Worklist.emplace_back(std::move(NewPlan), Idx + 1);
+      assert(verifyVPlanIsValid(*P) && "VPlan is invalid");
+      Out.push_back(std::move(P));
+    }
+  }
+};
+
+/// Add PASS to a VPlanPassManager, the counterpart of RUN_VPLAN_PASS: the
+/// VPlanPassManager takes the place of the VPlan, followed by the arguments of
+/// the pass.
+#define ADD_VPLAN_PASS(PASS, ...)                                              \
+  llvm::VPlanPassManager::addPass(#PASS, PASS, __VA_ARGS__)
 
 } // namespace llvm
 
