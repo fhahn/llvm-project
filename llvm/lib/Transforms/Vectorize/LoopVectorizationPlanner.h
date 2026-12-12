@@ -927,9 +927,6 @@ class LoopVectorizationPlanner {
   /// Profitable vector factors with their VPlans.
   SmallVector<std::pair<VectorizationFactor, VPlan *>> ProfitableVFs;
 
-  /// A builder used to construct the current plan.
-  VPBuilder Builder;
-
   /// Computes the cost of \p Plan for vectorization factor \p VF, using
   /// \p PlanCM as the cost model.
   ///
@@ -1110,14 +1107,6 @@ private:
   /// the cost model to build these VPlans.
   void buildVPlans(VPlan &VPlan1, ElementCount MinVF, ElementCount MaxVF,
                    LoopVectorizationCostModel &PlanCM);
-
-  /// Add ComputeReductionResult recipes to the middle block to compute the
-  /// final reduction results. Add Select recipes to the latch block when
-  /// folding tail, to feed ComputeReductionResult with the last or penultimate
-  /// iteration values according to the header mask. \p PlanCM is the cost
-  /// model used to build \p Plan.
-  void addReductionResultComputation(VPlan &Plan,
-                                     LoopVectorizationCostModel &PlanCM);
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
   /// that of B. \p PlanA and \p PlanB are the plans for A and B.
