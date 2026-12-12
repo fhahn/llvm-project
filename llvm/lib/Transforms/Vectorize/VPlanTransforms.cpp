@@ -2997,11 +2997,14 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
   }
 }
 
-void VPlanTransforms::createInterleaveGroups(
-    VPlan &Plan,
-    const SmallPtrSetImpl<const InterleaveGroup<Instruction> *>
-        &InterleaveGroups,
-    const bool &EpilogueAllowed) {
+void VPlanTransforms::createInterleaveGroups(VPlan &Plan,
+                                             LoopVectorizationCostModel &CM) {
+  VPRecipeBuilder RecipeBuilder(Plan, CM);
+  SmallVector<const InterleaveGroup<Instruction> *> InterleaveGroups;
+  for (const InterleaveGroup<Instruction> *IG :
+       RecipeBuilder.getInterleaveInfo().getInterleaveGroups())
+    if (RecipeBuilder.shouldInterleave(IG))
+      InterleaveGroups.push_back(IG);
   if (InterleaveGroups.empty())
     return;
 
@@ -3013,9 +3016,9 @@ void VPlanTransforms::createInterleaveGroups(
          make_isa_range<VPWidenMemoryRecipe>(make_pointer_range(*VPBB)))
       IRMemberToRecipe[&MemR->getIngredient()] = MemR;
 
-  // Interleave memory: for each Interleave Group we marked earlier as relevant
-  // for this VPlan, replace the Recipes widening its memory instructions with a
-  // single VPInterleaveRecipe at its insertion point.
+  // Interleave memory: for each Interleave Group relevant for this VPlan,
+  // replace the Recipes widening its memory instructions with a single
+  // VPInterleaveRecipe at its insertion point.
   VPDominatorTree VPDT(Plan);
   for (const auto *IG : InterleaveGroups) {
     VPWidenMemoryRecipe *Start = nullptr;
@@ -3044,7 +3047,7 @@ void VPlanTransforms::createInterleaveGroups(
     }
 
     bool NeedsMaskForGaps =
-        (IG->requiresScalarEpilogue() && !EpilogueAllowed) ||
+        (IG->requiresScalarEpilogue() && !RecipeBuilder.isEpilogueAllowed()) ||
         (!StoredValues.empty() && !IG->isFull());
 
     Instruction *IRInsertPos = IG->getInsertPos();

@@ -50,6 +50,12 @@ public:
   /// Returns true if the target prefers vectorized addressing.
   bool prefersVectorizedAddressing() const;
 
+  /// Returns the interleave groups of the loop being vectorized.
+  InterleavedAccessInfo &getInterleaveInfo() const;
+
+  /// Returns true if a scalar epilogue may execute the last iterations.
+  bool isEpilogueAllowed() const;
+
   /// Create and return a widened recipe for a non-phi recipe \p R if one can be
   /// created for the VFs of Plan, possibly removing VFs from Plan.
   VPRecipeBase *tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R);
@@ -58,6 +64,10 @@ public:
   /// first VF of Plan and potentially masked. Such instructions are handled by
   /// a recipe that takes an additional VPInstruction for the mask.
   VPRecipeBase *tryToWidenMemory(VPInstruction *VPI);
+
+  /// Check if \p IG should be formed for the first VF of Plan and possibly
+  /// remove VFs from Plan such that the returned value holds for all its VFs.
+  bool shouldInterleave(const InterleaveGroup<Instruction> *IG);
 
   /// If \p VPI represents a histogram operation (as determined by
   /// LoopVectorizationLegality) make that safe for vectorization, by emitting a

@@ -370,14 +370,12 @@ struct VPlanTransforms {
   /// %load = vp.load %ptr, EVL
   static void optimizeEVLMasks(VPlan &Plan);
 
-  // For each Interleave Group in \p InterleaveGroups replace the Recipes
-  // widening its memory instructions with a single VPInterleaveRecipe at its
-  // insertion point.
-  static void createInterleaveGroups(
-      VPlan &Plan,
-      const SmallPtrSetImpl<const InterleaveGroup<Instruction> *>
-          &InterleaveGroups,
-      const bool &EpilogueAllowed);
+  /// For each interleave group which \p CM decided to interleave, replace the
+  /// recipes widening its memory instructions with a single VPInterleaveRecipe
+  /// at its insertion point. Removes VFs from \p Plan so the decisions are the
+  /// same for all its VFs.
+  static void createInterleaveGroups(VPlan &Plan,
+                                     LoopVectorizationCostModel &CM);
 
   /// Transform widen memory recipes into strided access recipes when legal
   /// and profitable. Removes VFs from \p Plan to maintain consistency with
