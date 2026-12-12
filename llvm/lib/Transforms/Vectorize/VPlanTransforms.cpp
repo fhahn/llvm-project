@@ -3850,12 +3850,12 @@ bool VPlanTransforms::handleUncountableExits(
 }
 
 /// This function tries convert extended in-loop reductions to
-/// VPExpressionRecipe and clamp the \p Range if it is beneficial and
+/// VPExpressionRecipe and clamp the VFs of \p Plan if it is beneficial and
 /// valid. The created recipe must be decomposed to its constituent
 /// recipes before execution.
 static VPExpressionRecipe *
 tryToMatchAndCreateExtendedReduction(VPReductionRecipe *Red, VPCostContext &Ctx,
-                                     VFRange &Range) {
+                                     VPlan &Plan) {
   Type *RedTy = Red->getScalarType();
   VPValue *VecOp = Red->getVecOp();
 
@@ -3883,7 +3883,7 @@ tryToMatchAndCreateExtendedReduction(VPReductionRecipe *Red, VPCostContext &Ctx,
               Red->getFastMathFlagsOrNone(), CostKind);
           return ExtRedCost.isValid() && ExtRedCost < ExtCost + RedCost;
         },
-        Range);
+        Plan);
   };
 
   VPValue *A;
@@ -3922,7 +3922,7 @@ static bool canFoldOuterExtendIntoMul(VPWidenRecipe *Mul) {
 }
 
 /// This function tries convert extended in-loop reductions to
-/// VPExpressionRecipe and clamp the \p Range if it is beneficial
+/// VPExpressionRecipe and clamp the VFs of \p Plan if it is beneficial
 /// and valid. The created VPExpressionRecipe must be decomposed to its
 /// constituent recipes before execution. Patterns of the
 /// VPExpressionRecipe:
@@ -3932,7 +3932,7 @@ static bool canFoldOuterExtendIntoMul(VPWidenRecipe *Mul) {
 ///   reduce.fadd(fmul(ext(A), ext(B)))
 static VPExpressionRecipe *
 tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
-                                          VPCostContext &Ctx, VFRange &Range) {
+                                          VPCostContext &Ctx, VPlan &Plan) {
   unsigned Opcode = RecurrenceDescriptor::getOpcode(Red->getRecurrenceKind());
   if (Opcode != Instruction::Add && Opcode != Instruction::Sub &&
       Opcode != Instruction::FAdd)
@@ -3980,7 +3980,7 @@ tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
           return MulAccCost.isValid() &&
                  MulAccCost < ExtCost + MulCost + RedCost;
         },
-        Range);
+        Plan);
   };
 
   VPValue *VecOp = Red->getVecOp();
@@ -4105,7 +4105,7 @@ tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
 /// following optimizations and cost estimation.
 static void tryToCreateAbstractReductionRecipe(VPReductionRecipe *Red,
                                                VPCostContext &Ctx,
-                                               VFRange &Range) {
+                                               VPlan &Plan) {
   // Creation of VPExpressions for partial reductions is entirely handled in
   // transformToPartialReduction.
   if (Red->isPartialReduction())
@@ -4113,9 +4113,9 @@ static void tryToCreateAbstractReductionRecipe(VPReductionRecipe *Red,
 
   VPExpressionRecipe *AbstractR = nullptr;
   auto IP = std::next(Red->getIterator());
-  if (auto *MulAcc = tryToMatchAndCreateMulAccumulateReduction(Red, Ctx, Range))
+  if (auto *MulAcc = tryToMatchAndCreateMulAccumulateReduction(Red, Ctx, Plan))
     AbstractR = MulAcc;
-  else if (auto *ExtRed = tryToMatchAndCreateExtendedReduction(Red, Ctx, Range))
+  else if (auto *ExtRed = tryToMatchAndCreateExtendedReduction(Red, Ctx, Plan))
     AbstractR = ExtRed;
   // Cannot create abstract inloop reduction recipes.
   if (!AbstractR)
@@ -4126,14 +4126,13 @@ static void tryToCreateAbstractReductionRecipe(VPReductionRecipe *Red,
 }
 
 void VPlanTransforms::convertToAbstractRecipes(VPlan &Plan,
-                                               LoopVectorizationCostModel &CM,
-                                               VFRange &Range) {
+                                               LoopVectorizationCostModel &CM) {
   VPCostContext Ctx(Plan, CM);
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getVectorLoopRegion()))) {
     for (VPReductionRecipe &Red :
          make_early_inc_range(make_isa_range<VPReductionRecipe>(*VPBB)))
-      tryToCreateAbstractReductionRecipe(&Red, Ctx, Range);
+      tryToCreateAbstractReductionRecipe(&Red, Ctx, Plan);
   }
 }
 
@@ -4847,8 +4846,7 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
   return NewPlan;
 }
 
-void VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers(VPlan &Plan,
-                                                            VFRange &Range) {
+void VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers(VPlan &Plan) {
   VPRegionBlock *VectorRegion = Plan.getVectorLoopRegion();
   auto *MiddleVPBB = Plan.getMiddleBlock();
   VPBuilder MiddleBuilder(MiddleVPBB->getFirstNonPhi());
@@ -4877,8 +4875,7 @@ void VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers(VPlan &Plan,
     // TODO: Consider vscale_range info and UF.
     if (any_of(RecurSplice->users(),
                [](VPUser *U) { return !cast<VPRecipeBase>(U)->getRegion(); }) &&
-        LoopVectorizationPlanner::getDecisionAndClampRange(IsScalableOne,
-                                                           Range))
+        LoopVectorizationPlanner::getDecisionAndClampRange(IsScalableOne, Plan))
       return;
 
     // This is the second phase of vectorizing first-order recurrences, creating
@@ -5820,8 +5817,7 @@ static void updatePartialReductionPhiAndResult(VPlan &Plan,
 }
 
 void VPlanTransforms::createPartialReductions(VPlan &Plan,
-                                              LoopVectorizationCostModel &CM,
-                                              VFRange &Range) {
+                                              LoopVectorizationCostModel &CM) {
   VPCostContext CostCtx(Plan, CM);
   // Find all possible valid partial reductions, grouping chains by their PHI.
   // This grouping allows invalidating the whole chain, if any link is not a
@@ -5873,7 +5869,7 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
                   /*BinOp=*/std::nullopt, CostCtx.CostKind, FMF);
               return PRCost <= CurrentCost;
             },
-            Range))
+            Plan))
       continue;
 
     auto *Partial = new VPReductionRecipe(
@@ -5984,7 +5980,7 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
             [&, &Chain = Chain](ElementCount VF) {
               return IsProfitablePartialReductionChainForVF(Chain, VF);
             },
-            Range))
+            Plan))
       Chain.clear();
   }
 
@@ -6004,7 +6000,7 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
 }
 
 void VPlanTransforms::makeMemOpWideningDecisions(
-    VPlan &Plan, VFRange &Range, VPRecipeBuilder &RecipeBuilder,
+    VPlan &Plan, VPRecipeBuilder &RecipeBuilder,
     LoopVectorizationCostModel &CM) {
   VPCostContext CostCtx(Plan, CM);
   // Collect all loads/stores first. We will start with ones having simpler
@@ -6048,8 +6044,8 @@ void VPlanTransforms::makeMemOpWideningDecisions(
   };
 
   auto Scalarize = [&](VPInstruction *VPI) {
-    return ReplaceWith(VPI, VPBuilder(VPI).insert(
-                                RecipeBuilder.handleReplication(VPI, Range)));
+    return ReplaceWith(
+        VPI, VPBuilder(VPI).insert(RecipeBuilder.handleReplication(VPI)));
   };
 
   VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
@@ -6062,7 +6058,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(
 
         // Filter out scalar VPlan for the remaining idioms.
         if (LoopVectorizationPlanner::getDecisionAndClampRange(
-                [](ElementCount VF) { return VF.isScalar(); }, Range))
+                [](ElementCount VF) { return VF.isScalar(); }, Plan))
           return false;
 
         if (VPHistogramRecipe *Histogram = RecipeBuilder.widenIfHistogram(VPI))
@@ -6073,7 +6069,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(
 
   // Filter out scalar VPlan for the remaining memory operations.
   if (LoopVectorizationPlanner::getDecisionAndClampRange(
-          [](ElementCount VF) { return VF.isScalar(); }, Range))
+          [](ElementCount VF) { return VF.isScalar(); }, Plan))
     return;
 
   // If the instruction's allocated size doesn't equal it's type size, it
@@ -6176,16 +6172,16 @@ void VPlanTransforms::makeMemOpWideningDecisions(
   VPlanTransforms::runPass("delegateMemOpWideningToLegacyCM", ProcessSubset,
                            Plan, [&](VPInstruction *VPI) {
                              if (VPRecipeBase *Recipe =
-                                     RecipeBuilder.tryToWidenMemory(VPI, Range))
+                                     RecipeBuilder.tryToWidenMemory(VPI))
                                return ReplaceWith(VPI, Recipe);
 
                              return Scalarize(VPI);
                            });
 }
 
-void VPlanTransforms::makeScalarizationDecisions(VPlan &Plan, VFRange &Range) {
+void VPlanTransforms::makeScalarizationDecisions(VPlan &Plan) {
   if (LoopVectorizationPlanner::getDecisionAndClampRange(
-          [&](ElementCount VF) { return VF.isScalar(); }, Range))
+          [&](ElementCount VF) { return VF.isScalar(); }, Plan))
     return;
 
   PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
@@ -6336,7 +6332,7 @@ static CallWideningDecision decideCallWidening(VPInstruction &VPI,
 }
 
 void VPlanTransforms::makeCallWideningDecisions(
-    VPlan &Plan, VFRange &Range, VPRecipeBuilder &RecipeBuilder,
+    VPlan &Plan, VPRecipeBuilder &RecipeBuilder,
     LoopVectorizationCostModel &CM) {
   VPCostContext CostCtx(Plan, CM);
   bool Widened = false;
@@ -6352,12 +6348,12 @@ void VPlanTransforms::makeCallWideningDecisions(
                                     VPI.op_begin() + CI->arg_size());
 
       CallWideningDecision Decision =
-          decideCallWidening(VPI, Ops, Range.Start, CostCtx);
+          decideCallWidening(VPI, Ops, *Plan.vectorFactors().begin(), CostCtx);
       LoopVectorizationPlanner::getDecisionAndClampRange(
           [&](ElementCount VF) {
             return Decision == decideCallWidening(VPI, Ops, VF, CostCtx);
           },
-          Range);
+          Plan);
 
       assert((Decision.Kind == CallWideningDecision::KindTy::Scalarize ||
               !CI->hasOperandBundles()) &&
@@ -6387,7 +6383,7 @@ void VPlanTransforms::makeCallWideningDecisions(
         break;
       }
       case CallWideningDecision::KindTy::Scalarize:
-        Replacement = RecipeBuilder.handleReplication(&VPI, Range);
+        Replacement = RecipeBuilder.handleReplication(&VPI);
         break;
       }
 
@@ -6399,10 +6395,10 @@ void VPlanTransforms::makeCallWideningDecisions(
 
   // Widened calls may only use the first lane of some operands.
   if (Widened)
-    RUN_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, Plan, Range);
+    RUN_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, Plan);
 }
 
-void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
+void VPlanTransforms::narrowInductionTruncates(VPlan &Plan,
                                                const TargetTransformInfo &TTI) {
   VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
   VPBasicBlock *HeaderVPBB = LoopRegion->getEntryBasicBlock();
@@ -6457,7 +6453,7 @@ void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
                    toVectorTy(VPI.getScalarType(), VF));
       };
       if (!LoopVectorizationPlanner::getDecisionAndClampRange(
-              IsNarrowingProfitable, Range))
+              IsNarrowingProfitable, Plan))
         continue;
 
       VPValue *Start = WideIV->getStartValue();
@@ -6483,8 +6479,7 @@ void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
 void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
                                                PredicatedScalarEvolution &PSE,
                                                Loop &L,
-                                               LoopVectorizationCostModel &CM,
-                                               VFRange &Range) {
+                                               LoopVectorizationCostModel &CM) {
   if (Plan.hasScalarVFOnly())
     return;
 
@@ -6541,13 +6536,13 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       };
 
       if (!LoopVectorizationPlanner::getDecisionAndClampRange(IsProfitable,
-                                                              Range))
+                                                              Plan))
         continue;
 
       // Invalidate the legacy widening decision so the cost of replaced load is
       // not counted during precomputeCosts.
       // TODO: Remove once the legacy exit cost computation is retired.
-      for (ElementCount VF : Range)
+      for (ElementCount VF : Plan.vectorFactors())
         Ctx.invalidateWideningDecision(&MemR->getIngredient(), VF);
 
       // Get VF as i32 for the vector length operand.
@@ -6607,8 +6602,7 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
 }
 
 void VPlanTransforms::expandMaskBeforeFirst(VPlan &Plan,
-                                            LoopVectorizationCostModel &CM,
-                                            VFRange &Range) {
+                                            LoopVectorizationCostModel &CM) {
   VPCostContext Ctx(Plan, CM);
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getVectorLoopRegion()->getEntry()))) {
@@ -6631,8 +6625,8 @@ void VPlanTransforms::expandMaskBeforeFirst(VPlan &Plan,
                Ctx.TTI.getIntrinsicInstrCost(CttzElts, Ctx.CostKind) +
                    Ctx.TTI.getIntrinsicInstrCost(ActiveLaneMask, Ctx.CostKind);
       };
-      if (!Range.Start.isScalar() &&
-          LoopVectorizationPlanner::getDecisionAndClampRange(IsCheap, Range))
+      if (!Plan.hasScalarVFOnly() &&
+          LoopVectorizationPlanner::getDecisionAndClampRange(IsCheap, Plan))
         continue;
 
       VPBuilder Builder(BeforeFirst);

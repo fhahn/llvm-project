@@ -1066,14 +1066,14 @@ bool VPlanTransforms::finalizeSCEVPredicates(VPlan &Plan,
   return true;
 }
 
-void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
-                                                   ElementCount MinVF) {
+void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan) {
   VPBasicBlock *Header = Plan.getVectorLoopRegion()->getEntryBasicBlock();
   SmallVector<VPRecipeBase *> ToDelete;
 
   for (VPRecipeBase &R : Header->phis()) {
     auto *PhiR = dyn_cast<VPReductionPHIRecipe>(&R);
-    if (!PhiR || !PhiR->isInLoop() || (MinVF.isScalar() && !PhiR->isOrdered()))
+    if (!PhiR || !PhiR->isInLoop() ||
+        (Plan.hasScalarVFOnly() && !PhiR->isOrdered()))
       continue;
 
     RecurKind Kind = PhiR->getRecurrenceKind();

@@ -4,7 +4,7 @@
 
 define void @simple_histogram(ptr noalias %buckets, ptr readonly %indices, i64 %N) {
 ; CHECK-LABEL: VPlan for loop in 'simple_histogram'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -85,7 +85,7 @@ for.exit:
 
 define void @reduc_store_inside_unrolled(ptr noalias %dst, ptr noalias readonly %src) {
 ; CHECK-LABEL: VPlan for loop in 'reduc_store_inside_unrolled'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

@@ -38,7 +38,6 @@ class RuntimePointerChecking;
 class TargetLibraryInfo;
 class TargetTransformInfo;
 class VPRecipeBuilder;
-struct VFRange;
 
 struct VPlanTransforms {
   /// Abort if -vplan-verify-each is set and \p Plan is invalid.
@@ -176,8 +175,9 @@ struct VPlanTransforms {
 
   /// Create VPReductionRecipes for in-loop reductions. This processes chains
   /// of operations contributing to in-loop reductions and creates appropriate
-  /// VPReductionRecipe instances.
-  static void createInLoopReductionRecipes(VPlan &Plan, ElementCount MinVF);
+  /// VPReductionRecipe instances. Unordered in-loop reductions are left as is
+  /// in VPlans with only the scalar VF.
+  static void createInLoopReductionRecipes(VPlan &Plan);
 
   /// If a check is needed to guard executing the scalar epilogue loop, it will
   /// be added to the middle block. Must run after createLoopRegions and
@@ -381,19 +381,18 @@ struct VPlanTransforms {
       const bool &EpilogueAllowed);
 
   /// Transform widen memory recipes into strided access recipes when legal
-  /// and profitable. Clamps \p Range to maintain consistency with widen
-  /// decisions of \p Plan, and uses \p CM to evaluate the cost.
+  /// and profitable. Removes VFs from \p Plan to maintain consistency with
+  /// its widen decisions, and uses \p CM to evaluate the cost.
   static void convertToStridedAccesses(VPlan &Plan,
                                        PredicatedScalarEvolution &PSE, Loop &L,
-                                       LoopVectorizationCostModel &CM,
-                                       VFRange &Range);
+                                       LoopVectorizationCostModel &CM);
 
   /// Expand mask.beforefirst into an active-lane-mask of its first active lane
-  /// for the VFs in \p Range where it is expensive, clamping \p Range so the
-  /// decision is the same for all of its VFs. The cost is computed using \p
-  /// CM.
-  static void expandMaskBeforeFirst(VPlan &Plan, LoopVectorizationCostModel &CM,
-                                    VFRange &Range);
+  /// for the VFs of \p Plan where it is expensive, removing VFs from \p Plan
+  /// so the decision is the same for all of its VFs. The cost is computed using
+  /// \p CM.
+  static void expandMaskBeforeFirst(VPlan &Plan,
+                                    LoopVectorizationCostModel &CM);
 
   /// Remove dead recipes from \p Plan.
   static void removeDeadRecipes(VPlan &Plan);
@@ -454,13 +453,12 @@ struct VPlanTransforms {
   /// Lower abstract recipes to concrete ones, that can be codegen'd.
   static void convertToConcreteRecipes(VPlan &Plan);
 
-  /// This function converts initial recipes to the abstract recipes and clamps
-  /// \p Range based on cost model for following optimizations and cost
-  /// estimations. The converted abstract recipes will lower to concrete
-  /// recipes before codegen. The cost is computed using \p CM.
+  /// This function converts initial recipes to the abstract recipes and
+  /// removes VFs from \p Plan based on cost model for following optimizations
+  /// and cost estimations. The converted abstract recipes will lower to
+  /// concrete recipes before codegen. The cost is computed using \p CM.
   static void convertToAbstractRecipes(VPlan &Plan,
-                                       LoopVectorizationCostModel &CM,
-                                       VFRange &Range);
+                                       LoopVectorizationCostModel &CM);
 
   /// Perform instcombine-like simplifications on recipes in \p Plan.
   static void combineRecipes(VPlan &Plan);
@@ -633,8 +631,7 @@ struct VPlanTransforms {
   /// Adjust first-order recurrence users in the middle block: create
   /// penultimate element extracts for LCSSA phi users, and handle penultimate
   /// extracts of the last active lane edge.
-  static void adjustFirstOrderRecurrenceMiddleUsers(VPlan &Plan,
-                                                    VFRange &Range);
+  static void adjustFirstOrderRecurrenceMiddleUsers(VPlan &Plan);
 
   /// Optimize FindLast reductions selecting IVs (or expressions of IVs) by
   /// converting them to FindIV reductions, if their IV range excludes a
@@ -647,15 +644,14 @@ struct VPlanTransforms {
 
   /// Detect and create partial reduction recipes for scaled or unordered
   /// reductions in \p Plan. Must be called after recipe construction. If
-  /// partial reductions are only valid for a subset of VFs in Range, Range.End
-  /// is updated. The cost is computed using \p CM.
+  /// partial reductions are only valid for a subset of the VFs of \p Plan, the
+  /// other VFs are removed. The cost is computed using \p CM.
   static void createPartialReductions(VPlan &Plan,
-                                      LoopVectorizationCostModel &CM,
-                                      VFRange &Range);
+                                      LoopVectorizationCostModel &CM);
 
   /// Convert load/store VPInstructions in \p Plan into widened or replicate
   /// recipes. Non load/store input instructions are left unchanged.
-  static void makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
+  static void makeMemOpWideningDecisions(VPlan &Plan,
                                          VPRecipeBuilder &RecipeBuilder,
                                          LoopVectorizationCostModel &CM);
 
@@ -663,22 +659,22 @@ struct VPlanTransforms {
   /// made by the legacy CM. Only transforms "usesFirstLaneOnly` def-use chains
   /// enabled by prior widening of consecutive memory operations, interleave
   /// groups and calls for now.
-  static void makeScalarizationDecisions(VPlan &Plan, VFRange &Range);
+  static void makeScalarizationDecisions(VPlan &Plan);
 
   /// Convert call VPInstructions in \p Plan into widened call, vector
   /// intrinsic or replicate recipes based on a cost comparison via \p CM.
   /// If any call was widened, make scalarization decisions again, as widened
   /// calls may only use the first lane of some operands.
-  static void makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
+  static void makeCallWideningDecisions(VPlan &Plan,
                                         VPRecipeBuilder &RecipeBuilder,
                                         LoopVectorizationCostModel &CM);
 
   /// Replace truncates of a wide induction, or of that induction's increment,
   /// by a VPWidenIntOrFpInductionRecipe producing the truncated type directly.
   /// The canonical induction is narrowed even when the target reports the
-  /// truncate as free. If narrowing is only profitable for a subset of VFs in
-  /// \p Range, Range.End is updated.
-  static void narrowInductionTruncates(VPlan &Plan, VFRange &Range,
+  /// truncate as free. If narrowing is only profitable for a subset of the VFs
+  /// of \p Plan, the other VFs are removed.
+  static void narrowInductionTruncates(VPlan &Plan,
                                        const TargetTransformInfo &TTI);
 
   /// Wrap reduction operations and their vp.merge in expression recipes when

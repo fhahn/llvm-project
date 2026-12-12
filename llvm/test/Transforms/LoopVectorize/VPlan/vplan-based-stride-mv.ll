@@ -5,7 +5,7 @@
 
 define void @basic(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'basic'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -72,7 +72,7 @@ exit:
 
 define void @basic_optsize(ptr noalias %p.out, ptr %p, i64 %stride) #0 {
 ; CHECK-LABEL: VPlan for loop in 'basic_optsize'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -141,7 +141,7 @@ attributes #0 = { optsize }
 
 define void @basic_minsize(ptr noalias %p.out, ptr %p, i64 %stride) #1 {
 ; CHECK-LABEL: VPlan for loop in 'basic_minsize'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -214,7 +214,7 @@ attributes #1 = { minsize }
 ; unit-strided load.
 define void @byte_gep_scaled_stride(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_gep_scaled_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -285,7 +285,7 @@ exit:
 ; unit-strideness would require `%stride == 2`.
 define void @byte_gep_under_scaled_stride(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_gep_under_scaled_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -356,7 +356,7 @@ exit:
 ; in the loop to exercise MV replacement through `trunc ... to i1`.
 define void @byte_gep_under_scaled_stride_extra_narrow_use(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_gep_under_scaled_stride_extra_narrow_use'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -435,7 +435,7 @@ exit:
 ; unit-strideness.
 define void @byte_gep_over_scaled_stride(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_gep_over_scaled_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -506,7 +506,7 @@ exit:
 ; unit-strideness.
 define void @byte_gep_non_power_of_two_scaled_stride(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_gep_non_power_of_two_scaled_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -576,7 +576,7 @@ exit:
 ; No constant multiplier, need to speculate `%stride == sizeof(load-access-type)`.
 define void @byte_gep_nonscaled_stride(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_gep_nonscaled_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -646,7 +646,7 @@ exit:
 ; purposes.
 define void @byte_gep_negated_stride(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_gep_negated_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -716,7 +716,7 @@ exit:
 ; Two memory accesses can be speculated for unit-strideness by single predicate.
 define void @shared_stride(ptr noalias %p.out, ptr %p0, ptr %p1, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'shared_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -790,7 +790,7 @@ exit:
 ; Both strides should be speculated and combined into a single predicate.
 define void @independent_strides(ptr noalias %p.out, ptr %p0, ptr %p1, i64 %stride0, i64 %stride1) {
 ; CHECK-LABEL: VPlan for loop in 'independent_strides'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -866,7 +866,7 @@ exit:
 ; Speculating one access for unit-strideness guarantees that the other one isn't.
 define void @dependent_strides(ptr noalias %p.out, ptr %p0, ptr %p1, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'dependent_strides'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -946,7 +946,7 @@ exit:
 ; access.
 define void @dependent_strides_reverse_order(ptr noalias %p.out, ptr %p0, ptr %p1, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'dependent_strides_reverse_order'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1025,7 +1025,7 @@ exit:
 ; other, we have the same stride but different access sizes.
 define void @byte_dependent_byte_geps(ptr noalias %p.out, ptr %p0, ptr %p1, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_dependent_byte_geps'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1103,7 +1103,7 @@ exit:
 ; Likewise but reverse order of accesses.
 define void @byte_dependent_byte_geps_reverse_order(ptr noalias %p.out, ptr %p0, ptr %p1, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'byte_dependent_byte_geps_reverse_order'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1183,7 +1183,7 @@ exit:
 ; speculate the stride here (as a heuristic).
 define void @strided_interleave(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'strided_interleave'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1260,7 +1260,7 @@ exit:
 ; SCEV expression, not SCEVUnknown).
 define void @in_loop_base(ptr noalias %p.out, ptr %p, i64 %stride, i64 %offset) {
 ; CHECK-LABEL: VPlan for loop in 'in_loop_base'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1332,7 +1332,7 @@ exit:
 ; corresponding IR value, e.g., `(base + %iv*%stirde) + %offset`.
 define void @base_not_in_ir(ptr noalias %p.out, ptr %p, i64 %stride, i64 %offset) {
 ; CHECK-LABEL: VPlan for loop in 'base_not_in_ir'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1403,7 +1403,7 @@ exit:
 ; access to be unit-strided, although not implemented yet.
 define void @non_invariant_uniform_base(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'non_invariant_uniform_base'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1475,7 +1475,7 @@ exit:
 
 define void @non_invariant_uniform_stride(ptr noalias %p.out, ptr %p, ptr %p.uni) {
 ; CHECK-LABEL: VPlan for loop in 'non_invariant_uniform_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1554,7 +1554,7 @@ exit:
 ; tail-folding.
 define void @non_constant_btc(ptr noalias %p.out, ptr %p, i64 %stride, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'non_constant_btc'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1624,7 +1624,7 @@ exit:
 ; iterations.
 define void @stride_as_btc(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'stride_as_btc'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1694,7 +1694,7 @@ exit:
 ; BTC.
 define void @stride_dependent_btc(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'stride_dependent_btc'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1767,7 +1767,7 @@ exit:
 ; checks for both.
 define void @stride_btc_checks_order(ptr noalias %p.out, ptr %p, i64 %stride, i64 %m) {
 ; CHECK-LABEL: VPlan for loop in 'stride_btc_checks_order'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1838,7 +1838,7 @@ exit:
 ; BTC fully defined by stride speculation but still allows vector loop execution.
 define void @stride_dependent_btc_non_preventive(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'stride_dependent_btc_non_preventive'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -1941,7 +1941,7 @@ exit:
 ; Same as above but memdep check doesn't depend on stride
 define void @stride_btc_independent_memdep_triple_check(ptr %p, ptr noalias %p2, i64 %stride, i64 %out.offset) {
 ; CHECK-LABEL: VPlan for loop in 'stride_btc_independent_memdep_triple_check'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2021,7 +2021,7 @@ exit:
 
 define void @actual_stride_not_in_ir(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'actual_stride_not_in_ir'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2093,7 +2093,7 @@ exit:
 ; result in a unit-strided memory access.
 define void @nd_array_last_idx(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'nd_array_last_idx'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2163,7 +2163,7 @@ exit:
 ; its stride is one.
 define void @nd_array_non_last_idx(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'nd_array_non_last_idx'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2231,7 +2231,7 @@ exit:
 ; Isn't unit-strided either.
 define void @nd_array_multiple_idxs(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'nd_array_multiple_idxs'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2299,7 +2299,7 @@ exit:
 ; Stride is used through `sext` in the loop.
 define void @sext_stride(ptr noalias %p.out, ptr %p, i32 %stride.i32) {
 ; CHECK-LABEL: VPlan for loop in 'sext_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2370,7 +2370,7 @@ exit:
 ; multiversion/speculate it to begin with.
 define void @i1_zext_stride_with_sext_use(ptr noalias %p.out, ptr %p, i1 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'i1_zext_stride_with_sext_use'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2445,7 +2445,7 @@ exit:
 ; Similar to above, but "real" stride is never positive.
 define void @i1_sext_stride_with_zext_use(ptr noalias %p.out, ptr %p, i1 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'i1_sext_stride_with_zext_use'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2520,7 +2520,7 @@ exit:
 ; Stride is used through `trunc` in the loop.
 define void @trunc_stride(ptr noalias %p.out, ptr %p, i64 %stride.i64) {
 ; CHECK-LABEL: VPlan for loop in 'trunc_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2589,7 +2589,7 @@ exit:
 
 define void @trunc_stride_extra_narrow_use(ptr noalias %p.out, ptr %p, i64 %stride.i64) {
 ; CHECK-LABEL: VPlan for loop in 'trunc_stride_extra_narrow_use'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2668,7 +2668,7 @@ exit:
 ; %stride is used through both `trunc`/`sext` for different accesses.
 define void @trunc_ext_stride(ptr noalias %p.out, ptr %p0, ptr %p1, i32 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'trunc_ext_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2755,7 +2755,7 @@ exit:
 ; Stride is used through a chain of casts defined outside VPlan.
 define void @trunc_ext_chained_stride(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'trunc_ext_chained_stride'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2828,7 +2828,7 @@ exit:
 ; memory operation isn't legal (or that we properly pass the mask if it is).
 define void @basic_masked(ptr noalias %p.out, ptr %p, i64 %stride, i64 %x) {
 ; CHECK-LABEL: VPlan for loop in 'basic_masked'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2908,7 +2908,7 @@ exit:
 ; See https://github.com/llvm/llvm-project/issues/162922.
 define void @stride_poison(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'stride_poison'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -2976,7 +2976,7 @@ exit:
 ; Tests above all used loads, make sure that store is supported too.
 define void @basic_strided_store(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'basic_strided_store'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -3045,7 +3045,7 @@ exit:
 ; pointer has other non-scalar uses.
 define void @ptr_vec_use(ptr noalias %p.out, ptr noalias %p.ptr.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'ptr_vec_use'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -3119,7 +3119,7 @@ exit:
 ; non-scalar use but something in the middle of its def-chain.
 define void @stride_idx_vec_use(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'stride_idx_vec_use'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -3190,7 +3190,7 @@ exit:
 ; Another variation of the above, even longer def-chain.
 define void @offset_stride_idx_vec_use(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'offset_stride_idx_vec_use'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -3288,7 +3288,7 @@ exit:
 
 define void @test_rewrite_iv_scevs(i32 %start, ptr %dst) {
 ; CHECK-LABEL: VPlan for loop in 'test_rewrite_iv_scevs'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -3368,7 +3368,7 @@ exit:
 ; PSE but not SE.
 define void @stride_mv_predicated_btc(ptr noalias %p.out, ptr %p, i32 %M, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'stride_mv_predicated_btc'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -3436,7 +3436,7 @@ exit:
 
 define void @known_non_unit_via_range_attr(ptr noalias %out, ptr %p, i64 range(i64 4, 8) %stride) {
 ; CHECK-LABEL: VPlan for loop in 'known_non_unit_via_range_attr'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -3514,7 +3514,7 @@ declare void @llvm.assume(i1 noundef)
 ; TODO: We shouldn't speculate `%stride == 1` as it's known to be false via assume.
 define void @known_non_unit_via_assume(ptr noalias %out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'known_non_unit_via_assume'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -3594,7 +3594,7 @@ exit:
 ; The loaded stride has range metadata excluding unit stride.
 define void @known_non_unit_via_load_range(ptr noalias %out, ptr %p, ptr %stride.ptr) {
 ; CHECK-LABEL: VPlan for loop in 'known_non_unit_via_load_range'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

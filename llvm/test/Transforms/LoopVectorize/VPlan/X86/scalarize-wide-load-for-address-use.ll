@@ -10,7 +10,7 @@
 ; Reverse-consecutive load feeding a store address.
 define void @reverse_unmasked_load_feeds_address(ptr noalias %src, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'reverse_unmasked_load_feeds_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -66,7 +66,7 @@ exit:
 ; a vector arithmetic operand (fmul).
 define void @mixed_address_and_vector_uses(ptr noalias %src, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'mixed_address_and_vector_uses'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -127,7 +127,7 @@ exit:
 %struct.pair = type { ptr, double }
 define void @interleave_member_feeds_address(ptr noalias %arr, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'interleave_member_feeds_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -181,7 +181,7 @@ exit:
 ; address computation only through the mask operand
 define void @load_feeds_mask_reaching_address(ptr noalias %src, ptr noalias %dst) {
 ; CHECK-LABEL: VPlan for loop in 'load_feeds_mask_reaching_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -252,7 +252,7 @@ exit:
 ; Load with symbolic stride that PSE versions to 1 at runtime.
 define void @symbolic_stride_versioned_to_one(ptr noalias %src, ptr noalias %dst, i64 %n, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'symbolic_stride_versioned_to_one'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

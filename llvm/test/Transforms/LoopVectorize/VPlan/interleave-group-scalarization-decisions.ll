@@ -8,7 +8,7 @@
 ; narrowed to a truncated wide induction.
 define void @trunc_iv_only_used_by_group_address(ptr noalias %src, ptr noalias %dst) {
 ; CHECK-LABEL: VPlan for loop in 'trunc_iv_only_used_by_group_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

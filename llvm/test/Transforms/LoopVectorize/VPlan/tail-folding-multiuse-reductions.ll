@@ -3,7 +3,7 @@
 
 define i64 @argmin_first_index(ptr %arr, i64 %n, i64 %start) {
 ; CHECK-LABEL: VPlan for loop in 'argmin_first_index'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

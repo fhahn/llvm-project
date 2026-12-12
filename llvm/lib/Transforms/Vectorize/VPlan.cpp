@@ -1640,17 +1640,16 @@ std::string VPSlotTracker::getOrCreateName(const VPValue *V) const {
 }
 
 bool LoopVectorizationPlanner::getDecisionAndClampRange(
-    const std::function<bool(ElementCount)> &Predicate, VFRange &Range) {
-  assert(!Range.isEmpty() && "Trying to test an empty VF range.");
-  bool PredicateAtRangeStart = Predicate(Range.Start);
-
-  for (ElementCount TmpVF : VFRange(Range.Start * 2, Range.End))
-    if (Predicate(TmpVF) != PredicateAtRangeStart) {
-      Range.End = TmpVF;
-      break;
-    }
-
-  return PredicateAtRangeStart;
+    const std::function<bool(ElementCount)> &Predicate, VPlan &Plan) {
+  SmallVector<ElementCount> VFs(Plan.vectorFactors());
+  assert(!VFs.empty() && "Trying to test a VPlan without VFs.");
+  bool PredicateAtFirstVF = Predicate(VFs.front());
+  auto FirstDiffIt = find_if(drop_begin(VFs), [&](ElementCount VF) {
+    return Predicate(VF) != PredicateAtFirstVF;
+  });
+  for (ElementCount VF : make_range(FirstDiffIt, VFs.end()))
+    Plan.removeVF(VF);
+  return PredicateAtFirstVF;
 }
 
 VPlan &LoopVectorizationPlanner::getPlanFor(ElementCount VF) const {

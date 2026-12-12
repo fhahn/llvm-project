@@ -60,7 +60,7 @@ define void @predicated_block(ptr noalias %a, ptr noalias %idx) {
 ; PREDICATE-NEXT:  middle.block:
 ;
 ; CONSTRUCT-LABEL: VPlan for loop in 'predicated_block'
-; CONSTRUCT:  VPlan ' for UF>=1' {
+; CONSTRUCT:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CONSTRUCT-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CONSTRUCT-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CONSTRUCT-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -268,7 +268,7 @@ define void @selects(ptr noalias %a, ptr noalias %b, i1 %c, i64 %n) {
 ; PREDICATE-NEXT:  middle.block:
 ;
 ; CONSTRUCT-LABEL: VPlan for loop in 'selects'
-; CONSTRUCT:  VPlan ' for UF>=1' {
+; CONSTRUCT:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CONSTRUCT-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CONSTRUCT-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CONSTRUCT-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

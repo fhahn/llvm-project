@@ -5,7 +5,7 @@ target triple = "arm64-apple-macosx"
 
 define void @replicating_load_used_as_store_addr(ptr noalias %A) {
 ; CHECK-LABEL: VPlan for loop in 'replicating_load_used_as_store_addr'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -57,7 +57,7 @@ exit:
 ; never reaches a load/store address. It must stay widened, not get scalarized.
 define void @load_feeding_only_mask_not_scalarized(ptr noalias %A, ptr noalias %B, ptr noalias %C) {
 ; CHECK-LABEL: VPlan for loop in 'load_feeding_only_mask_not_scalarized'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -127,7 +127,7 @@ exit:
 ; single-scalar load when used as a store address, rather than replicated per-lane.
 define void @single_scalar_load_used_as_store_addr(ptr noalias %p) {
 ; CHECK-LABEL: VPlan for loop in 'single_scalar_load_used_as_store_addr'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -180,7 +180,7 @@ exit:
 ; vector-pointer with unit stride.
 define void @consecutive_load_store(ptr noalias %a, ptr noalias %b) {
 ; CHECK-LABEL: VPlan for loop in 'consecutive_load_store'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -235,7 +235,7 @@ exit:
 ; A reverse (stride -1) consecutive load and store.
 define void @reverse_load_store(ptr noalias %a, ptr noalias %b) {
 ; CHECK-LABEL: VPlan for loop in 'reverse_load_store'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -292,7 +292,7 @@ exit:
 ; The load address %gep.a is indexed by %prev, a first-order recurrence.
 define void @consecutive_load_with_first_order_recurrence_address(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'consecutive_load_with_first_order_recurrence_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -353,7 +353,7 @@ exit:
 ; A consecutive load and store guarded by a condition.
 define void @cond_load_store(ptr noalias %a, ptr noalias %b, ptr noalias %cond, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'cond_load_store'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -428,7 +428,7 @@ exit:
 ; mask must be reversed as well, to match the reversed access order.
 define void @cond_reverse_load_store(ptr noalias %a, ptr noalias %b, ptr noalias %cond) {
 ; CHECK-LABEL: VPlan for loop in 'cond_reverse_load_store'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -507,7 +507,7 @@ exit:
 ; FIXME: getSCEVExprForVPValue should support disjoint or.
 define void @or_disjoint_address(ptr noalias %A) {
 ; CHECK-LABEL: VPlan for loop in 'or_disjoint_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -563,7 +563,7 @@ exit:
 ; which is equivalent to an `udiv`.
 define void @sdiv_with_nonnegative_operands_address(ptr noalias %A) {
 ; CHECK-LABEL: VPlan for loop in 'sdiv_with_nonnegative_operands_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -621,7 +621,7 @@ exit:
 ; sign-extends the low bits of X.
 define void @ashr_of_shl_address(ptr noalias %A) {
 ; CHECK-LABEL: VPlan for loop in 'ashr_of_shl_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -678,7 +678,7 @@ exit:
 ; the plain binary operation.
 define void @extractvalue_of_with_overflow_address(ptr noalias %A) {
 ; CHECK-LABEL: VPlan for loop in 'extractvalue_of_with_overflow_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -733,7 +733,7 @@ exit:
 ; FIXME: getSCEVExprForVPValue should support blends with all equal incoming values.
 define void @blend_with_identical_incoming_values_address(ptr noalias %A, i1 %c) {
 ; CHECK-LABEL: VPlan for loop in 'blend_with_identical_incoming_values_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -810,7 +810,7 @@ exit:
 ; A plain `or` without the disjoint flag is not equivalent to an `add`.
 define void @or_without_disjoint_address(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'or_without_disjoint_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -864,7 +864,7 @@ exit:
 ; An `sdiv` by a negative constant is not equivalent to an `udiv`.
 define void @sdiv_with_negative_operand_address(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'sdiv_with_negative_operand_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -920,7 +920,7 @@ exit:
 ; `ashr (shl X, C1), C2` with C1 < C2 is not a sign-extend-in-register of X.
 define void @ashr_amount_larger_than_shl_address(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'ashr_amount_larger_than_shl_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -976,7 +976,7 @@ exit:
 ; A blend selecting between values with different SCEVs has no known stride.
 define void @blend_with_different_incoming_values_address(ptr noalias %A, ptr noalias %B, i1 %c) {
 ; CHECK-LABEL: VPlan for loop in 'blend_with_different_incoming_values_address'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

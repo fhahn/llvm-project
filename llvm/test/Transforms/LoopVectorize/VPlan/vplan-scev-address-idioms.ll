@@ -4,7 +4,7 @@
 ; A bitcast between SCEVable types is a no-op cast.
 define void @bitcast_noop(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'bitcast_noop'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -67,7 +67,7 @@ exit:
 ; ashr by zero is a no-op.
 define void @ashr_zero(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'ashr_zero'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -130,7 +130,7 @@ exit:
 ; The same idiom with an added constant between the two shifts.
 define void @ashr_of_add_of_shl(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'ashr_of_add_of_shl'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -197,7 +197,7 @@ exit:
 ; A variable shift amount cannot be modelled.
 define void @ashr_variable(ptr noalias %A, ptr noalias %B, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'ashr_variable'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -261,7 +261,7 @@ exit:
 ; analyzed.
 define void @ashr_bitwidth(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'ashr_bitwidth'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -326,7 +326,7 @@ exit:
 ; usub.sat X, C is X - umin(X, C).
 define void @usub_sat(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'usub_sat'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -389,7 +389,7 @@ exit:
 ; uadd.sat X, C is umin(X, ~C) + C.
 define void @uadd_sat(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'uadd_sat'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -453,7 +453,7 @@ exit:
 ; computable but not unit-stride.
 define void @usub_sat_clamped(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'usub_sat_clamped'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -516,7 +516,7 @@ exit:
 ; ptrtoaddr of a pointer SCEV.
 define void @ptrtoaddr_gep(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'ptrtoaddr_gep'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -583,7 +583,7 @@ exit:
 ; this.
 define void @ptrtoint_gep(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'ptrtoint_gep'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -649,7 +649,7 @@ exit:
 ; reduction of add.
 define void @xor_signmask(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'xor_signmask'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -714,7 +714,7 @@ exit:
 ; An xor with an arbitrary constant is not an add.
 define void @xor_not_signmask(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'xor_not_signmask'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -777,7 +777,7 @@ exit:
 ; A select with a constant condition is its chosen arm.
 define void @select_constant_cond(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: VPlan for loop in 'select_constant_cond'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -840,7 +840,7 @@ exit:
 ; A select whose arms are distinct instructions computing the same value.
 define void @select_equal_arms(ptr noalias %A, ptr noalias %B, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'select_equal_arms'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -909,7 +909,7 @@ exit:
 ; The arms compute different values.
 define void @select_different_arms(ptr noalias %A, ptr noalias %B, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'select_different_arms'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

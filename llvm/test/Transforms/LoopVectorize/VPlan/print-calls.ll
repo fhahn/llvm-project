@@ -10,7 +10,7 @@ declare <2 x i64> @vec_quoted(<2 x i64>)
 ; Call with return, argument and function attributes at the call site.
 define void @call_site_attrs(ptr noalias %in.ptr, ptr noalias %out.ptr) {
 ; CHECK-LABEL: VPlan for loop in 'call_site_attrs'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -65,7 +65,7 @@ exit:
 ; Conditional call, the call VPInstruction gets a mask operand.
 define void @masked_call_site_attrs(ptr noalias %in.ptr, ptr noalias %out.ptr) {
 ; CHECK-LABEL: VPlan for loop in 'masked_call_site_attrs'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -133,7 +133,7 @@ exit:
 ; Call with memory attributes at the call site.
 define void @call_site_memory_attrs(ptr noalias %in.ptr, ptr noalias %out.ptr) {
 ; CHECK-LABEL: VPlan for loop in 'call_site_memory_attrs'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
@@ -188,7 +188,7 @@ exit:
 ; Callee name that needs quoting.
 define void @call_quoted_name(ptr noalias %in.ptr, ptr noalias %out.ptr) {
 ; CHECK-LABEL: VPlan for loop in 'call_quoted_name'
-; CHECK:  VPlan ' for UF>=1' {
+; CHECK:  VPlan 'Initial VPlan for VF={2},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

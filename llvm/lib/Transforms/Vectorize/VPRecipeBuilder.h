@@ -17,7 +17,6 @@ namespace llvm {
 
 class LoopVectorizationLegality;
 class LoopVectorizationCostModel;
-struct VFRange;
 struct CompressedPtrInfo;
 
 /// Helper class to create VPRecipies from IR instructions.
@@ -33,10 +32,10 @@ class VPRecipeBuilder {
 
   VPBuilder &Builder;
 
-  /// Check if \p I can be widened at the start of \p Range and possibly
-  /// decrease the range such that the returned value holds for the entire \p
-  /// Range. The function should not be called for memory instructions or calls.
-  bool shouldWiden(Instruction *I, VFRange &Range) const;
+  /// Check if \p I can be widened at the first VF of Plan and possibly remove
+  /// VFs from Plan such that the returned value holds for all its VFs. The
+  /// function should not be called for memory instructions or calls.
+  bool shouldWiden(Instruction *I) const;
 
   /// Check if \p VPI has an opcode that can be widened and return a
   /// widened recipe if it can. The function should only be called if the
@@ -57,14 +56,13 @@ public:
   bool prefersVectorizedAddressing() const;
 
   /// Create and return a widened recipe for a non-phi recipe \p R if one can be
-  /// created within the given VF \p Range.
-  VPRecipeBase *tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
-                                             VFRange &Range);
+  /// created for the VFs of Plan, possibly removing VFs from Plan.
+  VPRecipeBase *tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R);
 
-  /// Check if the load or store instruction \p VPI should widened for \p
-  /// Range.Start and potentially masked. Such instructions are handled by a
-  /// recipe that takes an additional VPInstruction for the mask.
-  VPRecipeBase *tryToWidenMemory(VPInstruction *VPI, VFRange &Range);
+  /// Check if the load or store instruction \p VPI should widened for the
+  /// first VF of Plan and potentially masked. Such instructions are handled by
+  /// a recipe that takes an additional VPInstruction for the mask.
+  VPRecipeBase *tryToWidenMemory(VPInstruction *VPI);
 
   /// If \p VPI represents a histogram operation (as determined by
   /// LoopVectorizationLegality) make that safe for vectorization, by emitting a
@@ -91,9 +89,9 @@ public:
                                         VPBuilder &FinalRedStoresBuilder);
 
   /// Build a replicating or single-scalar recipe for \p VPI. If it is
-  /// predicated, add the mask as last operand. Range.End may be decreased to
-  /// ensure same recipe behavior  from \p Range.Start to \p Range.End.
-  VPSingleDefRecipe *handleReplication(VPInstruction *VPI, VFRange &Range);
+  /// predicated, add the mask as last operand. VFs may be removed from Plan to
+  /// ensure same recipe behavior for all its VFs.
+  VPSingleDefRecipe *handleReplication(VPInstruction *VPI);
 };
 } // end namespace llvm
 

@@ -47,7 +47,6 @@ class RecurrenceDescriptor;
 class OptimizationRemarkEmitter;
 class TargetLibraryInfo;
 struct VPRegisterUsage;
-struct VFRange;
 struct VectorizeOptions;
 
 /// \return An upper bound for vscale based on TTI or the vscale_range
@@ -1035,12 +1034,13 @@ public:
                   [&](const VPlanPtr &Plan) { return Plan->hasVF(VF); });
   }
 
-  /// Test a \p Predicate on a \p Range of VF's. Return the value of applying
-  /// \p Predicate on Range.Start, possibly decreasing Range.End such that the
-  /// returned value holds for the entire \p Range.
+  /// Test a \p Predicate on the VFs of \p Plan. Return the value of applying
+  /// \p Predicate on the first VF of \p Plan, possibly removing VFs from \p
+  /// Plan, starting at the first one \p Predicate differs for, such that the
+  /// returned value holds for all VFs of \p Plan.
   static bool
   getDecisionAndClampRange(const std::function<bool(ElementCount)> &Predicate,
-                           VFRange &Range);
+                           VPlan &Plan);
 
   /// \return A VPlan for the most profitable epilogue vectorization, with its
   /// VF narrowed to the chosen factor. The returned plan is a duplicate.
@@ -1095,16 +1095,14 @@ private:
   VPlanPtr tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM);
 
   /// Build a VPlan using VPRecipes according to the information gathered by
-  /// Legal and VPlan-based analysis. For outer loops, performs basic recipe
-  /// conversion only. For inner loops, \p Range's largest included VF is
-  /// restricted to the maximum VF the returned VPlan is valid for. If no VPlan
-  /// can be built for the input range, set the largest included VF to the
-  /// maximum VF for which no plan could be built. Each VPlan is built starting
-  /// from a copy of \p InitialPlan, which is a plain CFG VPlan wrapping the
-  /// original scalar loop. \p PlanCM is the cost model used for legality
-  /// and widening decisions while building the plan.
-  VPlanPtr tryToBuildVPlan(VPlanPtr InitialPlan, VFRange &Range,
-                           LoopVectorizationCostModel &PlanCM);
+  /// Legal and VPlan-based analysis, starting from \p Plan, a copy of the plain
+  /// CFG VPlan wrapping the original scalar loop with the VFs to build it for.
+  /// For outer loops, performs basic recipe conversion only. For inner loops,
+  /// the VFs \p Plan is not valid for are removed from it, starting from the
+  /// largest. Returns false if no VPlan can be built for the remaining VFs of
+  /// \p Plan. \p PlanCM is the cost model used for legality and widening
+  /// decisions while building the plan.
+  bool tryToBuildVPlan(VPlan &Plan, LoopVectorizationCostModel &PlanCM);
 
   /// Build VPlans for power-of-2 VF's between \p MinVF and \p MaxVF inclusive,
   /// based on \p VPlan1 and according to the information gathered by Legal
@@ -1118,7 +1116,7 @@ private:
   /// folding tail, to feed ComputeReductionResult with the last or penultimate
   /// iteration values according to the header mask. \p PlanCM is the cost
   /// model used to build \p Plan.
-  void addReductionResultComputation(VPlanPtr &Plan, ElementCount MinVF,
+  void addReductionResultComputation(VPlan &Plan,
                                      LoopVectorizationCostModel &PlanCM);
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than

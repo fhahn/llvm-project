@@ -47,19 +47,14 @@ namespace Intrinsic {
 typedef unsigned ID;
 }
 
-/// A range of powers-of-2 vectorization factors with fixed start and
-/// adjustable end. The range includes start and excludes end, e.g.,:
-/// [1, 16) = {1, 2, 4, 8}
+/// A range of powers-of-2 vectorization factors. The range includes start and
+/// excludes end, e.g.,: [1, 16) = {1, 2, 4, 8}
 struct VFRange {
   // A power of 2.
   const ElementCount Start;
 
   // A power of 2. If End <= Start range is empty.
-  ElementCount End;
-
-  bool isEmpty() const {
-    return End.getKnownMinValue() <= Start.getKnownMinValue();
-  }
+  const ElementCount End;
 
   VFRange(const ElementCount &Start, const ElementCount &End)
       : Start(Start), End(End) {
