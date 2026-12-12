@@ -4125,8 +4125,10 @@ static void tryToCreateAbstractReductionRecipe(VPReductionRecipe *Red,
   Red->replaceAllUsesWith(AbstractR);
 }
 
-void VPlanTransforms::convertToAbstractRecipes(VPlan &Plan, VPCostContext &Ctx,
+void VPlanTransforms::convertToAbstractRecipes(VPlan &Plan,
+                                               LoopVectorizationCostModel &CM,
                                                VFRange &Range) {
+  VPCostContext Ctx(Plan, CM);
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getVectorLoopRegion()))) {
     for (VPReductionRecipe &Red :
@@ -5818,8 +5820,9 @@ static void updatePartialReductionPhiAndResult(VPlan &Plan,
 }
 
 void VPlanTransforms::createPartialReductions(VPlan &Plan,
-                                              VPCostContext &CostCtx,
+                                              LoopVectorizationCostModel &CM,
                                               VFRange &Range) {
+  VPCostContext CostCtx(Plan, CM);
   // Find all possible valid partial reductions, grouping chains by their PHI.
   // This grouping allows invalidating the whole chain, if any link is not a
   // valid partial reduction.
@@ -6000,9 +6003,10 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
   }
 }
 
-void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
-                                                 VPRecipeBuilder &RecipeBuilder,
-                                                 VPCostContext &CostCtx) {
+void VPlanTransforms::makeMemOpWideningDecisions(
+    VPlan &Plan, VFRange &Range, VPRecipeBuilder &RecipeBuilder,
+    LoopVectorizationCostModel &CM) {
+  VPCostContext CostCtx(Plan, CM);
   // Collect all loads/stores first. We will start with ones having simpler
   // decisions followed by more complex ones that are potentially
   // guided/dependent on the simpler ones.
@@ -6331,9 +6335,10 @@ static CallWideningDecision decideCallWidening(VPInstruction &VPI,
   return CallWideningDecision::KindTy::Scalarize;
 }
 
-void VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
-                                                VPRecipeBuilder &RecipeBuilder,
-                                                VPCostContext &CostCtx) {
+void VPlanTransforms::makeCallWideningDecisions(
+    VPlan &Plan, VFRange &Range, VPRecipeBuilder &RecipeBuilder,
+    LoopVectorizationCostModel &CM) {
+  VPCostContext CostCtx(Plan, CM);
   bool Widened = false;
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksAs<VPBasicBlock>(
            vp_depth_first_shallow(Plan.getVectorLoopRegion()->getEntry()))) {
@@ -6477,10 +6482,13 @@ void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
 
 void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
                                                PredicatedScalarEvolution &PSE,
-                                               Loop &L, VPCostContext &Ctx,
+                                               Loop &L,
+                                               LoopVectorizationCostModel &CM,
                                                VFRange &Range) {
   if (Plan.hasScalarVFOnly())
     return;
+
+  VPCostContext Ctx(Plan, CM);
 
   VPRegionBlock *VectorLoop = Plan.getVectorLoopRegion();
   VPValue *I32VF = nullptr;
@@ -6598,8 +6606,10 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
   }
 }
 
-void VPlanTransforms::expandMaskBeforeFirst(VPlan &Plan, VPCostContext &Ctx,
+void VPlanTransforms::expandMaskBeforeFirst(VPlan &Plan,
+                                            LoopVectorizationCostModel &CM,
                                             VFRange &Range) {
+  VPCostContext Ctx(Plan, CM);
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getVectorLoopRegion()->getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {

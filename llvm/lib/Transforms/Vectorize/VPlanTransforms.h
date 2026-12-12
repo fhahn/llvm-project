@@ -382,15 +382,17 @@ struct VPlanTransforms {
 
   /// Transform widen memory recipes into strided access recipes when legal
   /// and profitable. Clamps \p Range to maintain consistency with widen
-  /// decisions of \p Plan, and uses \p Ctx to evaluate the cost.
+  /// decisions of \p Plan, and uses \p CM to evaluate the cost.
   static void convertToStridedAccesses(VPlan &Plan,
                                        PredicatedScalarEvolution &PSE, Loop &L,
-                                       VPCostContext &Ctx, VFRange &Range);
+                                       LoopVectorizationCostModel &CM,
+                                       VFRange &Range);
 
   /// Expand mask.beforefirst into an active-lane-mask of its first active lane
   /// for the VFs in \p Range where it is expensive, clamping \p Range so the
-  /// decision is the same for all of its VFs.
-  static void expandMaskBeforeFirst(VPlan &Plan, VPCostContext &Ctx,
+  /// decision is the same for all of its VFs. The cost is computed using \p
+  /// CM.
+  static void expandMaskBeforeFirst(VPlan &Plan, LoopVectorizationCostModel &CM,
                                     VFRange &Range);
 
   /// Remove dead recipes from \p Plan.
@@ -455,8 +457,9 @@ struct VPlanTransforms {
   /// This function converts initial recipes to the abstract recipes and clamps
   /// \p Range based on cost model for following optimizations and cost
   /// estimations. The converted abstract recipes will lower to concrete
-  /// recipes before codegen.
-  static void convertToAbstractRecipes(VPlan &Plan, VPCostContext &Ctx,
+  /// recipes before codegen. The cost is computed using \p CM.
+  static void convertToAbstractRecipes(VPlan &Plan,
+                                       LoopVectorizationCostModel &CM,
                                        VFRange &Range);
 
   /// Perform instcombine-like simplifications on recipes in \p Plan.
@@ -645,15 +648,16 @@ struct VPlanTransforms {
   /// Detect and create partial reduction recipes for scaled or unordered
   /// reductions in \p Plan. Must be called after recipe construction. If
   /// partial reductions are only valid for a subset of VFs in Range, Range.End
-  /// is updated.
-  static void createPartialReductions(VPlan &Plan, VPCostContext &CostCtx,
+  /// is updated. The cost is computed using \p CM.
+  static void createPartialReductions(VPlan &Plan,
+                                      LoopVectorizationCostModel &CM,
                                       VFRange &Range);
 
   /// Convert load/store VPInstructions in \p Plan into widened or replicate
   /// recipes. Non load/store input instructions are left unchanged.
   static void makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
                                          VPRecipeBuilder &RecipeBuilder,
-                                         VPCostContext &CostCtx);
+                                         LoopVectorizationCostModel &CM);
 
   /// Make VPlan-based scalarization decision prior to delegating to the ones
   /// made by the legacy CM. Only transforms "usesFirstLaneOnly` def-use chains
@@ -662,12 +666,12 @@ struct VPlanTransforms {
   static void makeScalarizationDecisions(VPlan &Plan, VFRange &Range);
 
   /// Convert call VPInstructions in \p Plan into widened call, vector
-  /// intrinsic or replicate recipes based on a cost comparison via \p CostCtx.
+  /// intrinsic or replicate recipes based on a cost comparison via \p CM.
   /// If any call was widened, make scalarization decisions again, as widened
   /// calls may only use the first lane of some operands.
   static void makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
                                         VPRecipeBuilder &RecipeBuilder,
-                                        VPCostContext &CostCtx);
+                                        LoopVectorizationCostModel &CM);
 
   /// Replace truncates of a wide induction, or of that induction's increment,
   /// by a VPWidenIntOrFpInductionRecipe producing the truncated type directly.
