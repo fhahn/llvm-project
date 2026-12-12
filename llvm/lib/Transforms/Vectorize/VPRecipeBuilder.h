@@ -15,7 +15,6 @@
 
 namespace llvm {
 
-class LoopVectorizationLegality;
 class LoopVectorizationCostModel;
 struct CompressedPtrInfo;
 
@@ -24,13 +23,10 @@ class VPRecipeBuilder {
   /// The VPlan new recipes are added to.
   VPlan &Plan;
 
-  /// The legality analysis.
-  LoopVectorizationLegality *Legal;
-
   /// The profitablity analysis.
   LoopVectorizationCostModel &CM;
 
-  VPBuilder &Builder;
+  VPBuilder Builder;
 
   /// Check if \p I can be widened at the first VF of Plan and possibly remove
   /// VFs from Plan such that the returned value holds for all its VFs. The
@@ -43,9 +39,8 @@ class VPRecipeBuilder {
   VPRecipeWithIRFlags *tryToWiden(VPInstruction *VPI);
 
 public:
-  VPRecipeBuilder(VPlan &Plan, LoopVectorizationLegality *Legal,
-                  LoopVectorizationCostModel &CM, VPBuilder &Builder)
-      : Plan(Plan), Legal(Legal), CM(CM), Builder(Builder) {}
+  VPRecipeBuilder(VPlan &Plan, LoopVectorizationCostModel &CM)
+      : Plan(Plan), CM(CM) {}
 
   /// Returns true if \p I needs to be predicated (i.e. cannot be executed
   /// unconditionally for all lanes) in the loop being vectorized.

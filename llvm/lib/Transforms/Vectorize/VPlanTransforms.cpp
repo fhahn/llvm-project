@@ -6000,8 +6000,8 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
 }
 
 void VPlanTransforms::makeMemOpWideningDecisions(
-    VPlan &Plan, VPRecipeBuilder &RecipeBuilder,
-    LoopVectorizationCostModel &CM) {
+    VPlan &Plan, LoopVectorizationCostModel &CM) {
+  VPRecipeBuilder RecipeBuilder(Plan, CM);
   VPCostContext CostCtx(Plan, CM);
   // Collect all loads/stores first. We will start with ones having simpler
   // decisions followed by more complex ones that are potentially
@@ -6332,8 +6332,8 @@ static CallWideningDecision decideCallWidening(VPInstruction &VPI,
 }
 
 void VPlanTransforms::makeCallWideningDecisions(
-    VPlan &Plan, VPRecipeBuilder &RecipeBuilder,
-    LoopVectorizationCostModel &CM) {
+    VPlan &Plan, LoopVectorizationCostModel &CM) {
+  VPRecipeBuilder RecipeBuilder(Plan, CM);
   VPCostContext CostCtx(Plan, CM);
   bool Widened = false;
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksAs<VPBasicBlock>(
@@ -6644,8 +6644,9 @@ void VPlanTransforms::expandMaskBeforeFirst(VPlan &Plan,
 }
 
 bool VPlanTransforms::widenCompressingPatterns(VPlan &Plan,
-                                               VPRecipeBuilder &RecipeBuilder,
+                                               LoopVectorizationCostModel &CM,
                                                ScalarEvolution &SE) {
+  VPRecipeBuilder RecipeBuilder(Plan, CM);
   VPBasicBlock *HeaderVPBB = Plan.getVectorLoopRegion()->getEntryBasicBlock();
   SmallDenseMap<PHINode *, SmallVector<VPInstruction *>> CondIndToMemOps;
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(

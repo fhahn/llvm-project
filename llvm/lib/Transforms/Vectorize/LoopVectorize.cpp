@@ -5853,7 +5853,7 @@ VPHistogramRecipe *VPRecipeBuilder::widenIfHistogram(VPInstruction *VPI) {
     return nullptr;
 
   const HistogramInfo *HistInfo =
-      Legal->getHistogramInfo(cast<StoreInst>(VPI->getUnderlyingInstr()));
+      CM.Legal->getHistogramInfo(cast<StoreInst>(VPI->getUnderlyingInstr()));
   if (!HistInfo)
     return nullptr;
 
@@ -5877,7 +5877,7 @@ VPRecipeBuilder::getCompressedPtrInfo(VPInstruction *VPI) {
   if (!is_contained({Instruction::Load, Instruction::Store}, VPI->getOpcode()))
     return std::nullopt;
   Instruction *I = VPI->getUnderlyingInstr();
-  return Legal->getCompressedPtrInfo(getLoadStorePointerOperand(I));
+  return CM.Legal->getCompressedPtrInfo(getLoadStorePointerOperand(I));
 }
 
 VPWidenMemIntrinsicRecipe *
@@ -5913,9 +5913,9 @@ bool VPRecipeBuilder::replaceWithFinalIfReductionStore(
     VPInstruction *VPI, VPBuilder &FinalRedStoresBuilder) {
   StoreInst *SI;
   if ((SI = dyn_cast<StoreInst>(VPI->getUnderlyingInstr())) &&
-      Legal->isInvariantAddressOfReduction(SI->getPointerOperand())) {
+      CM.Legal->isInvariantAddressOfReduction(SI->getPointerOperand())) {
     // Only create recipe for the final invariant store of the reduction.
-    if (Legal->isInvariantStoreOfReduction(SI)) {
+    if (CM.Legal->isInvariantStoreOfReduction(SI)) {
       VPValue *Val = VPI->getOperand(0);
       VPValue *Addr = VPI->getOperand(1);
       // We need to store the exiting value of the reduction, so use the blend
@@ -6363,16 +6363,13 @@ bool LoopVectorizationPlanner::tryToBuildVPlan(
   // Construct wide recipes and apply predication for original scalar
   // VPInstructions in the loop.
   // ---------------------------------------------------------------------------
-  VPRecipeBuilder RecipeBuilder(Plan, Legal, PlanCM, Builder);
-
-  if (!RUN_VPLAN_PASS(VPlanTransforms::widenCompressingPatterns, Plan,
-                      RecipeBuilder, *PSE.getSE()))
+  if (!RUN_VPLAN_PASS(VPlanTransforms::widenCompressingPatterns, Plan, PlanCM,
+                      *PSE.getSE()))
     return false;
 
   RUN_VPLAN_PASS(VPlanTransforms::createInLoopReductionRecipes, Plan);
 
-  RUN_VPLAN_PASS(VPlanTransforms::makeMemOpWideningDecisions, Plan,
-                 RecipeBuilder, PlanCM);
+  RUN_VPLAN_PASS(VPlanTransforms::makeMemOpWideningDecisions, Plan, PlanCM);
 
   // Form interleave groups before scalarization decisions, so those see the
   // group's single address use.
@@ -6381,13 +6378,13 @@ bool LoopVectorizationPlanner::tryToBuildVPlan(
 
   RUN_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, Plan);
 
-  RUN_VPLAN_PASS(VPlanTransforms::makeCallWideningDecisions, Plan,
-                 RecipeBuilder, PlanCM);
+  RUN_VPLAN_PASS(VPlanTransforms::makeCallWideningDecisions, Plan, PlanCM);
 
   RUN_VPLAN_PASS(VPlanTransforms::narrowInductionTruncates, Plan, TTI);
 
   // Convert remaining VPInstructions to widen or replicate recipes.
   // TODO: This legacy code should eventually be migrated to VPlan.
+  VPRecipeBuilder RecipeBuilder(Plan, PlanCM);
   VPBasicBlock *HeaderVPBB = LoopRegion->getEntryBasicBlock();
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_shallow(HeaderVPBB))) {

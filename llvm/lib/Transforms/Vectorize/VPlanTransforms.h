@@ -37,7 +37,6 @@ class PredicatedScalarEvolution;
 class RuntimePointerChecking;
 class TargetLibraryInfo;
 class TargetTransformInfo;
-class VPRecipeBuilder;
 
 struct VPlanTransforms {
   /// Abort if -vplan-verify-each is set and \p Plan is invalid.
@@ -275,9 +274,9 @@ struct VPlanTransforms {
   /// induction PHI is updated to increment by the number of active lanes of
   /// the block mask.
   /// Returns false if any memory operation could not be updated (e.g., due to
-  /// having a mask that does not match the PHI).
+  /// having a mask that does not match the PHI). Uses \p CM for legality.
   static bool widenCompressingPatterns(VPlan &Plan,
-                                       VPRecipeBuilder &RecipeBuilder,
+                                       LoopVectorizationCostModel &CM,
                                        ScalarEvolution &SE);
 
   /// Clear NSW/NUW flags from reduction instructions if necessary.
@@ -650,9 +649,9 @@ struct VPlanTransforms {
                                       LoopVectorizationCostModel &CM);
 
   /// Convert load/store VPInstructions in \p Plan into widened or replicate
-  /// recipes. Non load/store input instructions are left unchanged.
+  /// recipes, based on the decisions of \p CM. Non load/store input
+  /// instructions are left unchanged.
   static void makeMemOpWideningDecisions(VPlan &Plan,
-                                         VPRecipeBuilder &RecipeBuilder,
                                          LoopVectorizationCostModel &CM);
 
   /// Make VPlan-based scalarization decision prior to delegating to the ones
@@ -666,7 +665,6 @@ struct VPlanTransforms {
   /// If any call was widened, make scalarization decisions again, as widened
   /// calls may only use the first lane of some operands.
   static void makeCallWideningDecisions(VPlan &Plan,
-                                        VPRecipeBuilder &RecipeBuilder,
                                         LoopVectorizationCostModel &CM);
 
   /// Replace truncates of a wide induction, or of that induction's increment,
