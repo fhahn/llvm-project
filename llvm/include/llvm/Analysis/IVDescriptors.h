@@ -126,8 +126,6 @@ public:
 
     bool isRecurrence() const { return IsRecurrence; }
 
-    bool needsExactFPMath() const { return ExactFPMathInst != nullptr; }
-
     Instruction *getExactFPMathInst() const { return ExactFPMathInst; }
 
     RecurKind getRecKind() const { return RecKind; }
