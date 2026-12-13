@@ -443,18 +443,14 @@ public:
     CM_Widen_Reverse, // For consecutive accesses with stride -1.
     CM_Interleave,
     CM_GatherScatter,
-    CM_Scalarize,
-    /// A widening decision that has been invalidated after replacing the
-    /// corresponding recipe during VPlan transforms.
-    /// TODO: Remove once the legacy exit cost computation is retired.
-    CM_InvalidatedDecision
+    CM_Scalarize
   };
 
 #ifndef NDEBUG
   static constexpr StringLiteral getInstWideningStr(InstWidening W) {
-    constexpr StringLiteral WideningStr[] = {
-        "Unknown",       "Widen",     "Widen_Reverse",      "Interleave",
-        "GatherScatter", "Scalarize", "InvalidatedDecision"};
+    constexpr StringLiteral WideningStr[] = {"Unknown",       "Widen",
+                                             "Widen_Reverse", "Interleave",
+                                             "GatherScatter", "Scalarize"};
     return WideningStr[W];
   }
 #endif
@@ -4684,8 +4680,6 @@ LoopVectorizationCostModel::getInstructionCost(Instruction *I,
         return TTI::CastContextHint::Reversed;
       case LoopVectorizationCostModel::CM_Unknown:
         llvm_unreachable("Instr did not go through cost modelling?");
-      case LoopVectorizationCostModel::CM_InvalidatedDecision:
-        return TTI::CastContextHint::None;
       }
 
       llvm_unreachable("Unhandled case!");
@@ -5154,12 +5148,6 @@ bool VPCostContext::skipCostComputation(Instruction *UI, bool IsVector) const {
   return CM.ValuesToIgnore.contains(UI) ||
          (IsVector && CM.VecValuesToIgnore.contains(UI)) ||
          SkipCostComputation.contains(UI);
-}
-
-void VPCostContext::invalidateWideningDecision(Instruction *I,
-                                               ElementCount VF) {
-  CM.setWideningDecision(I, VF,
-                         LoopVectorizationCostModel::CM_InvalidatedDecision, 0);
 }
 
 bool VPCostContext::willBeScalarized(Instruction *I, ElementCount VF) const {

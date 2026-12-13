@@ -224,10 +224,6 @@ struct VPCostContext {
   /// has already been pre-computed.
   bool skipCostComputation(Instruction *UI, bool IsVector) const;
 
-  /// Mark the widening decision for \p I at \p VF as invalidated since a VPlan
-  /// transform replaced the original recipe.
-  void invalidateWideningDecision(Instruction *I, ElementCount VF);
-
   /// \returns how much the cost of a block executing with recorded frequency
   /// \p Freq should be divided by.
   uint64_t getCostDivisor(std::optional<VPExecutionFrequency> Freq) const;

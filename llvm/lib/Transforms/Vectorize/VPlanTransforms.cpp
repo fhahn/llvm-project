@@ -6574,12 +6574,6 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
                                                               Range))
         continue;
 
-      // Invalidate the legacy widening decision so the cost of replaced load is
-      // not counted during precomputeCosts.
-      // TODO: Remove once the legacy exit cost computation is retired.
-      for (ElementCount VF : Range)
-        Ctx.invalidateWideningDecision(&MemR->getIngredient(), VF);
-
       // Get VF as i32 for the vector length operand.
       if (!I32VF) {
         VPBuilder Builder(Plan.getVectorPreheader());
