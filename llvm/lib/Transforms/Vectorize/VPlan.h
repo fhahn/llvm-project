@@ -4812,12 +4812,6 @@ public:
     ExitingBlock->setParent(this);
   }
 
-  /// Returns the pre-header VPBasicBlock of the loop region.
-  VPBasicBlock *getPreheaderVPBB() {
-    assert(!isReplicator() && "should only get pre-header of loop regions");
-    return getSinglePredecessor()->getExitingBasicBlock();
-  }
-
   /// An indicator whether this region is to generate multiple replicated
   /// instances of output IR corresponding to its VPBlockBases.
   bool isReplicator() const { return !CanIVInfo; }
@@ -5219,13 +5213,7 @@ public:
         It->second = new VPIRValue(V);
     }
 
-    assert(isa<VPIRValue>(It->second) &&
-           "Only VPIRValues should be in mapping");
     return It->second;
-  }
-  VPIRValue *getOrAddLiveIn(VPIRValue *V) {
-    assert(V && "Trying to get or add the VPIRValue of a null VPIRValue");
-    return getOrAddLiveIn(V->getValue());
   }
 
   /// Return a VPIRValue wrapping i1 true.
