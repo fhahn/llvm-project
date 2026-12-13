@@ -983,10 +983,13 @@ void VPlanTransforms::materializeFactors(VPlan &Plan, VPBasicBlock *VectorPH,
   VFxUF.replaceAllUsesWith(MulByUF);
 }
 
-VPValue *
-VPlanTransforms::materializeAliasMask(VPlan &Plan, VPBasicBlock *AliasCheckVPBB,
-                                      ArrayRef<PointerDiffInfo> DiffChecks,
-                                      ScalarEvolution &SE) {
+/// Materializes the alias mask within \p AliasCheckVPBB, which must be
+/// dominated by the SCEV checks, as the pointer bounds of \p DiffChecks are
+/// only valid if the SCEV predicates hold. Updates the header mask of the loop
+/// to use the alias mask. Returns the clamped VF.
+static VPValue *materializeAliasMask(VPlan &Plan, VPBasicBlock *AliasCheckVPBB,
+                                     ArrayRef<PointerDiffInfo> DiffChecks,
+                                     ScalarEvolution &SE) {
   VPBuilder Builder(AliasCheckVPBB);
   VPSCEVExpander Expander(Builder, SE, DebugLoc::getCompilerGenerated(),
                           /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true);

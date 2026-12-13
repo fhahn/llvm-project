@@ -80,9 +80,6 @@ bool isSingleScalar(const VPValue *VPV);
 /// VPDerivedIV or the canonical IV).
 LLVM_ABI_FOR_TEST bool isUniformAcrossVFsAndUFs(const VPValue *V);
 
-/// Return true if \p V is elementwise, i.e. none of the lanes are permuted.
-bool isElementwise(const VPValue *V);
-
 /// Returns true if \p V produces scalar values for all VF lanes.
 bool doesGeneratePerAllLanes(const VPValue *V);
 

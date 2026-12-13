@@ -688,7 +688,11 @@ bool VPlanTransforms::mergeBlocksIntoPredecessors(VPlan &Plan) {
   return !WorkList.empty();
 }
 
-void VPlanTransforms::createAndOptimizeReplicateRegions(VPlan &Plan) {
+/// Wrap predicated VPReplicateRecipes with a mask operand in an if-then region
+/// block and remove the mask operand. Optimize the created regions by
+/// iteratively sinking scalar operands into the region, followed by merging
+/// regions until no improvements are remaining.
+static void createAndOptimizeReplicateRegions(VPlan &Plan) {
   // Convert masked VPReplicateRecipes to if-then region blocks.
   addReplicateRegions(Plan);
 
@@ -696,7 +700,7 @@ void VPlanTransforms::createAndOptimizeReplicateRegions(VPlan &Plan) {
   while (ShouldSimplify) {
     ShouldSimplify = sinkScalarOperands(Plan);
     ShouldSimplify |= mergeReplicateRegionsIntoSuccessors(Plan);
-    ShouldSimplify |= mergeBlocksIntoPredecessors(Plan);
+    ShouldSimplify |= VPlanTransforms::mergeBlocksIntoPredecessors(Plan);
   }
 }
 
@@ -1827,7 +1831,8 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
   }
 }
 
-void VPlanTransforms::simplifyReverses(VPlan &Plan) {
+/// Cancel out redundant reverses in \p Plan, e.g. reverse(reverse(x)) -> x.
+static void simplifyReverses(VPlan &Plan) {
   // Pull out reverses from any elementwise op.
   // binop(reverse(x), reverse(y)) -> reverse(binop(x,y))
   vputils::pullOutPermutations(

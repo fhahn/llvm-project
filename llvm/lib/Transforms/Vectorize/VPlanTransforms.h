@@ -310,12 +310,6 @@ struct VPlanTransforms {
   /// predecessor if the latter has a single successor.
   static bool mergeBlocksIntoPredecessors(VPlan &Plan);
 
-  /// Wrap predicated VPReplicateRecipes with a mask operand in an if-then
-  /// region block and remove the mask operand. Optimize the created regions by
-  /// iteratively sinking scalar operands into the region, followed by merging
-  /// regions until no improvements are remaining.
-  static void createAndOptimizeReplicateRegions(VPlan &Plan);
-
   /// Materialize the abstract header mask of the loop region into concrete
   /// recipes: an active-lane-mask if \p UseActiveLaneMask (with a PHI if \p
   /// UseActiveLaneMaskForControlFlow), else (WideCanonicalIV icmp ule BTC).
@@ -459,9 +453,6 @@ struct VPlanTransforms {
   /// Perform instcombine-like simplifications on recipes in \p Plan.
   static void combineRecipes(VPlan &Plan);
 
-  /// Cancel out redundant reverses in \p Plan, e.g. reverse(reverse(x)) -> x.
-  static void simplifyReverses(VPlan &Plan);
-
   /// Remove BranchOnCond recipes with true or false conditions together with
   /// removing dead edges to their successors. If \p OnlyLatches is true, only
   /// process loop latches. Returns true if incoming values from any phi-like
@@ -526,15 +517,6 @@ struct VPlanTransforms {
 
   /// Attaches the alias-mask to the existing header-mask.
   static void attachAliasMaskToHeaderMask(VPlan &Plan);
-
-  /// Materializes the alias mask within \p AliasCheckVPBB, which must be
-  /// dominated by the SCEV checks, as the pointer bounds of \p DiffChecks are
-  /// only valid if the SCEV predicates hold. Updates the header mask of the
-  /// loop to use the alias mask. Returns the clamped VF.
-  static VPValue *materializeAliasMask(VPlan &Plan,
-                                       VPBasicBlock *AliasCheckVPBB,
-                                       ArrayRef<PointerDiffInfo> DiffChecks,
-                                       ScalarEvolution &SE);
 
   /// Materializes the alias mask within a check block before the loop. The
   /// vector loop will only be entered if the clamped VF from the alias mask

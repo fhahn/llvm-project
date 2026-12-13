@@ -49,10 +49,6 @@ struct VPRegisterUsage;
 struct VFRange;
 struct VectorizeOptions;
 
-/// \return An upper bound for vscale based on TTI or the vscale_range
-/// attribute.
-std::optional<unsigned> getMaxVScale(const Function &F);
-
 /// \return The upper bound for the runtime value of \p EC, or std::nullopt
 /// if the upper bound is unknown.
 std::optional<uint64_t>

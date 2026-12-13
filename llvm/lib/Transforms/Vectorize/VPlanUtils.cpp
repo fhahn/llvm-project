@@ -483,11 +483,12 @@ static bool preservesUniformity(unsigned Opcode) {
   }
 }
 
-bool vputils::isElementwise(const VPValue *V) {
+/// Return true if \p V is elementwise, i.e. none of the lanes are permuted.
+static bool isElementwise(const VPValue *V) {
   // TODO: Handle more opcodes and recipes.
   if (!isa<VPInstruction, VPWidenRecipe>(V))
     return false;
-  unsigned Opcode = getOpcode(V);
+  unsigned Opcode = vputils::getOpcode(V);
   return Instruction::isUnaryOp(Opcode) || Instruction::isBinaryOp(Opcode);
 }
 
