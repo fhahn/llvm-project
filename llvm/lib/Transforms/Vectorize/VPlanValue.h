@@ -564,8 +564,6 @@ public:
   }
 
   /// Returns an ArrayRef of the values defined by the VPDef.
-  ArrayRef<VPRecipeValue *> definedValues() { return DefinedValues; }
-  /// Returns an ArrayRef of the values defined by the VPDef.
   ArrayRef<VPRecipeValue *> definedValues() const { return DefinedValues; }
 
   /// Returns the number of values defined by the VPDef.

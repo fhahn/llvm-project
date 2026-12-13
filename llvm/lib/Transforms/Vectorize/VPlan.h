@@ -2490,9 +2490,6 @@ public:
                               VPCostContext &Ctx) const override;
 
   /// Returns the start value of the phi, if one is set.
-  VPValue *getStartValue() {
-    return getNumOperands() == 0 ? nullptr : getOperand(0);
-  }
   VPValue *getStartValue() const {
     return getNumOperands() == 0 ? nullptr : getOperand(0);
   }
