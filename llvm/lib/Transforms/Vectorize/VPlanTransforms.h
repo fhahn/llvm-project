@@ -219,14 +219,24 @@ struct VPlanTransforms {
   static void attachCheckBlock(VPlan &Plan, Value *Cond, BasicBlock *CheckBlock,
                                bool AddBranchWeights);
 
-  /// Generate the memory runtime checks of \p RtPtrChecking for \p TheLoop as
-  /// recipes and attach the check block to \p Plan. \p VF and \p UF are used
-  /// to compute the thresholds of difference checks.
-  static void attachMemoryChecks(VPlan &Plan,
-                                 const RuntimePointerChecking &RtPtrChecking,
-                                 const Loop *TheLoop, ScalarEvolution &SE,
-                                 ElementCount VF, unsigned UF,
-                                 bool AddBranchWeights);
+  /// Add the memory runtime checks of \p RtPtrChecking for \p TheLoop to the
+  /// runtime checks in the entry of \p Plan, which bypasses the vector loop if
+  /// any of them fails.
+  static void addMemoryChecks(VPlan &Plan,
+                              const RuntimePointerChecking &RtPtrChecking,
+                              const Loop *TheLoop);
+
+  /// Remove the memory runtime checks from the disjunction of runtime checks
+  /// the entry of \p Plan branches on and erase them.
+  static void removeMemoryChecks(VPlan &Plan);
+
+  /// Generate the memory runtime checks in the entry of \p Plan for \p TheLoop
+  /// as recipes in a new check block bypassing the vector loop if they fail,
+  /// and remove them from the entry. \p VF and \p UF are used to compute the
+  /// thresholds of difference checks.
+  static void attachMemoryChecks(VPlan &Plan, const Loop *TheLoop,
+                                 ScalarEvolution &SE, ElementCount VF,
+                                 unsigned UF, bool AddBranchWeights);
 
   /// Model the blocks the executed \p MainPlan generated for the main vector
   /// loop in \p EpiPlan during epilogue vectorization, wrapping each in a
@@ -526,7 +536,8 @@ struct VPlanTransforms {
   static void materializeFactors(VPlan &Plan, VPBasicBlock *VectorPH,
                                  ElementCount VF);
 
-  /// Attaches the alias-mask to the existing header-mask.
+  /// Attaches the alias-mask to the existing header-mask. The alias mask
+  /// replaces the memory runtime checks of \p Plan, which are removed.
   static void attachAliasMaskToHeaderMask(VPlan &Plan);
 
   /// Materializes the alias mask within \p AliasCheckVPBB, which must be

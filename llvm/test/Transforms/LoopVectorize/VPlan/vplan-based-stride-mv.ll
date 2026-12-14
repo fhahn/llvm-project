@@ -2004,7 +2004,10 @@ define void @stride_btc_independent_memdep_triple_check(ptr %p, ptr noalias %p2,
 ; CHECK-NEXT:    IR   %n = add i64 %stride, 3
 ; CHECK-NEXT:    EMIT vp<[[VP3]]> = EXPAND SCEV (1 smax (3 + %stride))
 ; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check vp<[[VP3]]>
-; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = DIFF-CHECKS
+; CHECK-NEXT:      diff check: ((ptrtoaddr ptr %p2 to i64) + %out.offset) - (ptrtoaddr ptr %p2 to i64) for access size 8
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = logical-or vp<[[VP7]]>, vp<[[VP8]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP9]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:

@@ -1126,31 +1126,25 @@ class GeneratedRTChecks {
   /// The kind of cost that we are calculating
   TTI::TargetCostKind CostKind;
 
-  /// True if the loop is alias-masked (which allows us to omit diff checks).
-  bool LoopUsesPartialAliasMasking = false;
-
 public:
   GeneratedRTChecks(const VectorizeOptions &Opts,
                     PredicatedScalarEvolution &PSE, DominatorTree *DT,
                     LoopInfo *LI, TargetTransformInfo *TTI,
-                    TTI::TargetCostKind CostKind,
-                    bool LoopUsesPartialAliasMasking)
+                    TTI::TargetCostKind CostKind)
       : Opts(Opts), DT(DT), LI(LI), TTI(TTI),
         SCEVExp(*PSE.getSE(), "scev.check", /*PreserveLCSSA=*/false,
                 /*SafeDivisorMode=*/true),
         MemCheckExp(*PSE.getSE(), "scev.check", /*PreserveLCSSA=*/false),
-        PSE(PSE), CostKind(CostKind),
-        LoopUsesPartialAliasMasking(LoopUsesPartialAliasMasking) {}
+        PSE(PSE), CostKind(CostKind) {}
 
   /// Generate runtime checks in SCEVCheckBlock and MemCheckBlock, so we can
   /// accurately estimate the cost of the runtime checks. The blocks are
   /// un-linked from the IR and attached to VPlan as IR or recipes if
-  /// profitable. Otherwise, the check blocks are removed completely. If \p LAI
-  /// is nullptr (outer loops have no LoopAccessInfo), no memory runtime checks
-  /// are generated.
+  /// profitable. Otherwise, the check blocks are removed completely. Memory
+  /// runtime checks are only generated if \p AddMemChecks is set.
   void create(Loop *L, const LoopAccessInfo *LAI,
-              const SCEVPredicate &UnionPred, ElementCount VF, unsigned IC,
-              OptimizationRemarkEmitter &ORE) {
+              const SCEVPredicate &UnionPred, bool AddMemChecks,
+              ElementCount VF, unsigned IC, OptimizationRemarkEmitter &ORE) {
 
     // Hard cutoff to limit compile-time increase in case a very large number of
     // runtime checks needs to be generated.
@@ -1193,11 +1187,11 @@ public:
       }
     }
 
+    // AddMemChecks is false if none are needed or the alias mask replaces them.
     // TODO: We need to estimate the cost of alias-masking in
     // GeneratedRTChecks::getCost(). We can't check the MemCheckBlock as the
     // alias-mask is generated later in VPlan.
-    if (LAI && LAI->getRuntimePointerChecking()->Need &&
-        !LoopUsesPartialAliasMasking) {
+    if (AddMemChecks) {
       const auto &RtPtrChecking = *LAI->getRuntimePointerChecking();
       auto *Pred = SCEVCheckBlock ? SCEVCheckBlock : Preheader;
       MemCheckBlock = SplitBlock(Pred, Pred->getTerminator(), DT, LI, nullptr,
@@ -6217,6 +6211,9 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
 
   RUN_VPLAN_PASS(VPlanTransforms::createLoopRegions, *VPlan0,
                  getDebugLocFromInstOrOperands(Legal->getPrimaryInduction()));
+  if (IsInnerLoop && Legal->getRuntimePointerChecking()->Need)
+    RUN_VPLAN_PASS(VPlanTransforms::addMemoryChecks, *VPlan0,
+                   *Legal->getRuntimePointerChecking(), OrigLoop);
   if (PlanCM.foldTailByMasking())
     RUN_VPLAN_PASS(VPlanTransforms::foldTailByMasking, *VPlan0);
   RUN_VPLAN_PASS(VPlanTransforms::addMiddleCheck, *VPlan0);
@@ -6776,8 +6773,9 @@ void LoopVectorizationPlanner::attachRuntimeChecks(
     RUN_VPLAN_PASS(VPlanTransforms::attachCheckBlock, Plan, SCEVCheckCond,
                    SCEVCheckBlock, HasBranchWeights);
   }
-  const auto &[MemCheckCond, MemCheckBlock] = RTChecks.getMemRuntimeChecks();
-  if (MemCheckBlock && MemCheckBlock->hasNPredecessors(0)) {
+  if (vputils::findMemoryChecks(Plan)) {
+    assert(RTChecks.getMemRuntimeChecks().second &&
+           "memory checks must have been generated for costing");
     // VPlan-native path does not do any analysis for memory runtime checks
     // currently.
     assert((!Opts.enable_vplan_native_path || !Plan.isOuterLoop()) &&
@@ -6798,11 +6796,10 @@ void LoopVectorizationPlanner::attachRuntimeChecks(
                   "(e.g., adding 'restrict').";
       });
     }
-    const auto &RtPtrChecking = *Legal->getRuntimePointerChecking();
     // Erase the temporary IR before recipe expansion can reuse its values.
     RTChecks.eraseMemCheckBlock();
-    RUN_VPLAN_PASS(VPlanTransforms::attachMemoryChecks, Plan, RtPtrChecking,
-                   OrigLoop, *PSE.getSE(), VF, UF, HasBranchWeights);
+    RUN_VPLAN_PASS(VPlanTransforms::attachMemoryChecks, Plan, OrigLoop,
+                   *PSE.getSE(), VF, UF, HasBranchWeights);
   }
 }
 
@@ -7612,8 +7609,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   assert((IsInnerLoop || !LVP.getCostModel().maskPartialAliasing()) &&
          "Did not expect to alias-mask outer loop");
 
-  GeneratedRTChecks Checks(Opts, PSE, DT, LI, TTI, Config.CostKind,
-                           LVP.getCostModel().maskPartialAliasing());
+  GeneratedRTChecks Checks(Opts, PSE, DT, LI, TTI, Config.CostKind);
   if (LVP.hasPlanWithVF(VF.Width)) {
     // Select the interleave count. Outer loops are not interleaved.
     if (IsInnerLoop)
@@ -7623,8 +7619,9 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     //  Optimistically generate runtime checks if they are needed. Drop them if
     //  they turn out to not be profitable.
     if (VF.Width.isVector() || SelectedIC > 1) {
-      Checks.create(L, LVL.getLAI(), PSE.getPredicate(), VF.Width, SelectedIC,
-                    *ORE);
+      bool HasMemChecks = vputils::findMemoryChecks(*BestPlanPtr);
+      Checks.create(L, LVL.getLAI(), PSE.getPredicate(), HasMemChecks, VF.Width,
+                    SelectedIC, *ORE);
 
       // Bail out early if either the SCEV or memory runtime checks are known to
       // fail. In that case, the vector loop would never execute.
@@ -7639,6 +7636,12 @@ bool LoopVectorizePass::processLoop(Loop *L) {
             "RuntimeChecksNeverEnterVectorLoop", ORE, L);
         return false;
       }
+
+      // Drop the memory checks if they folded to false.
+      // TODO: Cost, cut off and fold the memory checks in VPlan, instead of
+      // via the IR GeneratedRTChecks expands from LoopAccessAnalysis.
+      if (HasMemChecks && !Checks.getMemRuntimeChecks().first)
+        RUN_VPLAN_PASS(VPlanTransforms::removeMemoryChecks, *BestPlanPtr);
     }
 
     // Check if it is profitable to vectorize with runtime checks.

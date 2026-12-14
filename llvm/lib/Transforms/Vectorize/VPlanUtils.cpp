@@ -688,6 +688,13 @@ VPValue *vputils::findIncomingAliasMask(const VPlan &Plan) {
   return nullptr;
 }
 
+VPSingleDefRecipe *vputils::findMemoryChecks(VPlan &Plan) {
+  for (VPRecipeBase &R : *Plan.getEntry())
+    if (isa<VPRangeChecksRecipe, VPDiffChecksRecipe>(&R))
+      return cast<VPSingleDefRecipe>(&R);
+  return nullptr;
+}
+
 SmallVector<std::pair<VPBasicBlock *, VPIRBasicBlock *>>
 vputils::getEarlyExits(const VPlan &Plan, const VPBlockBase *MiddleVPBB) {
   SmallVector<std::pair<VPBasicBlock *, VPIRBasicBlock *>> Exits;

@@ -83,7 +83,10 @@ define void @test_scalarize_with_branch_cond(ptr %src, ptr %dst) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = min-iters-check ir<1000>
-; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP8]]>
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = DIFF-CHECKS
+; CHECK-NEXT:      diff check: (ptrtoaddr ptr %dst to i64) - (ptrtoaddr ptr %src to i64) for access size 4
+; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = logical-or vp<[[VP8]]>, vp<[[VP9]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP10]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -330,7 +333,10 @@ define void @scalarize_ptrtoint(ptr %src, ptr %dst) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = min-iters-check ir<1024>
-; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP5]]>
+; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = RANGE-CHECKS
+; CHECK-NEXT:      range check: [%dst, (8 + %dst)) and [%src, (8192 + %src))
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = logical-or vp<[[VP5]]>, vp<[[VP6]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:

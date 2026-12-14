@@ -424,6 +424,8 @@ public:
     VPWidenSC,
     VPBlendSC,
     VPHistogramSC,
+    VPRangeChecksSC,
+    VPDiffChecksSC,
     // START: Phi-like recipes. Need to be kept together.
     VPWidenPHISC,
     VPPredInstPHISC,
@@ -613,6 +615,8 @@ public:
     case VPRecipeBase::VPWidenMemIntrinsicSC:
     case VPRecipeBase::VPWidenSC:
     case VPRecipeBase::VPBlendSC:
+    case VPRecipeBase::VPRangeChecksSC:
+    case VPRecipeBase::VPDiffChecksSC:
     case VPRecipeBase::VPPredInstPHISC:
     case VPRecipeBase::VPCurrentIterationPHISC:
     case VPRecipeBase::VPActiveLaneMaskPHISC:
@@ -4159,6 +4163,99 @@ public:
 protected:
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   /// Print the recipe.
+  void printRecipe(raw_ostream &O, const Twine &Indent,
+                   VPSlotTracker &SlotTracker) const override;
+#endif
+};
+
+/// The memory runtime checks of a loop as range checks. The checks fail if a
+/// pair of ranges in RangeChecks overlaps.
+class VPRangeChecksRecipe : public VPSingleDefRecipe {
+public:
+  /// The range [Low, High) of memory accessed by a group of pointers, frozen
+  /// if NeedsFreeze is set. If not null, Stride is the stride the range was
+  /// widened by; the checks also fail if it is negative.
+  struct Range {
+    const SCEV *Low;
+    const SCEV *High;
+    const SCEV *Stride;
+    bool NeedsFreeze;
+  };
+
+  /// A pair of ranges that must not overlap, as indices into Ranges.
+  using RangeCheck = std::pair<unsigned, unsigned>;
+
+private:
+  SmallVector<Range> Ranges;
+  SmallVector<RangeCheck> RangeChecks;
+
+public:
+  VPRangeChecksRecipe(ArrayRef<Range> Ranges, ArrayRef<RangeCheck> RangeChecks,
+                      LLVMContext &Ctx, DebugLoc DL)
+      : VPSingleDefRecipe(VPRecipeBase::VPRangeChecksSC, {},
+                          Type::getInt1Ty(Ctx), nullptr, DL),
+        Ranges(Ranges), RangeChecks(RangeChecks) {}
+
+  VPRangeChecksRecipe *clone() override {
+    return new VPRangeChecksRecipe(
+        Ranges, RangeChecks, getScalarType()->getContext(), getDebugLoc());
+  }
+
+  VP_CLASSOF_IMPL(VPRecipeBase::VPRangeChecksSC)
+
+  ArrayRef<Range> getRanges() const { return Ranges; }
+  ArrayRef<RangeCheck> getRangeChecks() const { return RangeChecks; }
+
+  void execute(VPTransformState &State) override {
+    llvm_unreachable("memory checks must be expanded before execute");
+  }
+
+  InstructionCost computeCost(ElementCount VF,
+                              VPCostContext &Ctx) const override {
+    return 0;
+  }
+
+protected:
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  void printRecipe(raw_ostream &O, const Twine &Indent,
+                   VPSlotTracker &SlotTracker) const override;
+#endif
+};
+
+/// The memory runtime checks of a loop as pointer difference checks. The
+/// checks fail if, for one of DiffChecks, the difference SinkStart - SrcStart
+/// is non-zero and less than VF * UF * AccessSize, as unsigned values. VF and
+/// UF are given when the checks are expanded.
+class VPDiffChecksRecipe : public VPSingleDefRecipe {
+  SmallVector<PointerDiffInfo> DiffChecks;
+
+public:
+  VPDiffChecksRecipe(ArrayRef<PointerDiffInfo> DiffChecks, LLVMContext &Ctx,
+                     DebugLoc DL)
+      : VPSingleDefRecipe(VPRecipeBase::VPDiffChecksSC, {},
+                          Type::getInt1Ty(Ctx), nullptr, DL),
+        DiffChecks(DiffChecks) {}
+
+  VPDiffChecksRecipe *clone() override {
+    return new VPDiffChecksRecipe(DiffChecks, getScalarType()->getContext(),
+                                  getDebugLoc());
+  }
+
+  VP_CLASSOF_IMPL(VPRecipeBase::VPDiffChecksSC)
+
+  ArrayRef<PointerDiffInfo> getDiffChecks() const { return DiffChecks; }
+
+  void execute(VPTransformState &State) override {
+    llvm_unreachable("memory checks must be expanded before execute");
+  }
+
+  InstructionCost computeCost(ElementCount VF,
+                              VPCostContext &Ctx) const override {
+    return 0;
+  }
+
+protected:
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   void printRecipe(raw_ostream &O, const Twine &Indent,
                    VPSlotTracker &SlotTracker) const override;
 #endif

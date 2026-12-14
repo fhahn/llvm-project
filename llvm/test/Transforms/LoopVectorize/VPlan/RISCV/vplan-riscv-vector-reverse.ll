@@ -19,7 +19,10 @@ define void @vector_reverse_i64(ptr nocapture noundef writeonly %A, ptr nocaptur
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    EMIT vp<[[VP2]]> = EXPAND SCEV (1 + (-1 * (1 umin %n))<nuw><nsw> + %n)
 ; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = min-iters-check vp<[[VP2]]>
-; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP10]]>
+; CHECK-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = DIFF-CHECKS
+; CHECK-NEXT:      diff check: ((4 * (zext i32 (-1 + %n)<nsw> to i64))<nuw><nsw> + (ptrtoaddr ptr %B to i64)) - ((4 * (zext i32 (-1 + %n)<nsw> to i64))<nuw><nsw> + (ptrtoaddr ptr %A to i64)) for access size 4
+; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = logical-or vp<[[VP10]]>, vp<[[VP11]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP12]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:

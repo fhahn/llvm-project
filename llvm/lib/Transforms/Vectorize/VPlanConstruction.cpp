@@ -1594,38 +1594,30 @@ void VPlanTransforms::attachCheckBlock(VPlan &Plan, Value *Cond,
   attachVPCheckBlock(Plan, CondVPV, CheckBlockVPBB, AddBranchWeights);
 }
 
-/// Generate recipes for the memory runtime checks \p Checks of \p TheLoop
+/// Generate recipes for the memory runtime checks \p Checks between \p Ranges
 /// using \p Builder and return the condition that is true if any check fails.
-static VPValue *createRuntimeChecks(VPlan &Plan, VPBuilder &Builder,
-                                    VPSCEVExpander &Expander,
-                                    ArrayRef<RuntimePointerCheck> Checks,
-                                    const Loop *TheLoop, ScalarEvolution &SE,
-                                    DebugLoc DL) {
-  // Expand each group's bounds once so all checks reuse the same frozen values.
-  SmallDenseMap<const RuntimeCheckingPtrGroup *,
-                std::tuple<VPValue *, VPValue *, const SCEV *>, 8>
-      GroupToBounds;
-  for (const auto &[A, B] : Checks) {
-    for (const RuntimeCheckingPtrGroup *CG : {A, B}) {
-      if (GroupToBounds.contains(CG))
-        continue;
-      auto [Low, High, Stride] = getRuntimeCheckBounds(
-          CG, TheLoop, SE, VectorizerParams::HoistRuntimeChecks);
-      VPValue *Start = Expander.expand(Low);
-      VPValue *End = Expander.expand(High);
-      if (CG->NeedsFreeze) {
-        Start = Builder.createFreeze(Start, DL);
-        End = Builder.createFreeze(End, DL);
-      }
-      GroupToBounds[CG] = {Start, End, Stride};
+static VPValue *
+createRuntimeChecks(VPlan &Plan, VPBuilder &Builder, VPSCEVExpander &Expander,
+                    ArrayRef<VPRangeChecksRecipe::Range> Ranges,
+                    ArrayRef<VPRangeChecksRecipe::RangeCheck> Checks,
+                    DebugLoc DL) {
+  // Expand each range's bounds once so all checks reuse the same frozen values.
+  SmallVector<std::tuple<VPValue *, VPValue *, const SCEV *>> Bounds;
+  for (const auto &[Low, High, Stride, NeedsFreeze] : Ranges) {
+    VPValue *Start = Expander.expand(Low);
+    VPValue *End = Expander.expand(High);
+    if (NeedsFreeze) {
+      Start = Builder.createFreeze(Start, DL);
+      End = Builder.createFreeze(End, DL);
     }
+    Bounds.emplace_back(Start, End, Stride);
   }
 
   VPValue *Cond = Plan.getFalse();
   SmallPtrSet<const SCEV *, 4> CheckedStrides;
   for (const auto &[A, B] : Checks) {
-    auto [AStart, AEnd, AStride] = GroupToBounds[A];
-    auto [BStart, BEnd, BStride] = GroupToBounds[B];
+    auto [AStart, AEnd, AStride] = Bounds[A];
+    auto [BStart, BEnd, BStride] = Bounds[B];
     // Compare B's bounds in A's address space, see addRuntimeChecks.
     Type *PtrTy = AStart->getScalarType();
     if (BStart->getScalarType() != PtrTy) {
@@ -1695,24 +1687,79 @@ static VPValue *createDiffRuntimeChecks(VPlan &Plan, VPBuilder &Builder,
   return Cond;
 }
 
-void VPlanTransforms::attachMemoryChecks(
+void VPlanTransforms::addMemoryChecks(
     VPlan &Plan, const RuntimePointerChecking &RtPtrChecking,
-    const Loop *TheLoop, ScalarEvolution &SE, ElementCount VF, unsigned UF,
-    bool AddBranchWeights) {
+    const Loop *TheLoop) {
   assert(!RtPtrChecking.getChecks().empty() && "No checks to generate");
-
   DebugLoc DL = TheLoop->getStartLoc();
+  VPSingleDefRecipe *MemChecks;
+  if (auto DiffChecks = RtPtrChecking.getDiffChecks()) {
+    MemChecks = new VPDiffChecksRecipe(*DiffChecks, Plan.getContext(), DL);
+  } else {
+    // Record the range of each group once, in the order of the checks.
+    SmallVector<VPRangeChecksRecipe::Range> Ranges;
+    SmallVector<VPRangeChecksRecipe::RangeCheck> RangeChecks;
+    SmallDenseMap<const RuntimeCheckingPtrGroup *, unsigned, 8> GroupToRange;
+    for (const auto &[A, B] : RtPtrChecking.getChecks()) {
+      for (const RuntimeCheckingPtrGroup *CG : {A, B}) {
+        if (!GroupToRange.try_emplace(CG, Ranges.size()).second)
+          continue;
+        auto [Low, High, Stride] =
+            getRuntimeCheckBounds(CG, TheLoop, *RtPtrChecking.getSE(),
+                                  VectorizerParams::HoistRuntimeChecks);
+        Ranges.push_back({Low, High, Stride, CG->NeedsFreeze});
+      }
+      RangeChecks.emplace_back(GroupToRange.at(A), GroupToRange.at(B));
+    }
+    MemChecks =
+        new VPRangeChecksRecipe(Ranges, RangeChecks, Plan.getContext(), DL);
+  }
+  // Also bypass the vector loop if the checks fail, after the checks the entry
+  // already branches on.
+  VPRecipeBase *Bypass = Plan.getEntry()->getTerminator();
+  VPBuilder Builder(Bypass);
+  Builder.insert(MemChecks);
+  Bypass->setOperand(0,
+                     Builder.createLogicalOr(Bypass->getOperand(0), MemChecks));
+}
+
+void VPlanTransforms::removeMemoryChecks(VPlan &Plan) {
+  // Replace the disjunction of the memory checks with the other runtime checks
+  // by the latter.
+  VPSingleDefRecipe *MemChecks = vputils::findMemoryChecks(Plan);
+  auto *U = cast<VPInstruction>(MemChecks->getSingleUser());
+  VPValue *Other;
+  [[maybe_unused]] bool IsOr =
+      match(U, m_LogicalOr(m_VPValue(Other), m_Specific(MemChecks)));
+  assert(IsOr && "expected the memory checks to be the RHS of a logical-or in "
+                 "the entry's bypass condition");
+  U->replaceAllUsesWith(Other);
+  U->eraseFromParent();
+  MemChecks->eraseFromParent();
+}
+
+void VPlanTransforms::attachMemoryChecks(VPlan &Plan, const Loop *TheLoop,
+                                         ScalarEvolution &SE, ElementCount VF,
+                                         unsigned UF, bool AddBranchWeights) {
+  VPSingleDefRecipe *MemChecks = vputils::findMemoryChecks(Plan);
+  DebugLoc DL = MemChecks->getDebugLoc();
   auto *MemCheckVPBB = Plan.createVPBasicBlock("vector.memcheck");
   VPBuilder Builder(MemCheckVPBB);
   VPSCEVExpander Expander(Builder, SE, DL, TheLoop->getParentLoop(),
                           /*SafeUDivMode=*/true);
-  auto DiffChecks = RtPtrChecking.getDiffChecks();
-  VPValue *Cond =
-      DiffChecks
-          ? createDiffRuntimeChecks(Plan, Builder, Expander, *DiffChecks, SE,
-                                    VF, UF, DL)
-          : createRuntimeChecks(Plan, Builder, Expander,
-                                RtPtrChecking.getChecks(), TheLoop, SE, DL);
+  VPValue *Cond;
+  if (auto *DiffChecksR = dyn_cast<VPDiffChecksRecipe>(MemChecks)) {
+    Cond = createDiffRuntimeChecks(
+        Plan, Builder, Expander, DiffChecksR->getDiffChecks(), SE, VF, UF, DL);
+  } else {
+    auto *RangeChecksR = cast<VPRangeChecksRecipe>(MemChecks);
+    Cond =
+        createRuntimeChecks(Plan, Builder, Expander, RangeChecksR->getRanges(),
+                            RangeChecksR->getRangeChecks(), DL);
+  }
+  // The new check block bypasses the vector loop if the checks fail, instead
+  // of the entry.
+  removeMemoryChecks(Plan);
   attachVPCheckBlock(Plan, Cond, MemCheckVPBB, AddBranchWeights);
 }
 
@@ -2582,6 +2629,8 @@ void VPlanTransforms::attachAliasMaskToHeaderMask(VPlan &Plan) {
   VPValue *HeaderMask = LoopRegion->getHeaderMask();
   Type *I1Ty = IntegerType::getInt1Ty(Plan.getContext());
 
+  // The alias mask replaces the memory runtime checks.
+  removeMemoryChecks(Plan);
   VPBuilder Builder(Plan.getVectorPreheader());
   auto *AliasMask = Builder.createNaryOp(
       VPInstruction::IncomingAliasMask, {}, nullptr, {}, {},

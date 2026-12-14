@@ -189,6 +189,11 @@ VPInstruction *findComputeReductionResult(VPReductionPHIRecipe *PhiR);
 /// Finds the incoming alias-mask within the vector preheader.
 VPValue *findIncomingAliasMask(const VPlan &Plan);
 
+/// Returns the memory runtime checks in the entry of \p Plan, a single recipe
+/// of either range checks or pointer difference checks, or nullptr if there
+/// are none.
+VPSingleDefRecipe *findMemoryChecks(VPlan &Plan);
+
 /// Returns the (early exiting block, exit block) pairs of \p Plan, i.e. all
 /// edges to an exit block that do not come from \p MiddleVPBB.
 SmallVector<std::pair<VPBasicBlock *, VPIRBasicBlock *>>

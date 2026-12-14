@@ -115,6 +115,8 @@ bool VPRecipeBase::mayWriteToMemory() const {
   case VPScalarIVStepsSC:
   case VPPredInstPHISC:
   case VPExpandSCEVSC:
+  case VPRangeChecksSC:
+  case VPDiffChecksSC:
   case VPConditionalInductionPHISC:
     return false;
   case VPBlendSC:
@@ -178,6 +180,8 @@ bool VPRecipeBase::mayReadFromMemory() const {
   case VPWidenStoreEVLSC:
   case VPWidenStoreSC:
   case VPExpandSCEVSC:
+  case VPRangeChecksSC:
+  case VPDiffChecksSC:
   case VPConditionalInductionPHISC:
     return false;
   case VPBlendSC:
@@ -217,6 +221,8 @@ bool VPRecipeBase::mayHaveSideEffects() const {
   case VPPredInstPHISC:
   case VPVectorEndPointerSC:
   case VPExpandSCEVSC:
+  case VPRangeChecksSC:
+  case VPDiffChecksSC:
   case VPConditionalInductionPHISC:
     return false;
   case VPInstructionSC: {
@@ -5328,6 +5334,40 @@ void VPWidenPointerInductionRecipe::printRecipe(
     getOperand(3)->printAsOperand(O, SlotTracker);
     O << ", ";
     getOperand(4)->printAsOperand(O, SlotTracker);
+  }
+}
+
+void VPRangeChecksRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
+                                      VPSlotTracker &SlotTracker) const {
+  O << Indent << "EMIT ";
+  printAsOperand(O, SlotTracker);
+  O << " = RANGE-CHECKS";
+  auto PrintRange = [&O](const Range &R) {
+    O << "[" << *R.Low << ", " << *R.High << ")";
+    if (R.Stride)
+      O << " (stride " << *R.Stride << " sge 0)";
+    if (R.NeedsFreeze)
+      O << " (frozen)";
+  };
+  for (auto [A, B] : RangeChecks) {
+    O << "\n" << Indent << "  range check: ";
+    PrintRange(Ranges[A]);
+    O << " and ";
+    PrintRange(Ranges[B]);
+  }
+}
+
+void VPDiffChecksRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
+                                     VPSlotTracker &SlotTracker) const {
+  O << Indent << "EMIT ";
+  printAsOperand(O, SlotTracker);
+  O << " = DIFF-CHECKS";
+  for (const PointerDiffInfo &C : DiffChecks) {
+    O << "\n"
+      << Indent << "  diff check: " << *C.SinkStart << " - " << *C.SrcStart
+      << " for access size " << C.AccessSize;
+    if (C.NeedsFreeze)
+      O << " (frozen)";
   }
 }
 

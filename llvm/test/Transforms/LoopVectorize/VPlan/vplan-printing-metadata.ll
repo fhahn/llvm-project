@@ -322,7 +322,10 @@ define void @test_noalias_metadata(ptr %a, ptr %b, i64 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<%n>
-; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = RANGE-CHECKS
+; CHECK-NEXT:      range check: [%a, ((4 * %n) + %a)) and [%b, ((4 * %n) + %b))
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = logical-or vp<[[VP7]]>, vp<[[VP8]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP9]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
