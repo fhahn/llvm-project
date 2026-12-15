@@ -211,3 +211,45 @@ for.body:
 exit:
   ret void
 }
+
+define void @ult_zero_exit_cmp() {
+; CHECK-LABEL: 'ult_zero_exit_cmp'
+; CHECK-NEXT:  Determining loop execution counts for: @ult_zero_exit_cmp
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i16 [ 0, %entry ], [ %iv.next, %for.body ]
+  %iv.next = add nsw i16 %iv, 1
+  %cmp = icmp ult i16 %iv, 0
+  br i1 %cmp, label %for.body, label %exit
+
+exit:
+  ret void
+}
+
+define void @slt_smin_exit_cmp() {
+; CHECK-LABEL: 'slt_smin_exit_cmp'
+; CHECK-NEXT:  Determining loop execution counts for: @slt_smin_exit_cmp
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i16 [ 0, %entry ], [ %iv.next, %for.body ]
+  %iv.next = add nsw i16 %iv, 1
+  %cmp = icmp slt i16 %iv, -32768
+  br i1 %cmp, label %for.body, label %exit
+
+exit:
+  ret void
+}

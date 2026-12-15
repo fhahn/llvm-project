@@ -49,3 +49,53 @@ outer.latch:                                         ; preds = %inner
 exit:                                         ; preds = %outer.latch
   ret void
 }
+
+; The exit compare of the inner loop is always false, so the inner loop has a
+; trip count of 1.
+define void @inner_exit_cmp_always_false(ptr %p) {
+; CHECK-LABEL: @inner_exit_cmp_always_false(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[FLATTEN_TRIPCOUNT:%.*]] = mul i16 0, 3
+; CHECK-NEXT:    br label [[OUTER:%.*]]
+; CHECK:       outer:
+; CHECK-NEXT:    [[OUTER_IV:%.*]] = phi i16 [ 0, [[ENTRY:%.*]] ], [ [[OUTER_IV_NEXT:%.*]], [[OUTER_LATCH:%.*]] ]
+; CHECK-NEXT:    br label [[INNER:%.*]]
+; CHECK:       inner:
+; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i16 [ 0, [[OUTER]] ]
+; CHECK-NEXT:    [[L:%.*]] = load i16, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[ADD:%.*]] = add i16 [[L]], 1
+; CHECK-NEXT:    store i16 [[ADD]], ptr [[P]], align 1
+; CHECK-NEXT:    [[INNER_IV_NEXT:%.*]] = add nsw i16 [[INNER_IV]], 1
+; CHECK-NEXT:    [[CMP2:%.*]] = icmp ult i16 [[INNER_IV]], 0
+; CHECK-NEXT:    br label [[OUTER_LATCH]]
+; CHECK:       outer.latch:
+; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nsw i16 [[OUTER_IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i16 [[OUTER_IV_NEXT]], [[FLATTEN_TRIPCOUNT]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[OUTER]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %outer
+
+outer:
+  %outer.iv = phi i16 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+  br label %inner
+
+inner:
+  %inner.iv = phi i16 [ 0, %outer ], [ %inner.iv.next, %inner ]
+  %l = load i16, ptr %p, align 1
+  %add = add i16 %l, 1
+  store i16 %add, ptr %p, align 1
+  %inner.iv.next = add nsw i16 %inner.iv, 1
+  %cmp2 = icmp ult i16 %inner.iv, 0
+  br i1 %cmp2, label %inner, label %outer.latch
+
+outer.latch:
+  %outer.iv.next = add nsw i16 %outer.iv, 1
+  %cmp = icmp slt i16 %outer.iv.next, 3
+  br i1 %cmp, label %outer, label %exit
+
+exit:
+  ret void
+}
