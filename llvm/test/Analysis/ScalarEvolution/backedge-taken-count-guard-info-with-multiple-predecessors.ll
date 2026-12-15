@@ -353,9 +353,9 @@ exit:
 define void @pr122913() {
 ; CHECK-LABEL: 'pr122913'
 ; CHECK-NEXT:  Determining loop execution counts for: @pr122913
-; CHECK-NEXT:  Loop %header: backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %header: constant max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %header: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %header: backedge-taken count is i32 0
+; CHECK-NEXT:  Loop %header: constant max backedge-taken count is i32 0
+; CHECK-NEXT:  Loop %header: symbolic max backedge-taken count is i32 0
 ; CHECK-NEXT:  Loop %header: Trip multiple is 1
 ;
 entry:
@@ -380,9 +380,9 @@ exit:
 define void @hang_due_to_unreachable_phi_inblock() personality ptr null {
 ; CHECK-LABEL: 'hang_due_to_unreachable_phi_inblock'
 ; CHECK-NEXT:  Determining loop execution counts for: @hang_due_to_unreachable_phi_inblock
-; CHECK-NEXT:  Loop %bb8: backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %bb8: constant max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %bb8: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %bb8: backedge-taken count is i64 0
+; CHECK-NEXT:  Loop %bb8: constant max backedge-taken count is i64 0
+; CHECK-NEXT:  Loop %bb8: symbolic max backedge-taken count is i64 0
 ; CHECK-NEXT:  Loop %bb8: Trip multiple is 1
 ;
 bb:

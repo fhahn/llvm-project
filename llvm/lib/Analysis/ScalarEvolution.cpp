@@ -10942,9 +10942,10 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
                                            SCEVUse &RHS, unsigned Depth) {
   bool Changed = false;
   // Simplifies ICMP to trivial true or false by turning it into '0 == 0' or
-  // '0 != 0'.
+  // '0 != 0'. Keep the type of the operands, as exit counts computed from the
+  // compare take their type.
   auto TrivialCase = [&](bool TriviallyTrue) {
-    LHS = RHS = getConstant(ConstantInt::getFalse(getContext()));
+    LHS = RHS = getZero(LHS->getType());
     Pred = TriviallyTrue ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE;
     return true;
   };

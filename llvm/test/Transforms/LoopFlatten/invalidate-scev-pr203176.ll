@@ -47,9 +47,9 @@ define i64 @f(i64 %n) {
 ; CHECK-NEXT:  Loop %inner.loop: constant max backedge-taken count is i64 4294967294
 ; CHECK-NEXT:  Loop %inner.loop: symbolic max backedge-taken count is (-1 + (zext i32 {0,+,1}<%outer.loop> to i64))<nsw>
 ; CHECK-NEXT:  Loop %inner.loop: Trip multiple is 1
-; CHECK-NEXT:  Loop %mid.loop: backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %mid.loop: constant max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %mid.loop: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %mid.loop: backedge-taken count is i64 0
+; CHECK-NEXT:  Loop %mid.loop: constant max backedge-taken count is i64 0
+; CHECK-NEXT:  Loop %mid.loop: symbolic max backedge-taken count is i64 0
 ; CHECK-NEXT:  Loop %mid.loop: Trip multiple is 1
 ; CHECK-NEXT:  Loop %outer.loop: backedge-taken count is %n
 ; CHECK-NEXT:  Loop %outer.loop: constant max backedge-taken count is i64 -1

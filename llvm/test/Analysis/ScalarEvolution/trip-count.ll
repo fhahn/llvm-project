@@ -215,9 +215,9 @@ exit:
 define void @ult_zero_exit_cmp() {
 ; CHECK-LABEL: 'ult_zero_exit_cmp'
 ; CHECK-NEXT:  Determining loop execution counts for: @ult_zero_exit_cmp
-; CHECK-NEXT:  Loop %for.body: backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is i16 0
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i16 0
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i16 0
 ; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
 ;
 entry:
@@ -236,9 +236,9 @@ exit:
 define void @slt_smin_exit_cmp() {
 ; CHECK-LABEL: 'slt_smin_exit_cmp'
 ; CHECK-NEXT:  Determining loop execution counts for: @slt_smin_exit_cmp
-; CHECK-NEXT:  Loop %for.body: backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is i16 0
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i16 0
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i16 0
 ; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
 ;
 entry:

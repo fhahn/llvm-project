@@ -425,9 +425,9 @@ for.end:                                          ; preds = %for.body, %entry
 define void @slt_ub1() {
 ; CHECK-LABEL: 'slt_ub1'
 ; CHECK-NEXT:  Determining loop execution counts for: @slt_ub1
-; CHECK-NEXT:  Loop %for.body: backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is i8 0
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i8 0
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i8 0
 ; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
 ;
 entry:
@@ -448,9 +448,9 @@ for.end:                                          ; preds = %for.body, %entry
 define void @slt_ub2() {
 ; CHECK-LABEL: 'slt_ub2'
 ; CHECK-NEXT:  Determining loop execution counts for: @slt_ub2
-; CHECK-NEXT:  Loop %for.body: backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i1 false
-; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i1 false
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is i8 0
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i8 0
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i8 0
 ; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
 ;
 entry:
