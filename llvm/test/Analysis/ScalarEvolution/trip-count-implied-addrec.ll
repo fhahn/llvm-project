@@ -474,9 +474,9 @@ for.end:                                          ; preds = %for.body, %entry
 define void @slt_constant_rhs_start_add_nuw(i8 %a) {
 ; CHECK-LABEL: 'slt_constant_rhs_start_add_nuw'
 ; CHECK-NEXT:  Determining loop execution counts for: @slt_constant_rhs_start_add_nuw
-; CHECK-NEXT:  Loop %for.body: backedge-taken count is (-100 + (-1 * (zext i8 %a to i9))<nsw> + (100 smax (100 + (zext i8 %a to i9))<nuw>))
-; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i9 -156
-; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is (-100 + (-1 * (zext i8 %a to i9))<nsw> + (100 smax (100 + (zext i8 %a to i9))<nuw>))
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is i9 0
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i9 0
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is i9 0
 ; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
 ;
 entry:

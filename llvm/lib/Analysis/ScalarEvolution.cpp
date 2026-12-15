@@ -9285,6 +9285,11 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
     const Loop *L, CmpPredicate Pred, SCEVUse LHS, SCEVUse RHS,
     bool ControlsOnlyExit, bool AllowPredicates) {
 
+  // Signed and unsigned order agree if both operands are non-negative.
+  if (ICmpInst::isSigned(Pred) && isKnownNonNegative(LHS) &&
+      isKnownNonNegative(RHS))
+    Pred = ICmpInst::getUnsignedPredicate(Pred);
+
   // Try to evaluate any dependencies out of the loop.
   LHS = getSCEVAtScope(LHS, L);
   RHS = getSCEVAtScope(RHS, L);
