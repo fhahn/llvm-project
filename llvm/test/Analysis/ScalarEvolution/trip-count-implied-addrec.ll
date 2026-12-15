@@ -471,6 +471,30 @@ for.end:                                          ; preds = %for.body, %entry
   ret void
 }
 
+define void @slt_constant_rhs_start_add_nuw(i8 %a) {
+; CHECK-LABEL: 'slt_constant_rhs_start_add_nuw'
+; CHECK-NEXT:  Determining loop execution counts for: @slt_constant_rhs_start_add_nuw
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is (-100 + (-1 * (zext i8 %a to i9))<nsw> + (100 smax (100 + (zext i8 %a to i9))<nuw>))
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i9 -156
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is (-100 + (-1 * (zext i8 %a to i9))<nsw> + (100 smax (100 + (zext i8 %a to i9))<nuw>))
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  %start = add nuw i8 %a, 100
+  %start.zero = icmp eq i8 %start, 0
+  br i1 %start.zero, label %for.end, label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %iv = phi i8 [ %iv.next, %for.body ], [ %start, %entry ]
+  %iv.next = add i8 %iv, 1
+  %zext = zext i8 %iv to i9
+  %cmp = icmp slt i9 %zext, 100
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
 
 
 declare void @llvm.assume(i1)
