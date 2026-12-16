@@ -11,6 +11,8 @@ define void @reverse_copy(ptr noalias %src, ptr noalias %dst, i32 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    EMIT vp<[[VP3]]> = EXPAND SCEV ((-1 * (0 smin (-1 + %n)<nsw>)) + %n)
+; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = min-iters-check vp<[[VP3]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP12]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:

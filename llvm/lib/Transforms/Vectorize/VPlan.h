@@ -1421,6 +1421,10 @@ public:
     /// is the value of the last lane of the induction increment (i.e. its
     /// backedge value). Has the wide induction recipe as operand.
     ExitingIVValue,
+    /// Abstract check that is true if the trip count, its operand, is too small
+    /// to execute the vector loop guarded by the entry. Expanded once VF and UF
+    /// are known.
+    MinimumIterationCheck,
     MaskedCond,
     /// Scale the first operand (vector step) by the second operand
     /// (scalar-step).  Casts both operands to the result type if needed.

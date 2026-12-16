@@ -547,6 +547,8 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
   case VPInstruction::MaskedCond:
     assert(Op0Ty->isIntegerTy(1) && "expected bool operand");
     return IntegerType::get(Ctx, 1);
+  case VPInstruction::MinimumIterationCheck:
+    return IntegerType::get(Ctx, 1);
   case VPInstruction::LogicalAnd:
   case VPInstruction::LogicalOr:
     assert(Op0Ty->isIntegerTy(1) && "expected bool operand");
@@ -710,6 +712,7 @@ unsigned VPInstruction::getNumOperandsForOpcode() const {
   case VPInstruction::ExtractLastPart:
   case VPInstruction::ExtractPenultimateElement:
   case VPInstruction::MaskedCond:
+  case VPInstruction::MinimumIterationCheck:
   case VPInstruction::Not:
   case VPInstruction::Reverse:
   case VPInstruction::Unpack:
@@ -1822,6 +1825,7 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
   case VPInstruction::LogicalAnd:
   case VPInstruction::LogicalOr:
   case VPInstruction::MaskedCond:
+  case VPInstruction::MinimumIterationCheck:
   case VPInstruction::Not:
   case VPInstruction::PtrAdd:
   case VPInstruction::WideIVStep:
@@ -1865,6 +1869,7 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   case VPInstruction::BranchOnCond:
   case VPInstruction::BranchOnTwoConds:
   case VPInstruction::Broadcast:
+  case VPInstruction::MinimumIterationCheck:
   case VPInstruction::ReductionStartVector:
   case VPInstruction::BuildVector:
     return true;
@@ -1956,6 +1961,9 @@ void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
     break;
   case VPInstruction::MaskedCond:
     O << "masked-cond";
+    break;
+  case VPInstruction::MinimumIterationCheck:
+    O << "min-iters-check";
     break;
   case VPInstruction::ExtractLane:
     O << "extract-lane";

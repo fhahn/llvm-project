@@ -11,6 +11,8 @@ define void @bitcast_noop(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP8]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -74,6 +76,8 @@ define void @ashr_zero(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP8]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -137,6 +141,8 @@ define void @ashr_of_add_of_shl(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -204,6 +210,8 @@ define void @ashr_variable(ptr noalias %A, ptr noalias %B, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -268,6 +276,8 @@ define void @ashr_bitwidth(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -333,6 +343,8 @@ define void @usub_sat(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -396,6 +408,8 @@ define void @uadd_sat(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -460,6 +474,8 @@ define void @usub_sat_clamped(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -523,6 +539,8 @@ define void @ptrtoaddr_gep(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP8]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -590,6 +608,8 @@ define void @ptrtoint_gep(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -656,6 +676,8 @@ define void @xor_signmask(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -721,6 +743,8 @@ define void @xor_not_signmask(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -784,6 +808,8 @@ define void @select_constant_cond(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -847,6 +873,8 @@ define void @select_equal_arms(ptr noalias %A, ptr noalias %B, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -916,6 +944,8 @@ define void @select_different_arms(ptr noalias %A, ptr noalias %B, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<101> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<101>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:

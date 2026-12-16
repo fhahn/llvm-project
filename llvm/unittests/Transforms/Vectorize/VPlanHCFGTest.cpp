@@ -107,19 +107,21 @@ edge [fontname=Courier, fontsize=30]
 compound=true
   N0 [label =
     "ir-bb\<entry\>:\l" +
+    "  EMIT vp\<%2\> = min-iters-check ir\<%N\>\l" +
+    "  EMIT branch-on-cond vp\<%2\>\l" +
     "Successor(s): scalar.ph, vector.ph\l"
   ]
   N0 -> N1 [ label="T"]
   N0 -> N2 [ label="F"]
   N1 [label =
     "scalar.ph:\l" +
-    "  EMIT-SCALAR vp\<%8\> = phi [ vp\<%6\>, middle.block ], [ ir\<0\>, ir-bb\<entry\> ]\l" +
+    "  EMIT-SCALAR vp\<%10\> = phi [ vp\<%8\>, middle.block ], [ ir\<0\>, ir-bb\<entry\> ]\l" +
     "Successor(s): ir-bb\<for.body\>\l"
   ]
   N1 -> N3 [ label=""]
   N3 [label =
     "ir-bb\<for.body\>:\l" +
-    "  IR   %indvars.iv = phi i64 [ 0, %entry ], [ %indvars.iv.next, %for.body ] (extra operand: vp\<%8\> from scalar.ph)\l" +
+    "  IR   %indvars.iv = phi i64 [ 0, %entry ], [ %indvars.iv.next, %for.body ] (extra operand: vp\<%10\> from scalar.ph)\l" +
     "  IR   %arr.idx = getelementptr inbounds i32, ptr %A, i64 %indvars.iv\l" +
     "  IR   %l1 = load i32, ptr %arr.idx, align 4\l" +
     "  IR   %res = add i32 %l1, 10\l" +
@@ -136,7 +138,7 @@ compound=true
   subgraph cluster_N5 {
     fontname=Courier
     label="\<x1\> vector loop"
-    "vp\<%2\> = CANONICAL-IV"
+    "vp\<%4\> = CANONICAL-IV"
     N4 [label =
       "vector.body:\l" +
       "  EMIT-SCALAR ir\<%indvars.iv\> = phi [ ir\<0\>, vector.ph ], [ ir\<%indvars.iv.next\>, vector.body ]\l" +
@@ -146,8 +148,8 @@ compound=true
       "  EMIT store ir\<%res\>, ir\<%arr.idx\>\l" +
       "  EMIT ir\<%indvars.iv.next\> = add ir\<%indvars.iv\>, ir\<1\>\l" +
       "  EMIT ir\<%exitcond\> = icmp ne ir\<%indvars.iv.next\>, ir\<%N\>\l" +
-      "  EMIT vp\<%3\> = not ir\<%exitcond\>\l" +
-      "  EMIT vp\<%index.next\> = add nuw vp\<%2\>, vp\<%0\>\l" +
+      "  EMIT vp\<%5\> = not ir\<%exitcond\>\l" +
+      "  EMIT vp\<%index.next\> = add nuw vp\<%4\>, vp\<%0\>\l" +
       "  EMIT branch-on-count vp\<%index.next\>, vp\<%1\>\l" +
       "No successors\l"
     ]
@@ -155,8 +157,8 @@ compound=true
   N4 -> N6 [ label="" ltail=cluster_N5]
   N6 [label =
     "middle.block:\l" +
-    "  EMIT vp\<%5\> = extract-last-part ir\<%indvars.iv.next\>\l" +
-    "  EMIT vp\<%6\> = extract-last-lane vp\<%5\>\l" +
+    "  EMIT vp\<%7\> = extract-last-part ir\<%indvars.iv.next\>\l" +
+    "  EMIT vp\<%8\> = extract-last-lane vp\<%7\>\l" +
     "  EMIT vp\<%cmp.n\> = icmp eq ir\<%N\>, vp\<%1\>\l" +
     "  EMIT branch-on-cond vp\<%cmp.n\>\l" +
     "Successor(s): ir-bb\<for.end\>, scalar.ph\l"
@@ -280,19 +282,21 @@ edge [fontname=Courier, fontsize=30]
 compound=true
   N0 [label =
     "ir-bb\<entry\>:\l" +
+    "  EMIT vp\<%2\> = min-iters-check ir\<%N\>\l" +
+    "  EMIT branch-on-cond vp\<%2\>\l" +
     "Successor(s): scalar.ph, vector.ph\l"
   ]
   N0 -> N1 [ label="T"]
   N0 -> N2 [ label="F"]
   N1 [label =
     "scalar.ph:\l" +
-    "  EMIT-SCALAR vp\<%8\> = phi [ vp\<%6\>, middle.block ], [ ir\<0\>, ir-bb\<entry\> ]\l" +
+    "  EMIT-SCALAR vp\<%10\> = phi [ vp\<%8\>, middle.block ], [ ir\<0\>, ir-bb\<entry\> ]\l" +
     "Successor(s): ir-bb\<loop.header\>\l"
   ]
   N1 -> N3 [ label=""]
   N3 [label =
     "ir-bb\<loop.header\>:\l" +
-    "  IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ] (extra operand: vp\<%8\> from scalar.ph)\l" +
+    "  IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ] (extra operand: vp\<%10\> from scalar.ph)\l" +
     "  IR   %arr.idx = getelementptr inbounds i32, ptr %A, i64 %iv\l" +
     "  IR   %l1 = load i32, ptr %arr.idx, align 4\l" +
     "  IR   %c = icmp eq i32 %l1, 0\l" +
@@ -306,7 +310,7 @@ compound=true
   subgraph cluster_N5 {
     fontname=Courier
     label="\<x1\> vector loop"
-    "vp\<%2\> = CANONICAL-IV"
+    "vp\<%4\> = CANONICAL-IV"
     N4 [label =
       "vector.body:\l" +
       "  EMIT-SCALAR ir\<%iv\> = phi [ ir\<0\>, vector.ph ], [ ir\<%iv.next\>, loop.latch ]\l" +
@@ -322,8 +326,8 @@ compound=true
       "  EMIT store ir\<%res\>, ir\<%arr.idx\>\l" +
       "  EMIT ir\<%iv.next\> = add ir\<%iv\>, ir\<1\>\l" +
       "  EMIT ir\<%exitcond\> = icmp ne ir\<%iv.next\>, ir\<%N\>\l" +
-      "  EMIT vp\<%3\> = not ir\<%exitcond\>\l" +
-      "  EMIT vp\<%index.next\> = add nuw vp\<%2\>, vp\<%0\>\l" +
+      "  EMIT vp\<%5\> = not ir\<%exitcond\>\l" +
+      "  EMIT vp\<%index.next\> = add nuw vp\<%4\>, vp\<%0\>\l" +
       "  EMIT branch-on-count vp\<%index.next\>, vp\<%1\>\l" +
       "No successors\l"
     ]
@@ -331,8 +335,8 @@ compound=true
   N6 -> N7 [ label="" ltail=cluster_N5]
   N7 [label =
     "middle.block:\l" +
-    "  EMIT vp\<%5\> = extract-last-part ir\<%iv.next\>\l" +
-    "  EMIT vp\<%6\> = extract-last-lane vp\<%5\>\l" +
+    "  EMIT vp\<%7\> = extract-last-part ir\<%iv.next\>\l" +
+    "  EMIT vp\<%8\> = extract-last-lane vp\<%7\>\l" +
     "  EMIT vp\<%cmp.n\> = icmp eq ir\<%N\>, vp\<%1\>\l" +
     "  EMIT branch-on-cond vp\<%cmp.n\>\l" +
     "Successor(s): ir-bb\<exit.2\>, scalar.ph\l"

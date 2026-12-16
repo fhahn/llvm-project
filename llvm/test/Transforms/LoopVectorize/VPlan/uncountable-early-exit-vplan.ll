@@ -14,6 +14,8 @@ define i64 @multi_exiting_to_different_exits_live_in_exit_values() {
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    IR   %src = alloca [128 x i32], align 4
 ; CHECK-NEXT:    IR   call void @init(ptr %src)
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = min-iters-check ir<128>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP9]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -102,6 +104,8 @@ define i64 @multi_exiting_to_same_exit_live_in_exit_values() {
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    IR   %src = alloca [128 x i32], align 4
 ; CHECK-NEXT:    IR   call void @init(ptr %src)
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = min-iters-check ir<128>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP9]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -183,6 +187,8 @@ define i64 @multi_exiting_to_same_exit_live_in_exit_values_2() {
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    IR   %src = alloca [128 x i32], align 4
 ; CHECK-NEXT:    IR   call void @init(ptr %src)
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = min-iters-check ir<128>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP9]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -269,6 +275,8 @@ define i64 @two_early_exits_same_exit_with_constant_live_outs() {
 ; CHECK-NEXT:    IR   %B = alloca [1024 x i8], align 1
 ; CHECK-NEXT:    IR   call void @init(ptr %A, i64 1024)
 ; CHECK-NEXT:    IR   call void @init(ptr %B, i64 1024)
+; CHECK-NEXT:    EMIT vp<[[VP15:%[0-9]+]]> = min-iters-check ir<67>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP15]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -370,6 +378,8 @@ define i32 @add_reduction_used_on_early_exit(ptr align 4 dereferenceable(4096) %
 ; CHECK-NEXT:  Live-in ir<1024> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP18:%[0-9]+]]> = min-iters-check ir<1024>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP18]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:

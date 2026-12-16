@@ -12,6 +12,8 @@ define void @print_call_and_memory(i64 %n, ptr noalias %y, ptr noalias %x) {
 ; CHECK-NEXT:  compound=true
 ; CHECK-NEXT:  N0 [label =
 ; CHECK-NEXT:    "ir-bb\<for.body.preheader\>:\l" +
+; CHECK-NEXT:    "  EMIT vp\<[[MIN_ITERS:%.+]]\> = min-iters-check ir\<%n\>\l" +
+; CHECK-NEXT:    "  EMIT branch-on-cond vp\<[[MIN_ITERS]]\>\l" +
 ; CHECK-NEXT:    "Successor(s): scalar.ph, vector.ph\l"
 ; CHECK-NEXT:  ]
 ; CHECK-NEXT:  N0 -> N1 [ label="T"]

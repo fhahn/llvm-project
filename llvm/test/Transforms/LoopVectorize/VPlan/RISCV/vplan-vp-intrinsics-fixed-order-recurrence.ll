@@ -13,6 +13,8 @@ define void @first_order_recurrence(ptr noalias %A, ptr noalias %B, i64 %TC) {
 ; IF-EVL-NEXT: Live-in ir<%TC> = original trip-count
 ; IF-EVL-EMPTY:
 ; IF-EVL: ir-bb<entry>:
+; IF-EVL-NEXT:  EMIT vp<[[MIN_ITERS:%.+]]> = min-iters-check ir<%TC>
+; IF-EVL-NEXT:  EMIT branch-on-cond vp<[[MIN_ITERS]]>
 ; IF-EVL-NEXT: Successor(s): scalar.ph, vector.ph
 ; IF-EVL-EMPTY:
 ; IF-EVL: vector.ph:

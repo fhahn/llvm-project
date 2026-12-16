@@ -181,21 +181,23 @@ struct VPlanTransforms {
   /// foldTailByMasking.
   LLVM_ABI_FOR_TEST static void addMiddleCheck(VPlan &Plan);
 
-  // Create a check in \p CheckBlock to see if the vector loop should be
-  // executed. May create VPExpandSCEV recipes in the plan's entry block.
-  static void addMinimumIterationCheck(
-      VPlan &Plan, ElementCount VF, unsigned UF,
-      ElementCount MinProfitableTripCount, bool RequiresScalarEpilogue,
-      bool TailFolded, Loop *OrigLoop, const uint32_t *MinItersBypassWeights,
-      DebugLoc DL, PredicatedScalarEvolution &PSE, VPBasicBlock *CheckBlock);
+  /// Expand the minimum iteration check in the entry of \p Plan in place, once
+  /// VF and UF are known. May create VPExpandSCEV recipes in the plan's entry
+  /// block.
+  static void expandMinimumIterationCheck(VPlan &Plan, ElementCount VF,
+                                          unsigned UF,
+                                          ElementCount MinProfitableTripCount,
+                                          bool RequiresScalarEpilogue,
+                                          bool TailFolded, Loop *OrigLoop,
+                                          PredicatedScalarEvolution &PSE);
 
   /// Add a new check block before the vector preheader to \p Plan to check if
   /// the main vector loop should be executed (TC >= VF * UF).
-  static void
-  addIterationCountCheckBlock(VPlan &Plan, ElementCount VF, unsigned UF,
-                              bool RequiresScalarEpilogue, Loop *OrigLoop,
-                              const uint32_t *MinItersBypassWeights,
-                              DebugLoc DL, PredicatedScalarEvolution &PSE);
+  static void addIterationCountCheckBlock(VPlan &Plan, ElementCount VF,
+                                          unsigned UF,
+                                          bool RequiresScalarEpilogue,
+                                          Loop *OrigLoop, bool AddBranchWeights,
+                                          PredicatedScalarEvolution &PSE);
 
   /// Add a check to \p Plan to see if the epilogue vector loop should be
   /// executed.

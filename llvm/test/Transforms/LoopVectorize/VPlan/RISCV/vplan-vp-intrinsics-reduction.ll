@@ -32,6 +32,8 @@ define i32 @reduction(ptr %a, i64 %n, i32 %start) {
 ; IF-EVL-NEXT:  Live-in ir<%n> = original trip-count
 ; IF-EVL-EMPTY:
 ; IF-EVL-NEXT:  ir-bb<entry>:
+; IF-EVL-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = min-iters-check ir<%n>
+; IF-EVL-NEXT:    EMIT branch-on-cond vp<[[VP8]]>
 ; IF-EVL-NEXT:  Successor(s): scalar.ph, vector.ph
 ; IF-EVL-EMPTY:
 ; IF-EVL-NEXT:  vector.ph:
@@ -72,6 +74,8 @@ define i32 @reduction(ptr %a, i64 %n, i32 %start) {
 ; IF-EVL-OUTLOOP-NEXT:  Live-in ir<%n> = original trip-count
 ; IF-EVL-OUTLOOP-EMPTY:
 ; IF-EVL-OUTLOOP-NEXT:  ir-bb<entry>:
+; IF-EVL-OUTLOOP-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = min-iters-check ir<%n>
+; IF-EVL-OUTLOOP-NEXT:    EMIT branch-on-cond vp<[[VP13]]>
 ; IF-EVL-OUTLOOP-NEXT:  Successor(s): scalar.ph, vector.ph
 ; IF-EVL-OUTLOOP-EMPTY:
 ; IF-EVL-OUTLOOP-NEXT:  vector.ph:
@@ -118,6 +122,8 @@ define i32 @reduction(ptr %a, i64 %n, i32 %start) {
 ; IF-EVL-INLOOP-NEXT:  Live-in ir<%n> = original trip-count
 ; IF-EVL-INLOOP-EMPTY:
 ; IF-EVL-INLOOP-NEXT:  ir-bb<entry>:
+; IF-EVL-INLOOP-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = min-iters-check ir<%n>
+; IF-EVL-INLOOP-NEXT:    EMIT branch-on-cond vp<[[VP12]]>
 ; IF-EVL-INLOOP-NEXT:  Successor(s): scalar.ph, vector.ph
 ; IF-EVL-INLOOP-EMPTY:
 ; IF-EVL-INLOOP-NEXT:  vector.ph:
@@ -165,6 +171,8 @@ define i32 @reduction(ptr %a, i64 %n, i32 %start) {
 ; NO-VP-OUTLOOP-NEXT:  Live-in ir<%n> = original trip-count
 ; NO-VP-OUTLOOP-EMPTY:
 ; NO-VP-OUTLOOP-NEXT:  ir-bb<entry>:
+; NO-VP-OUTLOOP-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = min-iters-check ir<%n>
+; NO-VP-OUTLOOP-NEXT:    EMIT branch-on-cond vp<[[VP9]]>
 ; NO-VP-OUTLOOP-NEXT:  Successor(s): scalar.ph, vector.ph
 ; NO-VP-OUTLOOP-EMPTY:
 ; NO-VP-OUTLOOP-NEXT:  vector.ph:
@@ -207,6 +215,8 @@ define i32 @reduction(ptr %a, i64 %n, i32 %start) {
 ; NO-VP-INLOOP-NEXT:  Live-in ir<%n> = original trip-count
 ; NO-VP-INLOOP-EMPTY:
 ; NO-VP-INLOOP-NEXT:  ir-bb<entry>:
+; NO-VP-INLOOP-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = min-iters-check ir<%n>
+; NO-VP-INLOOP-NEXT:    EMIT branch-on-cond vp<[[VP9]]>
 ; NO-VP-INLOOP-NEXT:  Successor(s): scalar.ph, vector.ph
 ; NO-VP-INLOOP-EMPTY:
 ; NO-VP-INLOOP-NEXT:  vector.ph:

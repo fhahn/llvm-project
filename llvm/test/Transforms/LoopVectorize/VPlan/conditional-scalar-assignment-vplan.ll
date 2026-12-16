@@ -24,6 +24,8 @@ define i32 @simple_csa_int_select(i64 %N, ptr %data, i32 %a) {
 ; CHECK-NEXT:  Live-in ir<%N> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = min-iters-check ir<%N>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP13]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -85,6 +87,8 @@ define i32 @simple_csa_int_select(i64 %N, ptr %data, i32 %a) {
 ; CHECK-TF-NEXT:  Live-in ir<%N> = original trip-count
 ; CHECK-TF-EMPTY:
 ; CHECK-TF-NEXT:  ir-bb<entry>:
+; CHECK-TF-NEXT:    EMIT vp<[[VP18:%[0-9]+]]> = min-iters-check ir<%N>
+; CHECK-TF-NEXT:    EMIT branch-on-cond vp<[[VP18]]>
 ; CHECK-TF-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-TF-EMPTY:
 ; CHECK-TF-NEXT:  vector.ph:
@@ -174,6 +178,8 @@ define i32 @simple_csa_int_load(ptr noalias %a, ptr noalias %b, i32 %default_val
 ; CHECK-NEXT:  Live-in ir<%N> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP15:%[0-9]+]]> = min-iters-check ir<%N>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP15]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -252,6 +258,8 @@ define i32 @simple_csa_int_load(ptr noalias %a, ptr noalias %b, i32 %default_val
 ; CHECK-TF-NEXT:  Live-in ir<%N> = original trip-count
 ; CHECK-TF-EMPTY:
 ; CHECK-TF-NEXT:  ir-bb<entry>:
+; CHECK-TF-NEXT:    EMIT vp<[[VP19:%[0-9]+]]> = min-iters-check ir<%N>
+; CHECK-TF-NEXT:    EMIT branch-on-cond vp<[[VP19]]>
 ; CHECK-TF-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-TF-EMPTY:
 ; CHECK-TF-NEXT:  vector.ph:

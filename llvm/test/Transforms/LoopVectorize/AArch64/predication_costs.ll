@@ -307,7 +307,7 @@ for.end:
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
 ; CHECK:   Cost of 0.5 for VF 2: vp<{{.+}}> = SCALAR-STEPS vp<[[CAN_IV]]>, ir<1>, vp<{{.+}}>
 ; CHECK:   Cost of 0.5 for VF 2: vp<{{.+}}> = SCALAR-STEPS vp<[[IV_TRUNC]]>, ir<1>, vp<{{.+}}>
-; VPLAN: Cost of 6 for VF 2: REPLICATE store vp<%6>, ir<%gep.dst>
+; VPLAN: Cost of 6 for VF 2: REPLICATE store vp<%8>, ir<%gep.dst>
 ; CHECK:   Cost of 1 for VF 2: EMIT branch-on-count
 ; CHECK:   Cost of 1 for VF 2: canonical IV increment
 ; DEFAULT:    Cost for VF 2: 9

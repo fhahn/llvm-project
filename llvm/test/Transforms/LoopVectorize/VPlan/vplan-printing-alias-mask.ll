@@ -11,6 +11,8 @@ define void @alias_mask(ptr noalias %a, ptr %b, ptr %c, i64 %n) {
 ; INITIAL-NEXT:  Live-in ir<%n> = original trip-count
 ; INITIAL-EMPTY:
 ; INITIAL-NEXT:  ir-bb<entry>:
+; INITIAL-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = min-iters-check ir<%n>
+; INITIAL-NEXT:    EMIT branch-on-cond vp<[[VP9]]>
 ; INITIAL-NEXT:  Successor(s): scalar.ph, vector.ph
 ; INITIAL-EMPTY:
 ; INITIAL-NEXT:  vector.ph:

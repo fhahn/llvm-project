@@ -32,6 +32,7 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/MDBuilder.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 #include "llvm/Transforms/Utils/LoopVersioning.h"
@@ -523,6 +524,25 @@ static void createExtractsForLiveOuts(VPlan &Plan, VPBasicBlock *MiddleVPBB) {
   }
 }
 
+// Likelihood of bypassing the vectorized loop due to a runtime check, including
+// the minimum iteration check, memory overlap checks and wrapping/unit-stride
+// checks.
+static constexpr uint32_t CheckBypassWeights[] = {1, 127};
+
+/// Create a BranchOnCond terminator in \p CheckBlockVPBB. Optionally adds
+/// branch weights.
+static void addBypassBranch(VPlan &Plan, VPBasicBlock *CheckBlockVPBB,
+                            VPValue *Cond, DebugLoc DL, bool AddBranchWeights) {
+  auto *Term = VPBuilder(CheckBlockVPBB)
+                   .createNaryOp(VPInstruction::BranchOnCond, {Cond}, DL);
+  if (AddBranchWeights) {
+    MDBuilder MDB(Plan.getContext());
+    MDNode *BranchWeights =
+        MDB.createBranchWeights(CheckBypassWeights, /*IsExpected=*/false);
+    Term->setMetadata(LLVMContext::MD_prof, BranchWeights);
+  }
+}
+
 static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
                                PredicatedScalarEvolution &PSE, Loop *TheLoop) {
   VPDominatorTree VPDT(Plan);
@@ -576,11 +596,16 @@ static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
   // The connection order corresponds to the operands of the conditional branch,
   // with the middle block already connected to the exit block.
   VPBlockUtils::connectBlocks(MiddleVPBB, ScalarPH);
-  // Also connect the entry block to the scalar preheader.
-  // TODO: Also introduce a branch recipe together with the minimum trip count
-  // check.
+  // Also connect the entry block to the scalar preheader, bypassing the vector
+  // loop if the minimum iteration check fails.
   VPBlockUtils::connectBlocks(Plan.getEntry(), ScalarPH);
   Plan.getEntry()->swapSuccessors();
+  DebugLoc DL = TheLoop->getLoopPredecessor()->getTerminator()->getDebugLoc();
+  VPValue *MinIters = VPBuilder(Plan.getEntry())
+                          .createNaryOp(VPInstruction::MinimumIterationCheck,
+                                        {Plan.getTripCount()}, DL);
+  addBypassBranch(Plan, Plan.getEntry(), MinIters, DL,
+                  hasBranchWeightMD(*TheLoop->getLoopLatch()->getTerminator()));
 
   createExtractsForLiveOuts(Plan, MiddleVPBB);
 
@@ -1495,6 +1520,12 @@ VPlanTransforms::modelGeneratedMainLoopBlocks(VPlan &EpiPlan, VPlan &MainPlan,
          "MainPlan must not have generated phis in its scalar preheader");
   auto *EpilogueCheck =
       EpiPlan.createEmptyVPIRBasicBlock(MainScalarPH->getIRBasicBlock());
+  // MainPlan generated the entry, including its branch bypassing both vector
+  // loops. Remove the branch and the checks it branches on.
+  VPRecipeBase *Bypass = EpiPlan.getEntry()->getTerminator();
+  VPValue *Cond = Bypass->getOperand(0);
+  Bypass->eraseFromParent();
+  vputils::recursivelyDeleteDeadRecipes(Cond);
   VPBlockUtils::reassociateBlocks(EpiPlan.getEntry(), EpilogueCheck);
 
   // Map blocks from MainPlan to new, empty VPIRBasicBlocks in EpiPlan, so the
@@ -1546,30 +1577,13 @@ VPlanTransforms::modelGeneratedMainLoopBlocks(VPlan &EpiPlan, VPlan &MainPlan,
   return EpilogueCheck;
 }
 
-// Likelyhood of bypassing the vectorized loop due to a runtime check block,
-// including memory overlap checks block and wrapping/unit-stride checks block.
-static constexpr uint32_t CheckBypassWeights[] = {1, 127};
-
-/// Create a BranchOnCond terminator in \p CheckBlockVPBB. Optionally adds
-/// branch weights.
-static void addBypassBranch(VPlan &Plan, VPBasicBlock *CheckBlockVPBB,
-                            VPValue *Cond, bool AddBranchWeights) {
-  DebugLoc DL = Plan.getVectorLoopRegion()->getCanonicalIV()->getDebugLoc();
-  auto *Term = VPBuilder(CheckBlockVPBB)
-                   .createNaryOp(VPInstruction::BranchOnCond, {Cond}, DL);
-  if (AddBranchWeights) {
-    MDBuilder MDB(Plan.getContext());
-    MDNode *BranchWeights =
-        MDB.createBranchWeights(CheckBypassWeights, /*IsExpected=*/false);
-    Term->setMetadata(LLVMContext::MD_prof, BranchWeights);
-  }
-}
-
 void VPlanTransforms::attachVPCheckBlock(VPlan &Plan, VPValue *Cond,
                                          VPBasicBlock *CheckBlock,
                                          bool AddBranchWeights) {
   insertCheckBlockBeforeVectorLoop(Plan, CheckBlock);
-  addBypassBranch(Plan, CheckBlock, Cond, AddBranchWeights);
+  addBypassBranch(Plan, CheckBlock, Cond,
+                  Plan.getVectorLoopRegion()->getCanonicalIV()->getDebugLoc(),
+                  AddBranchWeights);
 }
 
 void VPlanTransforms::attachCheckBlock(VPlan &Plan, Value *Cond,
@@ -1702,11 +1716,13 @@ void VPlanTransforms::attachMemoryChecks(
   attachVPCheckBlock(Plan, Cond, MemCheckVPBB, AddBranchWeights);
 }
 
-void VPlanTransforms::addMinimumIterationCheck(
-    VPlan &Plan, ElementCount VF, unsigned UF,
-    ElementCount MinProfitableTripCount, bool RequiresScalarEpilogue,
-    bool TailFolded, Loop *OrigLoop, const uint32_t *MinItersBypassWeights,
-    DebugLoc DL, PredicatedScalarEvolution &PSE, VPBasicBlock *CheckBlock) {
+/// Generate the minimum iteration check of \p TripCountVPV using \p Builder and
+/// return the condition that is true if the vector loop must be bypassed.
+static VPValue *createMinimumIterationCheck(
+    VPlan &Plan, VPBuilder &Builder, VPValue *TripCountVPV, ElementCount VF,
+    unsigned UF, ElementCount MinProfitableTripCount,
+    bool RequiresScalarEpilogue, bool TailFolded, Loop *OrigLoop, DebugLoc DL,
+    PredicatedScalarEvolution &PSE) {
   // Generate code to check if the loop's trip count is less than VF * UF, or
   // equal to it in case a scalar epilogue is required; this implies that the
   // vector trip count is zero. This check also covers the case where adding one
@@ -1715,7 +1731,6 @@ void VPlanTransforms::addMinimumIterationCheck(
   CmpInst::Predicate CmpPred =
       RequiresScalarEpilogue ? ICmpInst::ICMP_ULE : ICmpInst::ICMP_ULT;
   // If tail is to be folded, vector loop takes care of all iterations.
-  VPValue *TripCountVPV = Plan.getTripCount();
   const SCEV *TripCount = vputils::getSCEVExprForVPValue(TripCountVPV, PSE);
   Type *TripCountTy = TripCount->getType();
   ScalarEvolution &SE = *PSE.getSE();
@@ -1733,7 +1748,6 @@ void VPlanTransforms::addMinimumIterationCheck(
     return SE.getUMaxExpr(MinProfitableTripCountSCEV, VFxUF);
   };
 
-  VPBuilder Builder(CheckBlock);
   VPValue *TripCountCheck = Plan.getFalse();
   const SCEV *Step = GetMinTripCount();
   // TripCountCheck = false, folding tail implies positive vector trip
@@ -1757,26 +1771,37 @@ void VPlanTransforms::addMinimumIterationCheck(
           CmpPred, TripCountVPV, MinTripCountVPV, DL, "min.iters.check");
     } // else step known to be < trip count, use TripCountCheck preset to false.
   }
-  VPInstruction *Term =
-      Builder.createNaryOp(VPInstruction::BranchOnCond, {TripCountCheck}, DL);
-  if (MinItersBypassWeights) {
-    MDBuilder MDB(Plan.getContext());
-    MDNode *BranchWeights = MDB.createBranchWeights(
-        ArrayRef(MinItersBypassWeights, 2), /*IsExpected=*/false);
-    Term->setMetadata(LLVMContext::MD_prof, BranchWeights);
-  }
+  return TripCountCheck;
+}
+
+void VPlanTransforms::expandMinimumIterationCheck(
+    VPlan &Plan, ElementCount VF, unsigned UF,
+    ElementCount MinProfitableTripCount, bool RequiresScalarEpilogue,
+    bool TailFolded, Loop *OrigLoop, PredicatedScalarEvolution &PSE) {
+  auto *MinIters = cast<VPInstruction>(getSingleElement(make_filter_range(
+      Plan.getTripCount()->users(),
+      match_fn(m_VPInstruction<VPInstruction::MinimumIterationCheck>()))));
+  VPBuilder Builder(MinIters);
+  MinIters->replaceAllUsesWith(createMinimumIterationCheck(
+      Plan, Builder, MinIters->getOperand(0), VF, UF, MinProfitableTripCount,
+      RequiresScalarEpilogue, TailFolded, OrigLoop, MinIters->getDebugLoc(),
+      PSE));
+  MinIters->eraseFromParent();
 }
 
 void VPlanTransforms::addIterationCountCheckBlock(
     VPlan &Plan, ElementCount VF, unsigned UF, bool RequiresScalarEpilogue,
-    Loop *OrigLoop, const uint32_t *MinItersBypassWeights, DebugLoc DL,
-    PredicatedScalarEvolution &PSE) {
+    Loop *OrigLoop, bool AddBranchWeights, PredicatedScalarEvolution &PSE) {
+  // Use the debug location of the entry's branch, which bypasses both vector
+  // loops.
+  DebugLoc DL = Plan.getEntry()->getTerminator()->getDebugLoc();
   auto *CheckBlock = Plan.createVPBasicBlock("vector.main.loop.iter.check");
   insertCheckBlockBeforeVectorLoop(Plan, CheckBlock);
-  addMinimumIterationCheck(Plan, VF, UF, ElementCount::getFixed(0),
-                           RequiresScalarEpilogue, /*TailFolded=*/false,
-                           OrigLoop, MinItersBypassWeights, DL, PSE,
-                           CheckBlock);
+  VPBuilder Builder(CheckBlock);
+  VPValue *Cond = createMinimumIterationCheck(
+      Plan, Builder, Plan.getTripCount(), VF, UF, ElementCount::getFixed(0),
+      RequiresScalarEpilogue, /*TailFolded=*/false, OrigLoop, DL, PSE);
+  addBypassBranch(Plan, CheckBlock, Cond, DL, AddBranchWeights);
 }
 
 void VPlanTransforms::addMinimumVectorEpilogueIterationCheck(

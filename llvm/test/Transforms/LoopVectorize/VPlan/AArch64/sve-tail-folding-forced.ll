@@ -15,6 +15,8 @@ target triple = "aarch64-unknown-linux-gnu"
 ; VPLANS-EMPTY:
 ; VPLANS-NEXT: ir-bb<entry>:
 ; VPLANS-NEXT:  EMIT vp<[[TC]]> = EXPAND SCEV (1 umax %n)
+; VPLANS-NEXT:  EMIT vp<[[MIN_ITERS:%.+]]> = min-iters-check vp<[[TC]]>
+; VPLANS-NEXT:  EMIT branch-on-cond vp<[[MIN_ITERS]]>
 ; VPLANS-NEXT: Successor(s): scalar.ph, vector.ph
 ; VPLANS-EMPTY:
 ; VPLANS-NEXT: vector.ph:

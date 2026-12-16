@@ -15,6 +15,8 @@ define void @test_tc_less_than_16(ptr %A, i64 %N) {
 ; OPTIMIZE-NEXT:  Live-in ir<16> = original trip-count
 ; OPTIMIZE-EMPTY:
 ; OPTIMIZE-NEXT:  ir-bb<entry>:
+; OPTIMIZE-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = min-iters-check ir<16>
+; OPTIMIZE-NEXT:    EMIT branch-on-cond vp<[[VP8]]>
 ; OPTIMIZE-NEXT:  Successor(s): scalar.ph, vector.ph
 ; OPTIMIZE-EMPTY:
 ; OPTIMIZE-NEXT:  vector.ph:

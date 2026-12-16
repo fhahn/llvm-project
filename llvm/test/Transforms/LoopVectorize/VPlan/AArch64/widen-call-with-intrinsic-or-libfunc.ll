@@ -13,6 +13,8 @@ target triple = "arm64-apple-ios"
 ; CHECK-NEXT: Live-in ir<1024> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT: ir-bb<entry>:
+; CHECK-NEXT:   EMIT vp<[[MIN_ITERS:%.+]]> = min-iters-check ir<1024>
+; CHECK-NEXT:   EMIT branch-on-cond vp<[[MIN_ITERS]]>
 ; CHECK-NEXT: Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT: vector.ph:
@@ -61,6 +63,8 @@ target triple = "arm64-apple-ios"
 ; CHECK-NEXT: Live-in ir<1024> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT: ir-bb<entry>:
+; CHECK-NEXT:   EMIT vp<[[MIN_ITERS:%.+]]> = min-iters-check ir<1024>
+; CHECK-NEXT:   EMIT branch-on-cond vp<[[MIN_ITERS]]>
 ; CHECK-NEXT: Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT: vector.ph:

@@ -11,6 +11,8 @@ define void @nuw_countup(ptr %dst, i64 %start) {
 ; CHECK-NEXT:  Live-in ir<16> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<16>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -82,6 +84,8 @@ define void @nsw_countup(ptr %dst, i64 %start) {
 ; CHECK-NEXT:  Live-in ir<16> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<16>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -153,6 +157,8 @@ define void @nsw_countdown(ptr %dst, i64 %start) {
 ; CHECK-NEXT:  Live-in ir<16> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<16>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -225,6 +231,8 @@ define void @nsw_countdown_nneg_start_step(ptr %dst) {
 ; CHECK-NEXT:  Live-in ir<16> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<16>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -296,6 +304,8 @@ define void @nuw_countdown(ptr %dst, i64 %start) {
 ; CHECK-NEXT:  Live-in ir<16> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<16>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:

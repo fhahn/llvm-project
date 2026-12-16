@@ -25,6 +25,8 @@ define void @predicated_block(ptr noalias %a, ptr noalias %idx) {
 ; PREDICATE-NEXT:  Live-in ir<1024> = original trip-count
 ; PREDICATE-EMPTY:
 ; PREDICATE-NEXT:  ir-bb<entry>:
+; PREDICATE-NEXT:    EMIT vp<[[VP4:%[0-9]+]]> = min-iters-check ir<1024>
+; PREDICATE-NEXT:    EMIT branch-on-cond vp<[[VP4]]> (!prof {1, 127})
 ; PREDICATE-NEXT:  Successor(s): scalar.ph, vector.ph
 ; PREDICATE-EMPTY:
 ; PREDICATE-NEXT:  vector.ph:
@@ -67,6 +69,8 @@ define void @predicated_block(ptr noalias %a, ptr noalias %idx) {
 ; CONSTRUCT-NEXT:  Live-in ir<1024> = original trip-count
 ; CONSTRUCT-EMPTY:
 ; CONSTRUCT-NEXT:  ir-bb<entry>:
+; CONSTRUCT-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = min-iters-check ir<1024>
+; CONSTRUCT-NEXT:    EMIT branch-on-cond vp<[[VP5]]> (!prof {1, 127})
 ; CONSTRUCT-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CONSTRUCT-EMPTY:
 ; CONSTRUCT-NEXT:  vector.ph:
@@ -110,6 +114,8 @@ define void @predicated_block(ptr noalias %a, ptr noalias %idx) {
 ; REGION-NEXT:  Live-in ir<1024> = original trip-count
 ; REGION-EMPTY:
 ; REGION-NEXT:  ir-bb<entry>:
+; REGION-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = min-iters-check ir<1024>
+; REGION-NEXT:    EMIT branch-on-cond vp<[[VP6]]> (!prof {1, 127})
 ; REGION-NEXT:  Successor(s): scalar.ph, vector.ph
 ; REGION-EMPTY:
 ; REGION-NEXT:  vector.ph:
@@ -239,6 +245,8 @@ define void @selects(ptr noalias %a, ptr noalias %b, i1 %c, i64 %n) {
 ; PREDICATE-NEXT:  Live-in ir<%n> = original trip-count
 ; PREDICATE-EMPTY:
 ; PREDICATE-NEXT:  ir-bb<entry>:
+; PREDICATE-NEXT:    EMIT vp<[[VP4:%[0-9]+]]> = min-iters-check ir<%n>
+; PREDICATE-NEXT:    EMIT branch-on-cond vp<[[VP4]]>
 ; PREDICATE-NEXT:  Successor(s): scalar.ph, vector.ph
 ; PREDICATE-EMPTY:
 ; PREDICATE-NEXT:  vector.ph:
@@ -275,6 +283,8 @@ define void @selects(ptr noalias %a, ptr noalias %b, i1 %c, i64 %n) {
 ; CONSTRUCT-NEXT:  Live-in ir<%n> = original trip-count
 ; CONSTRUCT-EMPTY:
 ; CONSTRUCT-NEXT:  ir-bb<entry>:
+; CONSTRUCT-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<%n>
+; CONSTRUCT-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CONSTRUCT-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CONSTRUCT-EMPTY:
 ; CONSTRUCT-NEXT:  vector.ph:
@@ -314,6 +324,8 @@ define void @selects(ptr noalias %a, ptr noalias %b, i1 %c, i64 %n) {
 ; REGION-NEXT:  Live-in ir<%n> = original trip-count
 ; REGION-EMPTY:
 ; REGION-NEXT:  ir-bb<entry>:
+; REGION-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = min-iters-check ir<%n>
+; REGION-NEXT:    EMIT branch-on-cond vp<[[VP8]]>
 ; REGION-NEXT:  Successor(s): scalar.ph, vector.ph
 ; REGION-EMPTY:
 ; REGION-NEXT:  vector.ph:

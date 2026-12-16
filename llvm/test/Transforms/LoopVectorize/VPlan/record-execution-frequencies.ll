@@ -14,6 +14,8 @@ define void @if_then(ptr noalias %a, ptr noalias %idx) {
 ; VPLAN0-NEXT:  Live-in ir<1024> = original trip-count
 ; VPLAN0-EMPTY:
 ; VPLAN0-NEXT:  ir-bb<entry>:
+; VPLAN0-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = min-iters-check ir<1024>
+; VPLAN0-NEXT:    EMIT branch-on-cond vp<[[VP1]]> (!prof {1, 127})
 ; VPLAN0-NEXT:  Successor(s): scalar.ph, vector.ph
 ; VPLAN0-EMPTY:
 ; VPLAN0-NEXT:  vector.ph:
@@ -49,6 +51,8 @@ define void @if_then(ptr noalias %a, ptr noalias %idx) {
 ; MASKED-NEXT:  Live-in ir<1024> = original trip-count
 ; MASKED-EMPTY:
 ; MASKED-NEXT:  ir-bb<entry>:
+; MASKED-NEXT:    EMIT vp<[[VP4:%[0-9]+]]> = min-iters-check ir<1024>
+; MASKED-NEXT:    EMIT branch-on-cond vp<[[VP4]]> (!prof {1, 127})
 ; MASKED-NEXT:  Successor(s): scalar.ph, vector.ph
 ; MASKED-EMPTY:
 ; MASKED-NEXT:  vector.ph:
@@ -114,6 +118,8 @@ define void @if_else(ptr noalias %a, ptr noalias %b, ptr noalias %idx) {
 ; VPLAN0-NEXT:  Live-in ir<1024> = original trip-count
 ; VPLAN0-EMPTY:
 ; VPLAN0-NEXT:  ir-bb<entry>:
+; VPLAN0-NEXT:    EMIT vp<[[VP1:%[0-9]+]]> = min-iters-check ir<1024>
+; VPLAN0-NEXT:    EMIT branch-on-cond vp<[[VP1]]> (!prof {1, 127})
 ; VPLAN0-NEXT:  Successor(s): scalar.ph, vector.ph
 ; VPLAN0-EMPTY:
 ; VPLAN0-NEXT:  vector.ph:
@@ -153,6 +159,8 @@ define void @if_else(ptr noalias %a, ptr noalias %b, ptr noalias %idx) {
 ; MASKED-NEXT:  Live-in ir<1024> = original trip-count
 ; MASKED-EMPTY:
 ; MASKED-NEXT:  ir-bb<entry>:
+; MASKED-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = min-iters-check ir<1024>
+; MASKED-NEXT:    EMIT branch-on-cond vp<[[VP5]]> (!prof {1, 127})
 ; MASKED-NEXT:  Successor(s): scalar.ph, vector.ph
 ; MASKED-EMPTY:
 ; MASKED-NEXT:  vector.ph:

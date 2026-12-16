@@ -10,9 +10,9 @@ target triple = "powerpc64le-unknown-linux-gnu"
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext i32 @adds8(ptr nofree noundef readonly captures(none) %a, i32 noundef signext %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'adds8'
-; P8COST: Cost of 1 for VF 16: EXPRESSION vp<%8> = ir<%sum.07> + partial.reduce.add (ir<%0> sext to i32)
+; P8COST: Cost of 1 for VF 16: EXPRESSION vp<%10> = ir<%sum.07> + partial.reduce.add (ir<%0> sext to i32)
 ; P8COST: Cost for VF 16: 4 (Estimated cost per lane: 0.25)
-; P9COST: Cost of 2 for VF 16: EXPRESSION vp<%8> = ir<%sum.07> + partial.reduce.add (ir<%0> sext to i32)
+; P9COST: Cost of 2 for VF 16: EXPRESSION vp<%10> = ir<%sum.07> + partial.reduce.add (ir<%0> sext to i32)
 ; P9COST: Cost for VF 16: 6 (Estimated cost per lane: 0.375)
 entry:
   %conv = zext nneg i32 %n to i64
@@ -45,9 +45,9 @@ for.body:                                         ; preds = %for.body.preheader,
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext i32 @addu8(ptr nofree noundef readonly captures(none) %a, i32 noundef signext %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'addu8'
-; P8COST: Cost of 1 for VF 16: EXPRESSION vp<%8> = ir<%sum.07> + partial.reduce.add (ir<%0> zext to i32)
+; P8COST: Cost of 1 for VF 16: EXPRESSION vp<%10> = ir<%sum.07> + partial.reduce.add (ir<%0> zext to i32)
 ; P8COST: Cost for VF 16: 4 (Estimated cost per lane: 0.25)
-; P9COST: Cost of 2 for VF 16: EXPRESSION vp<%8> = ir<%sum.07> + partial.reduce.add (ir<%0> zext to i32)
+; P9COST: Cost of 2 for VF 16: EXPRESSION vp<%10> = ir<%sum.07> + partial.reduce.add (ir<%0> zext to i32)
 ; P9COST: Cost for VF 16: 6 (Estimated cost per lane: 0.375)
 entry:
   %conv = zext nneg i32 %n to i64
@@ -73,9 +73,9 @@ for.body:                                         ; preds = %entry, %for.body
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext i32 @adds16(ptr nofree noundef readonly captures(none) %a, i32 noundef signext %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'adds16'
-; P8COST: Cost of 1 for VF 8: EXPRESSION vp<%8> = ir<%sum.07> + partial.reduce.add (ir<%0> sext to i32)
+; P8COST: Cost of 1 for VF 8: EXPRESSION vp<%10> = ir<%sum.07> + partial.reduce.add (ir<%0> sext to i32)
 ; P8COST: Cost for VF 8: 4 (Estimated cost per lane: 0.5)
-; P9COST: Cost of 2 for VF 8: EXPRESSION vp<%8> = ir<%sum.07> + partial.reduce.add (ir<%0> sext to i32)
+; P9COST: Cost of 2 for VF 8: EXPRESSION vp<%10> = ir<%sum.07> + partial.reduce.add (ir<%0> sext to i32)
 ; P9COST: Cost for VF 8: 6 (Estimated cost per lane: 0.75)
 entry:
   %conv = zext nneg i32 %n to i64
@@ -101,9 +101,9 @@ for.body:                                         ; preds = %entry, %for.body
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext i32 @addu16(ptr nofree noundef readonly captures(none) %a, i32 noundef signext %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'addu16'
-; P8COST: Cost of 1 for VF 8: EXPRESSION vp<%8> = ir<%sum.07> + partial.reduce.add (ir<%0> zext to i32)
+; P8COST: Cost of 1 for VF 8: EXPRESSION vp<%10> = ir<%sum.07> + partial.reduce.add (ir<%0> zext to i32)
 ; P8COST: Cost for VF 8: 4 (Estimated cost per lane: 0.5)
-; P9COST: Cost of 2 for VF 8: EXPRESSION vp<%8> = ir<%sum.07> + partial.reduce.add (ir<%0> zext to i32)
+; P9COST: Cost of 2 for VF 8: EXPRESSION vp<%10> = ir<%sum.07> + partial.reduce.add (ir<%0> zext to i32)
 ; P9COST: Cost for VF 8: 6 (Estimated cost per lane: 0.75)
 entry:
   %conv = zext nneg i32 %n to i64

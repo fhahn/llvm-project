@@ -1055,12 +1055,6 @@ public:
   /// Emit remarks for recipes with invalid costs in the available VPlans.
   void emitInvalidCostRemarks(OptimizationRemarkEmitter *ORE);
 
-  /// Create a check to the entry of \p Plan to see if the vector loop in \p
-  /// GuardedPlan should be executed based on its trip count.
-  void addMinimumIterationCheck(VPlan &Plan, const VPlan &GuardedPlan,
-                                ElementCount VF, unsigned UF,
-                                ElementCount MinProfitableTripCount) const;
-
   /// Attach the runtime checks of \p RTChecks to \p Plan. \p VF and \p UF are
   /// used to compute the thresholds of difference checks.
   void attachRuntimeChecks(VPlan &Plan, GeneratedRTChecks &RTChecks,

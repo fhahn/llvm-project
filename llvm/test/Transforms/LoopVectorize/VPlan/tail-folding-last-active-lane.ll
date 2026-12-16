@@ -16,6 +16,8 @@ define i32 @live_out_masked_memops(ptr noalias %p, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = min-iters-check ir<%n>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP12]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -71,6 +73,8 @@ define i32 @live_out_masked_memops(ptr noalias %p, i64 %n) {
 ; ALM-NEXT:  Live-in ir<%n> = original trip-count
 ; ALM-EMPTY:
 ; ALM-NEXT:  ir-bb<entry>:
+; ALM-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = min-iters-check ir<%n>
+; ALM-NEXT:    EMIT branch-on-cond vp<[[VP11]]>
 ; ALM-NEXT:  Successor(s): scalar.ph, vector.ph
 ; ALM-EMPTY:
 ; ALM-NEXT:  vector.ph:
@@ -151,6 +155,8 @@ define i64 @live_out_no_other_mask_users(i64 %k, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<%n>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -197,6 +203,8 @@ define i64 @live_out_no_other_mask_users(i64 %k, i64 %n) {
 ; ALM-NEXT:  Live-in ir<%n> = original trip-count
 ; ALM-EMPTY:
 ; ALM-NEXT:  ir-bb<entry>:
+; ALM-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = min-iters-check ir<%n>
+; ALM-NEXT:    EMIT branch-on-cond vp<[[VP7]]>
 ; ALM-NEXT:  Successor(s): scalar.ph, vector.ph
 ; ALM-EMPTY:
 ; ALM-NEXT:  vector.ph:
@@ -260,6 +268,8 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-NEXT:  Live-in ir<%n> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP14:%[0-9]+]]> = min-iters-check ir<%n>
+; CHECK-NEXT:    EMIT branch-on-cond vp<[[VP14]]>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -321,6 +331,8 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; ALM-NEXT:  Live-in ir<%n> = original trip-count
 ; ALM-EMPTY:
 ; ALM-NEXT:  ir-bb<entry>:
+; ALM-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = min-iters-check ir<%n>
+; ALM-NEXT:    EMIT branch-on-cond vp<[[VP13]]>
 ; ALM-NEXT:  Successor(s): scalar.ph, vector.ph
 ; ALM-EMPTY:
 ; ALM-NEXT:  vector.ph:

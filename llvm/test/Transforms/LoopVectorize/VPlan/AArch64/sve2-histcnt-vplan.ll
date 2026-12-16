@@ -17,6 +17,8 @@ target triple = "aarch64-unknown-linux-gnu"
 ; CHECK-NEXT: Live-in [[OTC:.*]] = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT: ir-bb<entry>:
+; CHECK-NEXT:   EMIT vp<[[MIN_ITERS:%.+]]> = min-iters-check ir<%N>
+; CHECK-NEXT:   EMIT branch-on-cond vp<[[MIN_ITERS]]>
 ; CHECK-NEXT: Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT: vector.ph:
@@ -66,6 +68,8 @@ target triple = "aarch64-unknown-linux-gnu"
 ; CHECK-NEXT: Live-in [[OTC:.*]] = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT: ir-bb<entry>:
+; CHECK-NEXT:   EMIT vp<[[MIN_ITERS:%.+]]> = min-iters-check ir<%N>
+; CHECK-NEXT:   EMIT branch-on-cond vp<[[MIN_ITERS]]>
 ; CHECK-NEXT: Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT: vector.ph:
@@ -161,6 +165,8 @@ for.exit:
 ; CHECK-NEXT: Live-in [[OTC3:.*]] = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT: ir-bb<entry>:
+; CHECK-NEXT:   EMIT vp<[[MIN_ITERS:%.+]]> = min-iters-check ir<%N>
+; CHECK-NEXT:   EMIT branch-on-cond vp<[[MIN_ITERS]]>
 ; CHECK-NEXT: Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT: vector.ph:

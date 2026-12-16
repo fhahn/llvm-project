@@ -10,9 +10,9 @@ target triple = "powerpc64le-unknown-linux-gnu"
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext i32 @dotu8(ptr noundef readonly captures(none) %a, ptr noundef readonly captures(none) %b, i64 noundef %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'dotu8'
-; P8COST: Cost of 1 for VF 16: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nuw nsw (ir<%1> zext to i32), (ir<%0> zext to i32))
+; P8COST: Cost of 1 for VF 16: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nuw nsw (ir<%1> zext to i32), (ir<%0> zext to i32))
 ; P8COST: Cost for VF 16: 5 (Estimated cost per lane: 0.313)
-; P9COST: Cost of 2 for VF 16: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nuw nsw (ir<%1> zext to i32), (ir<%0> zext to i32))
+; P9COST: Cost of 2 for VF 16: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nuw nsw (ir<%1> zext to i32), (ir<%0> zext to i32))
 ; P9COST: Cost for VF 16: 8 (Estimated cost per lane: 0.5)
 entry:
   %cmp7 = icmp sgt i64 %n, 0
@@ -48,9 +48,9 @@ for.body:                                         ; preds = %for.body.preheader,
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext i32 @dots8(ptr noundef readonly captures(none) %a, ptr noundef readonly captures(none) %b, i64 noundef %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'dots8'
-; P8COST: Cost of 4 for VF 16: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> sext to i32))
+; P8COST: Cost of 4 for VF 16: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> sext to i32))
 ; P8COST: Cost for VF 16: 8 (Estimated cost per lane: 0.5)
-; P9COST: Cost of 8 for VF 16: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> sext to i32))
+; P9COST: Cost of 8 for VF 16: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> sext to i32))
 ; P9COST: Cost for VF 16: 14 (Estimated cost per lane: 0.875)
 entry:
   %cmp7 = icmp sgt i64 %n, 0
@@ -79,8 +79,8 @@ for.body:                                         ; preds = %entry, %for.body
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext i32 @dotus8(ptr nofree noundef readonly captures(none) %a, ptr nofree noundef readonly captures(none) %b, i64 noundef %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'dotus8'
-; P8COST: Cost of 1 for VF 16: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> zext to i32))
-; P9COST: Cost of 2 for VF 16: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> zext to i32))
+; P8COST: Cost of 1 for VF 16: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> zext to i32))
+; P9COST: Cost of 2 for VF 16: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> zext to i32))
 entry:
   %cmp7 = icmp sgt i64 %n, 0
   br i1 %cmp7, label %for.body, label %for.cond.cleanup
@@ -108,9 +108,9 @@ for.body:                                         ; preds = %entry, %for.body
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext range(i32 0, -2147483648) i32 @dotu16(ptr noundef readonly captures(none) %a, ptr noundef readonly captures(none) %b, i64 noundef %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'dotu16'
-; P8COST: Cost of 1 for VF 8: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nuw nsw (ir<%1> zext to i32), (ir<%0> zext to i32))
+; P8COST: Cost of 1 for VF 8: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nuw nsw (ir<%1> zext to i32), (ir<%0> zext to i32))
 ; P8COST: Cost for VF 8: 5 (Estimated cost per lane: 0.625)
-; P9COST: Cost of 2 for VF 8: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nuw nsw (ir<%1> zext to i32), (ir<%0> zext to i32))
+; P9COST: Cost of 2 for VF 8: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nuw nsw (ir<%1> zext to i32), (ir<%0> zext to i32))
 ; P9COST: Cost for VF 8: 8 (Estimated cost per lane: 1)
 entry:
   %cmp7 = icmp sgt i64 %n, 0
@@ -139,9 +139,9 @@ for.body:                                         ; preds = %entry, %for.body
 ; Function Attrs: nofree norecurse nosync nounwind memory(argmem: read) uwtable
 define signext i32 @dots16(ptr noundef readonly captures(none) %a, ptr noundef readonly captures(none) %b, i64 noundef %n) {
 ; P8COST,P9COST: LV: Checking a loop in 'dots16'
-; P8COST: Cost of 1 for VF 8: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> sext to i32))
+; P8COST: Cost of 1 for VF 8: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> sext to i32))
 ; P8COST: Cost for VF 8: 5 (Estimated cost per lane: 0.625)
-; P9COST: Cost of 2 for VF 8: EXPRESSION vp<%8> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> sext to i32))
+; P9COST: Cost of 2 for VF 8: EXPRESSION vp<%10> = ir<%sum.08> + partial.reduce.add (mul nsw (ir<%1> sext to i32), (ir<%0> sext to i32))
 ; P9COST: Cost for VF 8: 8 (Estimated cost per lane: 1)
 entry:
   %cmp7 = icmp sgt i64 %n, 0

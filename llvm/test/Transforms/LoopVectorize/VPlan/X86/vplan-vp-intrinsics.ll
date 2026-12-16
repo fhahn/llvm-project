@@ -18,6 +18,8 @@ define void @foo(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %N) {
 ; IF-EVL-NEXT:  Live-in ir<%N> = original trip-count
 ; IF-EVL-EMPTY:
 ; IF-EVL-NEXT:  ir-bb<entry>:
+; IF-EVL-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = min-iters-check ir<%N>
+; IF-EVL-NEXT:    EMIT branch-on-cond vp<[[VP12]]>
 ; IF-EVL-NEXT:  Successor(s): scalar.ph, vector.ph
 ; IF-EVL-EMPTY:
 ; IF-EVL-NEXT:  vector.ph:
@@ -56,6 +58,8 @@ define void @foo(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %N) {
 ; NO-VP-NEXT:  Live-in ir<%N> = original trip-count
 ; NO-VP-EMPTY:
 ; NO-VP-NEXT:  ir-bb<entry>:
+; NO-VP-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = min-iters-check ir<%N>
+; NO-VP-NEXT:    EMIT branch-on-cond vp<[[VP8]]>
 ; NO-VP-NEXT:  Successor(s): scalar.ph, vector.ph
 ; NO-VP-EMPTY:
 ; NO-VP-NEXT:  vector.ph:

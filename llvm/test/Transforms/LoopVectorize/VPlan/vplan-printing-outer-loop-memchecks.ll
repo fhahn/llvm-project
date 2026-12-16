@@ -13,6 +13,8 @@ define void @may_alias_load(ptr %A, ptr %B, i64 %N, i64 %M) {
 ; OPTIMIZED-NEXT:  Live-in ir<%N> = original trip-count
 ; OPTIMIZED-EMPTY:
 ; OPTIMIZED-NEXT:  ir-bb<entry>:
+; OPTIMIZED-NEXT:    EMIT vp<[[VP3:%[0-9]+]]> = min-iters-check ir<%N>
+; OPTIMIZED-NEXT:    EMIT branch-on-cond vp<[[VP3]]>
 ; OPTIMIZED-NEXT:  Successor(s): scalar.ph, vector.ph
 ; OPTIMIZED-EMPTY:
 ; OPTIMIZED-NEXT:  vector.ph:
