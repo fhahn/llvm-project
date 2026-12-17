@@ -793,6 +793,34 @@ static bool mayLookThrough(Value *V) {
   }
 }
 
+/// Returns true if decomposing \p V may look through an operation that can
+/// create poison, e.g. an add with no-wrap flags, so that the decomposition
+/// only describes \p V if \p V is not poison.
+static bool mayDecomposeThroughPoison(Value *V, unsigned Depth = 0) {
+  if (!mayLookThrough(V))
+    return false;
+  auto *Op = cast<Operator>(V);
+  if (Depth == MaxAnalysisRecursionDepth || canCreatePoison(Op))
+    return true;
+  return any_of(Op->operands(), [Depth](Value *OpV) {
+    return mayDecomposeThroughPoison(OpV, Depth + 1);
+  });
+}
+
+/// Returns true if facts relating another value to \p V can be added at
+/// \p CtxI. Such facts hold without UB even if \p V is poison, so they are
+/// added over \p V's decomposition. If \p V is poison, its decomposition may
+/// not fit its type (e.g. A + 100 for `add nsw A, 100` with A = 100), and the
+/// facts may then bound other variables beyond their type, while variables are
+/// assumed to fit their type (see hasLimitWitness). Hence \p V must not be
+/// poison at \p CtxI, or its decomposition must describe it even if it is
+/// poison.
+static bool canAddFactsRelatingTo(Value *V, const Instruction *CtxI,
+                                  const DominatorTree &DT) {
+  return !mayDecomposeThroughPoison(V) ||
+         isGuaranteedNotToBePoison(V, /*AC=*/nullptr, CtxI, &DT);
+}
+
 static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
                                const DataLayout &DL) {
   if (!mayLookThrough(V))
@@ -1405,6 +1433,10 @@ void State::addBoundsForHeaderInductions(BasicBlock &BB) {
     if (!Start)
       continue;
 
+    // If Start is poison, so is PN in every iteration, without UB.
+    if (!canAddFactsRelatingTo(Start, LoopPred->getTerminator(), DT))
+      continue;
+
     MonotonicInfo Info = getMonotonicityInfo(PN, Step);
     // Every variable in the unsigned system already has a `V >= 0` row, so a
     // zero start value would just duplicate it.
@@ -1503,6 +1535,25 @@ void State::addInfoForInductions(BasicBlock &BB) {
   DomTreeNode *DTN = DT.getNode(InLoopSucc);
   DomTreeNode *HeaderDTN = DT.getNode(Header);
 
+  // BB's branch compares A, which is StartValue or StartValue + IncStep in the
+  // first iteration, with B, so it is UB if StartValue or B is poison. Facts in
+  // blocks BB dominates hold only after that branch, except in exits if a
+  // combined condition can exit without the compare. Other facts also hold
+  // before that branch, so StartValue and B must be safe for them.
+  bool StartAndBoundSafe =
+      canAddFactsRelatingTo(StartValue, LoopPred->getTerminator(), DT) &&
+      canAddFactsRelatingTo(B, LoopPred->getTerminator(), DT);
+  auto CanAddFactIn = [&](DomTreeNode *N) {
+    return StartAndBoundSafe || (DT.properlyDominates(&BB, N->getBlock()) &&
+                                 (!PeeledOnEdge || L->contains(N->getBlock())));
+  };
+  auto AddFact = [&](DomTreeNode *N, CmpPredicate FactPred, Value *X, Value *Y,
+                     ConditionTy Precond = {}) {
+    if (CanAddFactIn(N))
+      WorkList.push_back(
+          FactOrCheck::getConditionFact(N, FactPred, X, Y, Precond));
+  };
+
   // BB is the header or the latch, so every iteration taking the backedge
   // checked PN ContinuePred B, which guarantees PN != B for NE and LT
   // predicates. For an increment by one, PN != B together with StartValue <= B
@@ -1511,11 +1562,12 @@ void State::addInfoForInductions(BasicBlock &BB) {
   bool HasHeaderBound =
       !IncStep && match(Backedge, m_IncrementOf(m_Specific(PN), Step)) &&
       Step->isOne() &&
-      (ContinuePred == CmpInst::ICMP_NE || ICmpInst::isLT(ContinuePred));
+      (ContinuePred == CmpInst::ICMP_NE || ICmpInst::isLT(ContinuePred)) &&
+      CanAddFactIn(HeaderDTN);
   if (HasHeaderBound) {
     for (CmpInst::Predicate BoundPred : {CmpInst::ICMP_ULE, CmpInst::ICMP_SLE})
-      WorkList.push_back(FactOrCheck::getConditionFact(
-          HeaderDTN, BoundPred, PN, B, ConditionTy(BoundPred, StartValue, B)));
+      AddFact(HeaderDTN, BoundPred, PN, B,
+              ConditionTy(BoundPred, StartValue, B));
 
     // For LT predicates, every iteration taking the backedge has PN < B, so
     // PN + 1 does not wrap in the signedness of the predicate, or in both with
@@ -1527,11 +1579,10 @@ void State::addInfoForInductions(BasicBlock &BB) {
       if (match(StartValue, m_Zero()))
         Unsigned = false;
       if (Signed || Unsigned)
-        WorkList.push_back(FactOrCheck::getConditionFact(
-            HeaderDTN,
-            CmpPredicate(Unsigned ? CmpInst::ICMP_UGE : CmpInst::ICMP_SGE,
-                         /*HasSameSign=*/Unsigned && Signed),
-            PN, StartValue));
+        AddFact(HeaderDTN,
+                CmpPredicate(Unsigned ? CmpInst::ICMP_UGE : CmpInst::ICMP_SGE,
+                             /*HasSameSign=*/Unsigned && Signed),
+                PN, StartValue);
     }
   }
 
@@ -1540,7 +1591,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
   // an original PN + Step != B condition results in a PN < B constraint in the
   // header, which also holds for the next loop iteration. This would no longer
   // be correct if the post-inc handling would inject a more precise PN + Step <
-  // B constraint instead.
+  // B constraint instead. The facts are in the header, so AddFact drops them
+  // unless StartValue and B are safe.
   if (&BB == Latch && !IncStep)
     return;
 
@@ -1551,9 +1603,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
     // The condition ensures ContinuePred holds in the header on each iteration
     // other than the first. Together with a precondition on the start value
     // (StartValue ContinuePred B), we can add B as bound of PN.
-    WorkList.push_back(FactOrCheck::getConditionFact(
-        HeaderDTN, ContinuePred, PN, B,
-        ConditionTy(ContinuePred, StartValue, B)));
+    AddFact(HeaderDTN, ContinuePred, PN, B,
+            ConditionTy(ContinuePred, StartValue, B));
 
     // A signed bound can be translated to the unsigned system if PN is signed
     // non-decreasing (StartValue s<= PN s< B) and StartValue u< B holds.
@@ -1565,8 +1616,7 @@ void State::addInfoForInductions(BasicBlock &BB) {
       MonotonicInfo Info = getMonotonicityInfo(*PN, Backedge);
       if (Info.Signed && !Info.Decreasing) {
         CmpInst::Predicate UPred = ICmpInst::getUnsignedPredicate(ContinuePred);
-        WorkList.push_back(FactOrCheck::getConditionFact(
-            HeaderDTN, UPred, PN, B, ConditionTy(UPred, StartValue, B)));
+        AddFact(HeaderDTN, UPred, PN, B, ConditionTy(UPred, StartValue, B));
       }
     }
 
@@ -1614,16 +1664,12 @@ void State::addInfoForInductions(BasicBlock &BB) {
 
     // AR may wrap, so both facts are conditional on B being below StartValue.
     // Add StartValue >= PN, which holds as the loop exits before wrapping.
-    WorkList.push_back(FactOrCheck::getConditionFact(
-        DTN, CmpInst::ICMP_UGE, StartValue, PN, BBeforeStartUnsigned));
+    AddFact(DTN, CmpInst::ICMP_UGE, StartValue, PN, BBeforeStartUnsigned);
     if (!(Info.Decreasing && Info.Signed))
-      WorkList.push_back(FactOrCheck::getConditionFact(
-          DTN, CmpInst::ICMP_SGE, StartValue, PN, BBeforeStartSigned));
+      AddFact(DTN, CmpInst::ICMP_SGE, StartValue, PN, BBeforeStartSigned);
     // Add PN > B, which holds as the loop exits when reaching B.
-    WorkList.push_back(FactOrCheck::getConditionFact(DTN, CmpInst::ICMP_UGT, PN,
-                                                     B, BBeforeStartUnsigned));
-    WorkList.push_back(FactOrCheck::getConditionFact(DTN, CmpInst::ICMP_SGT, PN,
-                                                     B, BBeforeStartSigned));
+    AddFact(DTN, CmpInst::ICMP_UGT, PN, B, BBeforeStartUnsigned);
+    AddFact(DTN, CmpInst::ICMP_SGT, PN, B, BBeforeStartSigned);
     return;
   }
 
@@ -1656,19 +1702,15 @@ void State::addInfoForInductions(BasicBlock &BB) {
 
   // Add PN >= StartValue, as the loop exits before wrapping.
   if (!Info.Unsigned)
-    WorkList.push_back(FactOrCheck::getConditionFact(
-        DTN, CmpInst::ICMP_UGE, PN, StartValue, StartBeforeBoundUnsigned));
+    AddFact(DTN, CmpInst::ICMP_UGE, PN, StartValue, StartBeforeBoundUnsigned);
   if (!Info.Signed)
-    WorkList.push_back(FactOrCheck::getConditionFact(
-        DTN, CmpInst::ICMP_SGE, PN, StartValue, StartBeforeBoundSigned));
+    AddFact(DTN, CmpInst::ICMP_SGE, PN, StartValue, StartBeforeBoundSigned);
   // Add PN < B, as the loop exits once the compared value reaches B. With a
   // header bound, the PN != B condition fact in InLoopSucc already tightens it
   // to PN < B.
   if (!HasHeaderBound || !canAddSuccessor(BB, InLoopSucc)) {
-    WorkList.push_back(FactOrCheck::getConditionFact(
-        DTN, CmpInst::ICMP_SLT, PN, B, StartBeforeBoundSigned));
-    WorkList.push_back(FactOrCheck::getConditionFact(
-        DTN, CmpInst::ICMP_ULT, PN, B, StartBeforeBoundUnsigned));
+    AddFact(DTN, CmpInst::ICMP_SLT, PN, B, StartBeforeBoundSigned);
+    AddFact(DTN, CmpInst::ICMP_ULT, PN, B, StartBeforeBoundUnsigned);
   }
 
   // Try to add condition from the header or latch to the dedicated exit
@@ -1683,10 +1725,9 @@ void State::addInfoForInductions(BasicBlock &BB) {
   L->getExitBlocks(ExitBBs);
   for (BasicBlock *EB : ExitBBs) {
     // Bail out on non-dedicated exits.
-    if (DT.dominates(&BB, EB)) {
-      WorkList.emplace_back(FactOrCheck::getConditionFact(
-          DT.getNode(EB), CmpInst::ICMP_ULE, A, B, StartBeforeBoundUnsigned));
-    }
+    if (DT.dominates(&BB, EB))
+      AddFact(DT.getNode(EB), CmpInst::ICMP_ULE, A, B,
+              StartBeforeBoundUnsigned);
   }
 }
 
@@ -2941,12 +2982,12 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         if (cast<ConstantInt>(CB.Inst->getOperand(1))->isOne())
           AddFact(CmpInst::ICMP_SGE, CB.Inst,
                   ConstantInt::get(CB.Inst->getType(), 0));
-        // Only relate llvm.abs to X when X is guaranteed not to be poison.
+        // Only relate llvm.abs to X if X is safe, see canAddFactsRelatingTo.
         // The abs >= 0 fact above only constrains the possibly-poison abs
         // value itself, whereas abs >= X relates abs to X and can be picked up
         // by hasLimitWitness to derive bounds on non-poison values that X
         // decomposes into.
-        if (isGuaranteedNotToBePoison(X))
+        if (canAddFactsRelatingTo(X, CB.Inst, DT))
           AddFact(CmpInst::ICMP_SGE, CB.Inst, X);
         continue;
       }
