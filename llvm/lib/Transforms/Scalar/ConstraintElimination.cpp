@@ -140,6 +140,10 @@ struct FactOrCheck {
   unsigned NumIn;
   unsigned NumOut;
   EntryTy Ty;
+  /// For condition facts, the branch, switch, assume or memory access that
+  /// implies them; null for facts on the values one instruction reads
+  /// (inductions, overflow results).
+  Instruction *Source = nullptr;
 
   FactOrCheck(EntryTy Ty, DomTreeNode *DTN, Instruction *Inst,
               Instruction *ContextInst = nullptr)
@@ -151,14 +155,16 @@ struct FactOrCheck {
         NumOut(DTN->getDFSNumOut()), Ty(EntryTy::UseCheck) {}
 
   FactOrCheck(DomTreeNode *DTN, CmpPredicate Pred, Value *Op0, Value *Op1,
-              ConditionTy Precond = {})
+              Instruction *Source, ConditionTy Precond)
       : Cond(Pred, Op0, Op1), DoesHold(Precond), NumIn(DTN->getDFSNumIn()),
-        NumOut(DTN->getDFSNumOut()), Ty(EntryTy::ConditionFact) {}
+        NumOut(DTN->getDFSNumOut()), Ty(EntryTy::ConditionFact),
+        Source(Source) {}
 
   static FactOrCheck getConditionFact(DomTreeNode *DTN, CmpPredicate Pred,
                                       Value *Op0, Value *Op1,
+                                      Instruction *Source = nullptr,
                                       ConditionTy Precond = {}) {
-    return FactOrCheck(DTN, Pred, Op0, Op1, Precond);
+    return FactOrCheck(DTN, Pred, Op0, Op1, Source, Precond);
   }
 
   static FactOrCheck getInstFact(DomTreeNode *DTN, Instruction *Inst) {
@@ -363,8 +369,16 @@ class ConstraintInfo {
   ConstraintSystem SignedCS;
 
   const DataLayout &DL;
+  const DominatorTree &DT;
+
+  /// Variables of facts that may hold only for the values one instruction
+  /// reads, e.g. the start value read by an induction phi.
+  SmallPtrSet<Value *, 8> ReadSpecificValues;
 
 public:
+  /// True while adding facts that hold for any value of their operands.
+  bool FactsHoldForAnyValue = false;
+
   /// Maximum nesting of doesHold queries. Deeper queries conservatively return
   /// false.
   static constexpr unsigned MaxDoesHoldDepth = 2;
@@ -390,8 +404,9 @@ public:
     return {{V, IsSigned}, Depth};
   }
 
-  ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs)
-      : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL) {
+  ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs,
+                 const DominatorTree &DT)
+      : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL), DT(DT) {
     auto &Value2Index = getValue2Index(false);
     // Add Arg > -1 constraints to unsigned system for all function arguments.
     for (Value *Arg : FunctionArgs)
@@ -425,6 +440,13 @@ public:
   }
 
   bool doesHold(CmpInst::Predicate Pred, Value *A, Value *B);
+
+  /// Facts on \p V may hold only for the implying instruction's reads of V.
+  void recordReadSpecific(Value *V, bool IsSigned);
+
+  /// Returns true if the facts in the system hold for whatever values the uses
+  /// in \p Ops read.
+  bool factsHoldForReads(ArrayRef<Use> Ops);
 
   /// Returns the result of \p Solve. If it does not return a value, retries
   /// after adding A == decompose(A) and B == decompose(B) to the system of \p
@@ -1218,6 +1240,8 @@ ConstraintInfo::tryWithLinkRows(Value *A, Value *B, const ConstraintTy &C,
       continue;
     NumPushed += CS.addRow(Row, NumVars);
     NumPushed += CS.addRow(Negated, NumVars);
+    // The row holds for V's reads of its operands only.
+    recordReadSpecific(V, C.IsSigned);
   }
   if (NumPushed == 0)
     return std::nullopt;
@@ -1251,6 +1275,67 @@ bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
                            return std::nullopt;
                          })
       .value_or(false);
+}
+
+void ConstraintInfo::recordReadSpecific(Value *V, bool IsSigned) {
+  ReadSpecificValues.insert(V);
+  for (const DecompEntry &E :
+       decompose(V->stripPointerCastsSameRepresentation(), *this, IsSigned, DL)
+           .Vars)
+    ReadSpecificValues.insert(E.Variable);
+}
+
+// The systems model a value as one variable, but each read of undef can
+// differ. Walk the possibly-undef values in Ops back to their roots
+// (arguments, loads, undef/poison-creating instructions). Fail on undef
+// constants, and, if a root exists, on recorded values or a value reached
+// twice other than through a phi (a phi is its own variable).
+bool ConstraintInfo::factsHoldForReads(ArrayRef<Use> Ops) {
+  bool HasRoot = false;
+  bool Conflict = false;
+  struct WorkItem {
+    Value *V;
+    Instruction *Ctx;
+    bool ViaPhi;
+  };
+  SmallVector<WorkItem> Worklist;
+  SmallDenseSet<PointerIntPair<Value *, 1, bool>> Visited;
+  auto PushMayBeUndef = [&](Value *V, Instruction *Ctx, bool ViaPhi) {
+    if (!isGuaranteedNotToBeUndef(V, /*AC=*/nullptr, Ctx, &DT))
+      Worklist.push_back({V, Ctx, ViaPhi});
+  };
+  for (const Use &U : Ops)
+    PushMayBeUndef(U.get(), cast<Instruction>(U.getUser()), /*ViaPhi=*/false);
+  while (!Worklist.empty()) {
+    auto [V, Ctx, ViaPhi] = Worklist.pop_back_val();
+    if (!Visited.insert({V, ViaPhi}).second) {
+      Conflict |= !ViaPhi;
+      continue;
+    }
+    Conflict |= ReadSpecificValues.contains(V);
+    auto *I = dyn_cast<Instruction>(V);
+    if (!I && !isa<Argument>(V)) {
+      LLVM_DEBUG(dbgs() << "Not rewriting: " << *V << " may be undef\n");
+      return false;
+    }
+    if (!I || isa<LoadInst>(I) ||
+        canCreateUndefOrPoison(cast<Operator>(I),
+                               /*ConsiderFlagsAndMetadata=*/false)) {
+      HasRoot = true;
+      continue;
+    }
+    auto *Phi = dyn_cast<PHINode>(I);
+    for (Use &U : I->operands())
+      // A phi operand is checked at the end of its incoming block.
+      PushMayBeUndef(U.get(),
+                     Phi ? Phi->getIncomingBlock(U)->getTerminator() : Ctx,
+                     ViaPhi || Phi);
+  }
+  if (HasRoot && Conflict) {
+    LLVM_DEBUG(dbgs() << "Not rewriting: reads may differ\n");
+    return false;
+  }
+  return true;
 }
 
 bool ConstraintInfo::isKnownNonNegative(Value *V) {
@@ -1550,8 +1635,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
   auto AddFact = [&](DomTreeNode *N, CmpPredicate FactPred, Value *X, Value *Y,
                      ConditionTy Precond = {}) {
     if (CanAddFactIn(N))
-      WorkList.push_back(
-          FactOrCheck::getConditionFact(N, FactPred, X, Y, Precond));
+      WorkList.push_back(FactOrCheck::getConditionFact(
+          N, FactPred, X, Y, /*Source=*/nullptr, Precond));
   };
 
   // BB is the header or the latch, so every iteration taking the backedge
@@ -1819,11 +1904,16 @@ static bool tryToStrengthenFlags(Instruction *I, ConstraintInfo &Info) {
 
   bool Changed = false;
   if (!I->hasNoSignedWrap() && isKnownNoWrap(I, Info, /*Signed=*/true)) {
+    if (!Info.factsHoldForReads(I->operands()))
+      return false;
     LLVM_DEBUG(dbgs() << "Adding nsw to " << *I << "\n");
     I->setHasNoSignedWrap();
     Changed = true;
   }
   if (!I->hasNoUnsignedWrap() && isKnownNoWrap(I, Info, /*Signed=*/false)) {
+    // If nsw was added, the reads were already checked.
+    if (!Changed && !Info.factsHoldForReads(I->operands()))
+      return false;
     LLVM_DEBUG(dbgs() << "Adding nuw to " << *I << "\n");
     I->setHasNoUnsignedWrap();
     Changed = true;
@@ -1866,7 +1956,7 @@ void State::addInfoFor(BasicBlock &BB) {
           // The memory access is guaranteed to execute when BB is entered,
           // hence the constraint holds on entry to BB.
           WorkList.emplace_back(FactOrCheck::getConditionFact(
-              DT.getNode(I.getParent()), Pred, A, B));
+              DT.getNode(I.getParent()), Pred, A, B, &I));
         }
       } else {
         WorkList.emplace_back(
@@ -1893,7 +1983,7 @@ void State::addInfoFor(BasicBlock &BB) {
         // The assume is guaranteed to execute when BB is entered, hence Cond
         // holds on entry to BB.
         WorkList.emplace_back(FactOrCheck::getConditionFact(
-            DT.getNode(I.getParent()), Pred, A, B));
+            DT.getNode(I.getParent()), Pred, A, B, &I));
       } else {
         WorkList.emplace_back(
             FactOrCheck::getInstFact(DT.getNode(I.getParent()), &I));
@@ -1970,8 +2060,9 @@ void State::addInfoFor(BasicBlock &BB) {
       Value *V = Case.getCaseValue();
       if (!canAddSuccessor(BB, Succ))
         continue;
-      WorkList.emplace_back(FactOrCheck::getConditionFact(
-          DT.getNode(Succ), CmpInst::ICMP_EQ, Switch->getCondition(), V));
+      WorkList.emplace_back(
+          FactOrCheck::getConditionFact(DT.getNode(Succ), CmpInst::ICMP_EQ,
+                                        Switch->getCondition(), V, Switch));
     }
     return;
   }
@@ -1990,6 +2081,7 @@ void State::addInfoFor(BasicBlock &BB) {
       canAddSuccessor(BB, Br->getSuccessor(1)))
     for (User *U : WO->users())
       if (match(U, m_ExtractValue<0>(m_Value())))
+        // Holds for the extract's read of WO only.
         WorkList.push_back(FactOrCheck::getConditionFact(
             DT.getNode(Br->getSuccessor(1)), CmpInst::ICMP_EQ, U, WO));
 
@@ -2020,7 +2112,7 @@ void State::addInfoFor(BasicBlock &BB) {
         if (match(Cur, m_ICmpLike(Pred, m_Value(A), m_Value(B)))) {
           WorkList.emplace_back(FactOrCheck::getConditionFact(
               DT.getNode(Successor),
-              IsOr ? CmpPredicate::getInverse(Pred) : Pred, A, B));
+              IsOr ? CmpPredicate::getInverse(Pred) : Pred, A, B, Br));
           continue;
         }
         if (IsOr && match(Cur, m_LogicalOr(m_Value(Op0), m_Value(Op1)))) {
@@ -2042,10 +2134,11 @@ void State::addInfoFor(BasicBlock &BB) {
     return;
   if (canAddSuccessor(BB, Br->getSuccessor(0)))
     WorkList.emplace_back(FactOrCheck::getConditionFact(
-        DT.getNode(Br->getSuccessor(0)), Pred, A, B));
+        DT.getNode(Br->getSuccessor(0)), Pred, A, B, Br));
   if (canAddSuccessor(BB, Br->getSuccessor(1)))
     WorkList.emplace_back(FactOrCheck::getConditionFact(
-        DT.getNode(Br->getSuccessor(1)), CmpPredicate::getInverse(Pred), A, B));
+        DT.getNode(Br->getSuccessor(1)), CmpPredicate::getInverse(Pred), A, B,
+        Br));
 }
 
 #ifndef NDEBUG
@@ -2454,8 +2547,13 @@ static bool checkAndReplaceCondition(
 static bool checkAndReplaceMinMax(MinMaxIntrinsic *MinMax, ConstraintInfo &Info,
                                   SmallVectorImpl<Instruction *> &ToRemove) {
   auto ReplaceMinMaxWithOperand = [&](MinMaxIntrinsic *MinMax, bool UseLHS) {
+    Use &Repl = MinMax->getOperandUse(UseLHS ? 0 : 1);
+    // Only the replacing operand's reads matter: where the other operand reads
+    // the same values, MinMax already returns the replacing operand.
+    if (!Info.factsHoldForReads(Repl))
+      return false;
     // TODO: generate reproducer for min/max.
-    MinMax->replaceAllUsesWith(MinMax->getOperand(UseLHS ? 0 : 1));
+    MinMax->replaceAllUsesWith(Repl);
     ToRemove.push_back(MinMax);
     return true;
   };
@@ -2500,7 +2598,8 @@ static bool checkAndReplaceUSubSat(SaturatingInst *USub, ConstraintInfo &Info,
   // usub.sat(A, B) is A - B exactly when A >=u B.
   Value *A = USub->getLHS();
   Value *B = USub->getRHS();
-  if (!checkCondition(CmpInst::ICMP_UGE, A, B, USub, Info).value_or(false))
+  if (!checkCondition(CmpInst::ICMP_UGE, A, B, USub, Info).value_or(false) ||
+      !Info.factsHoldForReads(USub->args()))
     return false;
 
   IRBuilder<> Builder(USub);
@@ -2569,7 +2668,10 @@ static bool checkOrAndOpImpliedByOther(
       // For OR, check if the negated condition implies CmpToCheck.
       if (IsOr)
         Pred = CmpInst::getInversePredicate(Pred);
-      // Optimistically add fact from the other compares in the AND/OR.
+      // Optimistically add facts from the other compares. They are not
+      // recorded: the rewrite they enable checks the replacing operand's
+      // reads.
+      SaveAndRestore AnyValue(Info.FactsHoldForAnyValue, true);
       Info.addFact(Pred, LHS, RHS, CB.NumIn, CB.NumOut, DFSInStack);
       continue;
     }
@@ -2589,11 +2691,15 @@ static bool checkOrAndOpImpliedByOther(
   assert(Matched && "expected icmp-like match");
   // Check if the second condition can be simplified now.
   if (auto ImpliedCondition = checkCondition(Pred, A, B, CmpToCheck, Info)) {
-    if (IsOr == *ImpliedCondition)
+    if (IsOr == *ImpliedCondition) {
       JoinOp->replaceAllUsesWith(
           ConstantInt::getBool(JoinOp->getType(), *ImpliedCondition));
-    else
+    } else {
+      // As for min/max, only the reads of the replacing operand must agree.
+      if (!Info.factsHoldForReads(JoinOp->getOperandUse(OtherOpIdx)))
+        return false;
       JoinOp->replaceAllUsesWith(JoinOp->getOperand(OtherOpIdx));
+    }
     ToRemove.push_back(JoinOp);
     return true;
   }
@@ -2679,8 +2785,6 @@ void ConstraintInfo::addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B,
   if (!Added)
     return;
 
-  DecomposeCache.clear();
-
   // If R has been added to the system, add the new variables and queue it for
   // removal once it goes out-of-scope.
   SmallVector<Value *, 2> ValuesToRelease;
@@ -2689,6 +2793,11 @@ void ConstraintInfo::addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B,
     Value2Index.try_emplace(V, Value2Index.size() + 1);
     ValuesToRelease.push_back(V);
   }
+
+  if (!FactsHoldForAnyValue)
+    for (Value *V : {A, B})
+      recordReadSpecific(V, R.IsSigned);
+  DecomposeCache.clear();
 
   LLVM_DEBUG({
     dbgs() << "  constraint: ";
@@ -2765,6 +2874,11 @@ tryToSimplifyOverflowMath(WithOverflowInst *II, ConstraintInfo &Info,
                           SmallVectorImpl<Instruction *> &ToRemove) {
   if (!isKnownNoWrap(II, Info, II->isSigned()))
     return false;
+  // Replacing the result by a binop needs agreeing reads; the overflow bit
+  // folds to a constant.
+  if (any_of(II->users(), match_fn(m_ExtractValue<0>(m_Value()))) &&
+      !Info.factsHoldForReads(II->args()))
+    return false;
   return replaceOverflowUses(II, ToRemove);
 }
 
@@ -2776,7 +2890,7 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
   bool Changed = false;
   DT.updateDFSNumbers();
   SmallVector<Value *> FunctionArgs(llvm::make_pointer_range(F.args()));
-  ConstraintInfo Info(F.getDataLayout(), FunctionArgs);
+  ConstraintInfo Info(F.getDataLayout(), FunctionArgs, DT);
   State S(DT, LI, SE, TLI);
   std::unique_ptr<Module> ReproducerModule(
       Opts.constraint_elimination_dump_reproducers
@@ -2892,6 +3006,13 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       continue;
     }
 
+    // Undef in branch, switch and assume conditions and in memory accesses is
+    // UB, so facts from them and derived ones hold for any value of their
+    // operands. Others may hold only for the values one instruction reads.
+    SaveAndRestore AnyValue(
+        Info.FactsHoldForAnyValue,
+        isa_and_nonnull<CondBrInst, SwitchInst, AssumeInst, LoadInst,
+                        StoreInst>(CB.isConditionFact() ? CB.Source : CB.Inst));
     auto AddFact = [&](CmpPredicate Pred, Value *A, Value *B) {
       LLVM_DEBUG(dbgs() << "Processing fact to add to the system: ";
                  dumpUnpackedICmp(dbgs(), Pred, A, B); dbgs() << "\n");
