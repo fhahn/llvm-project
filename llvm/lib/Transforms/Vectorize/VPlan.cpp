@@ -1757,9 +1757,10 @@ void LoopVectorizationPlanner::updateLoopMetadataAndProfileInfo(
     AverageVectorTripCount = SE.getSmallConstantTripCount(VectorLoop);
     if (!AverageVectorTripCount)
       return;
-    if (ScalarPH)
-      RemainderAverageTripCount =
-          SE.getSmallConstantTripCount(OrigLoop) % EstimatedVFxUF;
+    uint64_t TC;
+    if (ScalarPH && match(Plan.getTripCount(), m_ConstantInt(TC)) &&
+        isUInt<32>(TC))
+      RemainderAverageTripCount = TC % EstimatedVFxUF;
     // Setting to 1 should be sufficient to generate the correct branch weights.
     OrigLoopInvocationWeight = 1;
   } else {

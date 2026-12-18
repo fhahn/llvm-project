@@ -5,9 +5,6 @@
 ; trip count of the scalar remainder loop is derived from the constant trip
 ; count of the original loop.
 
-; TODO: The remainder loop should get an estimated trip count of 2, as without
-; runtime checks below.
-
 define void @constant_tc_runtime_checks(ptr %dst, ptr %src) !prof !0 {
 ; CHECK-LABEL: define void @constant_tc_runtime_checks(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) !prof [[PROF0:![0-9]+]] {
@@ -93,7 +90,7 @@ define void @constant_tc_no_runtime_checks(ptr noalias %dst, ptr noalias %src) !
 ; CHECK-NEXT:    store i32 [[L]], ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 1002
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]], !prof [[PROF10:![0-9]+]], !llvm.loop [[LOOP11:![0-9]+]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]], !prof [[PROF6]], !llvm.loop [[LOOP10:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -122,11 +119,9 @@ exit:
 ; CHECK: [[META3]] = !{!"llvm.loop.isvectorized", i32 1}
 ; CHECK: [[META4]] = !{!"llvm.loop.unroll.runtime.disable"}
 ; CHECK: [[META5]] = !{!"llvm.loop.estimated_trip_count", i32 250}
-; CHECK: [[PROF6]] = !{!"branch_weights", i32 1, i32 0}
+; CHECK: [[PROF6]] = !{!"branch_weights", i32 1, i32 1}
 ; CHECK: [[LOOP7]] = distinct !{[[LOOP7]], [[META3]], [[META8:![0-9]+]]}
-; CHECK: [[META8]] = !{!"llvm.loop.estimated_trip_count", i32 0}
+; CHECK: [[META8]] = !{!"llvm.loop.estimated_trip_count", i32 2}
 ; CHECK: [[LOOP9]] = distinct !{[[LOOP9]], [[META3]], [[META4]], [[META5]]}
-; CHECK: [[PROF10]] = !{!"branch_weights", i32 1, i32 1}
-; CHECK: [[LOOP11]] = distinct !{[[LOOP11]], [[META4]], [[META3]], [[META12:![0-9]+]]}
-; CHECK: [[META12]] = !{!"llvm.loop.estimated_trip_count", i32 2}
+; CHECK: [[LOOP10]] = distinct !{[[LOOP10]], [[META4]], [[META3]], [[META8]]}
 ;.
