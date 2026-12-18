@@ -1251,6 +1251,83 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
     R->eraseFromParent();
 }
 
+/// Returns true if the SCEV of \p Ptr matches the address computed by its
+/// defining recipes for all iterations up to the symbolic maximum
+/// backedge-taken count, including iterations past an early exit. SCEV may fold
+/// extends using no-wrap facts, e.g. from IR flags or assumes, which only hold
+/// for iterations the original loop executes.
+static bool isPtrSCEVValidUpToMaxBTC(VPValue *Ptr, Loop *TheLoop,
+                                     PredicatedScalarEvolution &PSE) {
+  ScalarEvolution &SE = *PSE.getSE();
+  const SCEV *MaxBTC = PSE.getSymbolicMaxBackedgeTakenCount();
+  if (isa<SCEVCouldNotCompute>(MaxBTC))
+    return false;
+  APInt MaxBTCVal = SE.getUnsignedRangeMax(MaxBTC);
+
+  // An AddRec Ext is the extend of a NarrowTy AddRec if all its values up to
+  // MaxBTC are in the range of the extend.
+  auto IsValidExtend = [&](const SCEV *Ext, Type *NarrowTy, bool Signed) {
+    if (SE.isLoopInvariant(Ext, TheLoop))
+      return true;
+    auto *AR = dyn_cast<SCEVAddRecExpr>(Ext);
+    if (!AR || AR->getLoop() != TheLoop)
+      return false;
+    auto *Step = dyn_cast<SCEVConstant>(AR->getStepRecurrence(SE));
+    if (!Step)
+      return false;
+    unsigned WideBW =
+        SE.getTypeSizeInBits(AR->getType()) + MaxBTCVal.getBitWidth() + 1;
+    ConstantRange Values =
+        SE.getSignedRange(AR->getStart())
+            .signExtend(WideBW)
+            .add(ConstantRange(Step->getAPInt().sext(WideBW))
+                     .multiply(ConstantRange(APInt::getZero(WideBW),
+                                             MaxBTCVal.zext(WideBW) + 1)));
+    ConstantRange Full = ConstantRange::getFull(SE.getTypeSizeInBits(NarrowTy));
+    return (Signed ? Full.signExtend(WideBW) : Full.zeroExtend(WideBW))
+        .contains(Values);
+  };
+
+  SmallVector<VPValue *> Worklist = {Ptr};
+  SmallPtrSet<VPValue *, 8> Visited;
+  while (!Worklist.empty()) {
+    VPValue *V = Worklist.pop_back_val();
+    VPRecipeBase *R = V->getDefiningRecipe();
+    if (!R || !Visited.insert(V).second || isa<VPWidenInductionRecipe>(R))
+      continue;
+
+    VPValue *Op;
+    Type *SrcElemTy;
+    ArrayRef<VPValue *> GEPOps;
+    if (match(V, m_ZExtOrSExt(m_VPValue(Op)))) {
+      if (!IsValidExtend(vputils::getSCEVExprForVPValue(V, PSE, TheLoop),
+                         Op->getScalarType(), match(V, m_SExt(m_VPValue()))))
+        return false;
+    } else if (match(V, m_GetElementPtr(SrcElemTy, GEPOps))) {
+      // GEP indices narrower than the index type are sign-extended.
+      Type *IdxTy = SE.getEffectiveSCEVType(V->getScalarType());
+      for (VPValue *Idx : drop_begin(GEPOps)) {
+        Type *NarrowTy = Idx->getScalarType();
+        if (SE.getTypeSizeInBits(NarrowTy) >= SE.getTypeSizeInBits(IdxTy))
+          continue;
+        const SCEV *IdxSCEV = vputils::getSCEVExprForVPValue(Idx, PSE, TheLoop);
+        if (isa<SCEVCouldNotCompute>(IdxSCEV) ||
+            !IsValidExtend(SE.getSignExtendExpr(IdxSCEV, IdxTy), NarrowTy,
+                           /*Signed=*/true))
+          return false;
+      }
+    } else if (!match(V, m_CombineOr(m_Add(m_VPValue(), m_VPValue()),
+                                     m_Sub(m_VPValue(), m_VPValue()),
+                                     m_Mul(m_VPValue(), m_VPValue()),
+                                     m_Shl(m_VPValue(), m_VPValue()),
+                                     m_Trunc(m_VPValue())))) {
+      return false;
+    }
+    append_range(Worklist, R->operands());
+  }
+  return true;
+}
+
 bool VPlanTransforms::areAllLoadsDereferenceable(VPBasicBlock *HeaderVPBB,
                                                  Loop *TheLoop,
                                                  PredicatedScalarEvolution &PSE,
@@ -1288,7 +1365,8 @@ bool VPlanTransforms::areAllLoadsDereferenceable(VPBasicBlock *HeaderVPBB,
       auto *Load = cast<LoadInst>(VPI->getUnderlyingValue());
       SmallVector<const SCEVPredicate *> Preds;
       if (isDereferenceableAndAlignedInLoop(PtrSCEV, Load->getAlign(), SizeSCEV,
-                                            TheLoop, SE, DT, AC, &Preds))
+                                            TheLoop, SE, DT, AC, &Preds) &&
+          isPtrSCEVValidUpToMaxBTC(Ptr, TheLoop, PSE))
         continue;
 
       return false;
