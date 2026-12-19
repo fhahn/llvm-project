@@ -615,7 +615,7 @@ public:
 
   /// Returns true if an artificially high cost for emulated masked memrefs
   /// should be used.
-  bool useEmulatedMaskMemRefHack(Instruction *I, ElementCount VF) const;
+  bool useEmulatedMaskMemRefHack(Instruction *I) const;
 
   /// Return the costs for our two available strategies for lowering a
   /// div/rem operation which requires speculating at least one lane.
@@ -638,7 +638,7 @@ public:
   /// Returns true if the target machine supports masked loads or stores
   /// for \p I's data type and alignment. The caller must ensure the access is
   /// consecutive or part of an interleave group.
-  bool isLegalMaskedLoadOrStore(Instruction *I, ElementCount VF) const;
+  bool isLegalMaskedLoadOrStore(Instruction *I) const;
 
   /// Returns true if the target machine supports gather or scatter for \p I's
   /// data type and alignment.
@@ -1906,7 +1906,7 @@ void LoopVectorizationCostModel::collectLoopScalars(ElementCount VF) {
 }
 
 bool LoopVectorizationCostModel::isLegalMaskedLoadOrStore(
-    Instruction *I, ElementCount VF) const {
+    Instruction *I) const {
   assert(isa<LoadInst>(I) || isa<StoreInst>(I));
   return Config.isLegalMaskedLoadOrStore(isa<LoadInst>(I), getLoadStoreType(I),
                                          getLoadStoreAlignment(I),
@@ -1945,7 +1945,7 @@ bool LoopVectorizationCostModel::isScalarWithPredication(Instruction *I,
     if (Legal->isCompressedLoadOrStore(I))
       return false; // We can't scalarize compressed loads/stores.
     bool IsConsecutive = Legal->isConsecutivePtr(ScalarTy, Ptr);
-    return !(IsConsecutive && isLegalMaskedLoadOrStore(I, VF)) &&
+    return !(IsConsecutive && isLegalMaskedLoadOrStore(I)) &&
            !isLegalGatherOrScatter(I, VF);
   }
   case Instruction::UDiv:
@@ -2172,7 +2172,7 @@ bool LoopVectorizationCostModel::interleavedAccessCanBeWidened(
   if (VF.isScalable() && NeedsMaskForGaps)
     return false;
 
-  return isLegalMaskedLoadOrStore(I, VF);
+  return isLegalMaskedLoadOrStore(I);
 }
 
 std::optional<LoopVectorizationCostModel::InstWidening>
@@ -3610,7 +3610,7 @@ LoopVectorizationPlanner::selectInterleaveCount(VPlan &Plan, ElementCount VF,
 }
 
 bool LoopVectorizationCostModel::useEmulatedMaskMemRefHack(
-    Instruction *I, ElementCount VF) const {
+    Instruction *I) const {
   // TODO: Cost model for emulated masked load/store is completely
   // broken. This hack guides the cost model to use an artificially
   // high enough value to practically disable vectorization with such
@@ -3652,7 +3652,7 @@ void LoopVectorizationCostModel::collectInstsToScalarize(ElementCount VF) {
         // 3. Emulated masked memrefs, if a hacked cost is needed.
         // 4. Compressed loads/stores (which do not support scalarization)
         if (!isScalarAfterVectorization(&I, VF) && !VF.isScalable() &&
-            !useEmulatedMaskMemRefHack(&I, VF) &&
+            !useEmulatedMaskMemRefHack(&I) &&
             !Legal->isCompressedLoadOrStore(&I) &&
             computePredInstDiscount(&I, ScalarCosts, VF) >= 0) {
           for (const auto &[I, IC] : ScalarCosts)
@@ -3897,7 +3897,7 @@ LoopVectorizationCostModel::getMemInstScalarizationCost(Instruction *I,
         /*Insert=*/false, /*Extract=*/true, Config.CostKind);
     Cost += TTI.getCFInstrCost(Instruction::CondBr, Config.CostKind);
 
-    if (useEmulatedMaskMemRefHack(I, VF))
+    if (useEmulatedMaskMemRefHack(I))
       // Artificially setting to a high enough value to practically disable
       // vectorization with such operations.
       Cost = 3000000;
