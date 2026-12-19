@@ -1058,17 +1058,11 @@ static VPValue *tryToComputeEndValueForInduction(VPWidenInductionRecipe *WideIV,
 }
 
 /// Attempts to optimize the induction variable exit values for users in the
-/// exit block coming from the latch in the original scalar loop.
-static VPValue *
-optimizeLatchExitInductionUser(VPlan &Plan, VPValue *Op,
-                               DenseMap<VPValue *, VPValue *> &EndValues,
-                               PredicatedScalarEvolution &PSE) {
-  VPValue *Incoming;
-  if (!match(Op, m_CombineOr(m_ExtractLastLaneOfLastPart(m_VPValue(Incoming)),
-                             m_ExtractLane(m_LastActiveLane(m_HeaderMask()),
-                                           m_VPValue(Incoming)))))
-    return nullptr;
-
+/// exit block coming from the latch in the original scalar loop. \p ExtractR
+/// extracts the exiting value \p Incoming from the last vector iteration.
+static VPValue *optimizeLatchExitInductionUser(
+    VPlan &Plan, VPInstruction *ExtractR, VPValue *Incoming,
+    DenseMap<VPValue *, VPValue *> &EndValues, PredicatedScalarEvolution &PSE) {
   VPWidenInductionRecipe *WideIV = getOptimizableIVOf(Incoming, PSE);
   if (!WideIV)
     return nullptr;
@@ -1083,7 +1077,6 @@ optimizeLatchExitInductionUser(VPlan &Plan, VPValue *Op,
     return EndValue;
 
   // Otherwise, subtract the step from the EndValue.
-  auto *ExtractR = cast<VPInstruction>(Op);
   VPBuilder B(ExtractR);
   VPValue *Step = WideIV->getStepValue();
   Type *ScalarTy = WideIV->getScalarType();
@@ -1107,23 +1100,15 @@ optimizeLatchExitInductionUser(VPlan &Plan, VPValue *Op,
   return nullptr;
 }
 
-static VPValue *optimizeLatchExitIVUserViaSCEV(VPlan &Plan, VPValue *Op,
-                                               PredicatedScalarEvolution &PSE,
-                                               VPValue *ResumeTC,
-                                               const Loop *L) {
-  VPValue *Incoming;
-  if (!match(Op, m_CombineOr(m_ExtractLastLaneOfLastPart(m_VPValue(Incoming)),
-                             m_ExtractLane(m_LastActiveLane(m_HeaderMask()),
-                                           m_VPValue(Incoming)))))
-    return nullptr;
-
+static VPValue *optimizeLatchExitIVUserViaSCEV(
+    VPlan &Plan, VPInstruction *ExtractR, VPValue *Incoming,
+    PredicatedScalarEvolution &PSE, VPValue *ResumeTC, const Loop *L) {
   const SCEV *IncomingSCEV = vputils::getSCEVExprForVPValue(Incoming, PSE, L);
   const SCEV *Start, *Step;
   if (!match(IncomingSCEV, m_scev_AffineAddRec(m_SCEV(Start), m_SCEV(Step),
                                                m_SpecificLoop(L))))
     return nullptr;
 
-  auto *ExtractR = cast<VPInstruction>(Op);
   DebugLoc DL = ExtractR->getDebugLoc();
   VPBuilder Builder(ExtractR);
   VPSCEVExpander Expander(Builder, *PSE.getSE(), DL);
@@ -1176,15 +1161,22 @@ void VPlanTransforms::optimizeInductionLiveOutUsers(
     for (VPIRPhi &ExitIRI : map_range(ExitVPBB->phis(), CastTo<VPIRPhi>)) {
       for (auto [Idx, PredVPBB] : enumerate(ExitVPBB->getPredecessors())) {
         VPValue *Escape = nullptr;
+        VPValue *Op = ExitIRI.getOperand(Idx);
         if (PredVPBB == MiddleVPBB) {
-          Escape = optimizeLatchExitInductionUser(Plan, ExitIRI.getOperand(Idx),
-                                                  EndValues, PSE);
-          if (!Escape)
-            Escape = optimizeLatchExitIVUserViaSCEV(
-                Plan, ExitIRI.getOperand(Idx), PSE, ResumeTC, L);
+          VPValue *Incoming;
+          if (match(Op, m_CombineOr(
+                            m_ExtractLastLaneOfLastPart(m_VPValue(Incoming)),
+                            m_ExtractLane(m_LastActiveLane(m_HeaderMask()),
+                                          m_VPValue(Incoming))))) {
+            auto *ExtractR = cast<VPInstruction>(Op);
+            Escape = optimizeLatchExitInductionUser(Plan, ExtractR, Incoming,
+                                                    EndValues, PSE);
+            if (!Escape)
+              Escape = optimizeLatchExitIVUserViaSCEV(Plan, ExtractR, Incoming,
+                                                      PSE, ResumeTC, L);
+          }
         } else {
-          Escape = optimizeEarlyExitInductionUser(Plan, ExitIRI.getOperand(Idx),
-                                                  PSE);
+          Escape = optimizeEarlyExitInductionUser(Plan, Op, PSE);
         }
         if (Escape)
           ExitIRI.setOperand(Idx, Escape);
@@ -2169,6 +2161,25 @@ static bool optimizeVectorInductionWidthForTCAndVFUF(VPlan &Plan,
   return MadeChange;
 }
 
+/// Return true if \p Pred is known to hold between the vector trip count of
+/// \p Plan and \p BestVF * \p BestUF. The vector trip count is not always
+/// available as SCEV, in which case the original trip count is used instead.
+static bool isVectorTripCountKnownPredicate(CmpInst::Predicate Pred,
+                                            VPlan &Plan, ElementCount BestVF,
+                                            unsigned BestUF,
+                                            PredicatedScalarEvolution &PSE) {
+  const SCEV *VectorTripCount =
+      vputils::getSCEVExprForVPValue(&Plan.getVectorTripCount(), PSE);
+  if (isa<SCEVCouldNotCompute>(VectorTripCount))
+    VectorTripCount = vputils::getSCEVExprForVPValue(Plan.getTripCount(), PSE);
+  assert(!isa<SCEVCouldNotCompute>(VectorTripCount) &&
+         "Trip count SCEV must be computable");
+  ScalarEvolution &SE = *PSE.getSE();
+  ElementCount NumElements = BestVF * BestUF;
+  const SCEV *C = SE.getElementCount(VectorTripCount->getType(), NumElements);
+  return SE.isKnownPredicate(Pred, VectorTripCount, C);
+}
+
 /// Return true if \p Cond is known to be true for given \p BestVF and \p
 /// BestUF.
 static bool isConditionTrueViaVFAndUF(VPValue *Cond, VPlan &Plan,
@@ -2187,20 +2198,11 @@ static bool isConditionTrueViaVFAndUF(VPValue *Cond, VPlan &Plan,
                        m_Specific(&Plan.getVectorTripCount()))))
     return false;
 
-  // The compare checks CanIV + VFxUF == vector trip count. The vector trip
-  // count is not conveniently available as SCEV so far, so we compare directly
-  // against the original trip count. This is stricter than necessary, as we
-  // will only return true if the trip count == vector trip count.
-  const SCEV *VectorTripCount =
-      vputils::getSCEVExprForVPValue(&Plan.getVectorTripCount(), PSE);
-  if (isa<SCEVCouldNotCompute>(VectorTripCount))
-    VectorTripCount = vputils::getSCEVExprForVPValue(Plan.getTripCount(), PSE);
-  assert(!isa<SCEVCouldNotCompute>(VectorTripCount) &&
-         "Trip count SCEV must be computable");
-  ScalarEvolution &SE = *PSE.getSE();
-  ElementCount NumElements = BestVF * BestUF;
-  const SCEV *C = SE.getElementCount(VectorTripCount->getType(), NumElements);
-  return SE.isKnownPredicate(CmpInst::ICMP_EQ, VectorTripCount, C);
+  // The compare checks CanIV + VFxUF == vector trip count. When falling back
+  // to the original trip count, this is stricter than necessary, as we will
+  // only return true if the trip count == vector trip count.
+  return isVectorTripCountKnownPredicate(CmpInst::ICMP_EQ, Plan, BestVF, BestUF,
+                                         PSE);
 }
 
 // Replaces ExtractVectorForPart instructions with ICMP when the VF is scalar
@@ -2283,17 +2285,8 @@ static bool simplifyBranchConditionForVFAndUF(VPlan &Plan, ElementCount BestVF,
     // Try to simplify the branch condition if VectorTC <= VF * UF when the
     // latch terminator is BranchOnCount or
     // BranchOnCond(Not(ExtractVectorForPart(WideActiveLaneMask), 0))
-    const SCEV *VectorTripCount =
-        vputils::getSCEVExprForVPValue(&Plan.getVectorTripCount(), PSE);
-    if (isa<SCEVCouldNotCompute>(VectorTripCount))
-      VectorTripCount =
-          vputils::getSCEVExprForVPValue(Plan.getTripCount(), PSE);
-    assert(!isa<SCEVCouldNotCompute>(VectorTripCount) &&
-           "Trip count SCEV must be computable");
-    ScalarEvolution &SE = *PSE.getSE();
-    ElementCount NumElements = BestVF * BestUF;
-    const SCEV *C = SE.getElementCount(VectorTripCount->getType(), NumElements);
-    if (!SE.isKnownPredicate(CmpInst::ICMP_ULE, VectorTripCount, C))
+    if (!isVectorTripCountKnownPredicate(CmpInst::ICMP_ULE, Plan, BestVF,
+                                         BestUF, PSE))
       return false;
   } else if (!Cond ||
              !isConditionTrueViaVFAndUF(Cond, Plan, BestVF, BestUF, PSE)) {
