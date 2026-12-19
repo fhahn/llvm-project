@@ -3954,6 +3954,35 @@ static bool canFoldOuterExtendIntoMul(VPWidenRecipe *Mul) {
   return ExtKind == ExtendKind::PR_SignExtend && Mul->hasNoSignedWrap();
 }
 
+/// If \p Mul is mul(ExtA, C), where ExtA is a widened zext or sext and the
+/// constant C can be extended safely from ExtA's source type, replace C with
+/// ext(trunc(C)) and return the new extend. This creates two uniform extends
+/// that can more easily be matched by the reduction bundling code. Otherwise
+/// return nullptr.
+static VPWidenCastRecipe *extendConstantMulOperand(VPSingleDefRecipe *Mul) {
+  const APInt *Const;
+  if (!match(Mul, m_Mul(m_Isa<VPWidenCastRecipe>(m_ZExtOrSExt(m_VPValue())),
+                        m_APInt(Const))))
+    return nullptr;
+  auto *ExtA = cast<VPWidenCastRecipe>(Mul->getOperand(0));
+  Type *NarrowTy = ExtA->getOperand(0)->getScalarType();
+  Instruction::CastOps ExtOpc = ExtA->getOpcode();
+  if (!llvm::canConstantBeExtended(Const, NarrowTy,
+                                   TTI::getPartialReductionExtendKind(ExtOpc)))
+    return nullptr;
+  // The truncate ensures that the type of each extended operand is the same,
+  // and it's been proven that the constant can be extended from NarrowTy
+  // safely. Necessary since ExtA's extended operand would be e.g. an i8, while
+  // the const will likely be an i32. This will be elided by later
+  // optimisations.
+  VPBuilder Builder(Mul);
+  auto *Trunc = Builder.createWidenCast(Instruction::CastOps::Trunc,
+                                        Mul->getOperand(1), NarrowTy);
+  auto *ExtB = Builder.createWidenCast(ExtOpc, Trunc, ExtA->getScalarType());
+  Mul->setOperand(1, ExtB);
+  return ExtB;
+}
+
 /// This function tries convert extended in-loop reductions to
 /// VPExpressionRecipe and clamp the \p Range if it is beneficial
 /// and valid. The created VPExpressionRecipe must be decomposed to its
@@ -4030,37 +4059,6 @@ tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
     VecOp = Tmp;
   }
 
-  // If ValB is a constant and can be safely extended, truncate it to the same
-  // type as ExtA's operand, then extend it to the same type as ExtA. This
-  // creates two uniform extends that can more easily be matched by the rest of
-  // the bundling code. The ExtB reference, ValB and operand 1 of Mul are all
-  // replaced with the new extend of the constant.
-  auto ExtendAndReplaceConstantOp = [](VPWidenCastRecipe *ExtA,
-                                       VPWidenCastRecipe *&ExtB, VPValue *&ValB,
-                                       VPWidenRecipe *Mul) {
-    if (!ExtA || ExtB || !isa<VPIRValue>(ValB) ||
-        !match(ExtA, m_ZExtOrSExt(m_VPValue())))
-      return;
-    Type *NarrowTy = ExtA->getOperand(0)->getScalarType();
-    Instruction::CastOps ExtOpc = ExtA->getOpcode();
-    const APInt *Const;
-    if (!match(ValB, m_APInt(Const)) ||
-        !llvm::canConstantBeExtended(
-            Const, NarrowTy, TTI::getPartialReductionExtendKind(ExtOpc)))
-      return;
-    // The truncate ensures that the type of each extended operand is the
-    // same, and it's been proven that the constant can be extended from
-    // NarrowTy safely. Necessary since ExtA's extended operand would be
-    // e.g. an i8, while the const will likely be an i32. This will be
-    // elided by later optimisations.
-    VPBuilder Builder(Mul);
-    auto *Trunc =
-        Builder.createWidenCast(Instruction::CastOps::Trunc, ValB, NarrowTy);
-    Type *WideTy = ExtA->getScalarType();
-    ValB = ExtB = Builder.createWidenCast(ExtOpc, Trunc, WideTy);
-    Mul->setOperand(1, ExtB);
-  };
-
   // Try to match reduce.add(mul(...)).
   if (match(VecOp, m_Mul(m_VPValue(A), m_VPValue(B)))) {
     auto *RecipeA = dyn_cast<VPWidenCastRecipe>(A);
@@ -4068,7 +4066,8 @@ tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
     auto *Mul = cast<VPWidenRecipe>(VecOp);
 
     // Convert reduce.add(mul(ext, const)) to reduce.add(mul(ext, ext(const)))
-    ExtendAndReplaceConstantOp(RecipeA, RecipeB, B, Mul);
+    if (!RecipeB)
+      RecipeB = extendConstantMulOperand(Mul);
 
     // Match reduce.add/sub(mul(ext, ext)).
     if (RecipeA && RecipeB && match(RecipeA, m_ZExtOrSExt(m_VPValue())) &&
@@ -4097,7 +4096,8 @@ tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
 
     // reduce.add(ext(mul(ext, const)))
     // -> reduce.add(ext(mul(ext, ext(const))))
-    ExtendAndReplaceConstantOp(Ext0, Ext1, B, Mul);
+    if (!Ext1)
+      Ext1 = extendConstantMulOperand(Mul);
 
     // reduce.add(ext(mul(ext(A), ext(B))))
     // -> reduce.add(mul(wider_ext(A), wider_ext(B)))
@@ -5321,23 +5321,8 @@ static VPSingleDefRecipe *
 optimizeExtendsForPartialReduction(VPSingleDefRecipe *Op) {
   // reduce.add(mul(ext(A), C))
   // -> reduce.add(mul(ext(A), ext(trunc(C))))
-  const APInt *Const;
-  if (match(Op, m_Mul(m_ZExtOrSExt(m_VPValue()), m_APInt(Const)))) {
-    auto *ExtA = cast<VPWidenCastRecipe>(Op->getOperand(0));
-    Instruction::CastOps ExtOpc = ExtA->getOpcode();
-    Type *NarrowTy = ExtA->getOperand(0)->getScalarType();
-    if (!Op->hasOneUse() ||
-        !llvm::canConstantBeExtended(
-            Const, NarrowTy, TTI::getPartialReductionExtendKind(ExtOpc)))
-      return Op;
-
-    VPBuilder Builder(Op);
-    auto *Trunc = Builder.createWidenCast(Instruction::CastOps::Trunc,
-                                          Op->getOperand(1), NarrowTy);
-    Type *WideTy = ExtA->getScalarType();
-    Op->setOperand(1, Builder.createWidenCast(ExtOpc, Trunc, WideTy));
+  if (Op->hasOneUse() && extendConstantMulOperand(Op))
     return Op;
-  }
 
   // reduce.add(abs(sub(ext(A), ext(B))))
   // -> reduce.add(ext(absolute-difference(A, B)))
