@@ -436,24 +436,17 @@ void UnrollState::unrollBlock(VPBlockBase *VPB) {
     if (ToSkip.contains(&R) || isa<VPIRInstruction>(&R))
       continue;
 
-    // Add all VPValues for all parts to AnyOf, FirstActiveLaneMask and
-    // ComputeReductionResult which combine all parts to compute the final
-    // value.
+    // Add all VPValues for all parts to AnyOf, FirstActiveLaneMask,
+    // ComputeReductionResult and ExtractLane which combine all parts to compute
+    // the final value.
     VPValue *Op1;
     if (match(&R, m_VPInstruction<VPInstruction::AnyOf>(m_VPValue(Op1))) ||
         match(&R,
               m_VPInstruction<VPInstruction::ConcatVectors>(m_VPValue(Op1))) ||
         match(&R, m_FirstActiveLane(m_VPValue(Op1))) ||
         match(&R, m_LastActiveLane(m_VPValue(Op1))) ||
-        match(&R, m_ComputeReductionResult(m_VPValue(Op1)))) {
-      auto *VPI = cast<VPInstruction>(&R);
-      addUniformForAllParts(VPI);
-      for (unsigned Part = 1; Part != UF; ++Part)
-        VPI->addOperand(getValueForPart(Op1, Part));
-      continue;
-    }
-    VPValue *Op0;
-    if (match(&R, m_ExtractLane(m_VPValue(Op0), m_VPValue(Op1)))) {
+        match(&R, m_ComputeReductionResult(m_VPValue(Op1))) ||
+        match(&R, m_ExtractLane(m_VPValue(), m_VPValue(Op1)))) {
       auto *VPI = cast<VPInstruction>(&R);
       addUniformForAllParts(VPI);
       for (unsigned Part = 1; Part != UF; ++Part)
@@ -473,6 +466,7 @@ void UnrollState::unrollBlock(VPBlockBase *VPB) {
       continue;
     }
 
+    VPValue *Op0;
     if (Plan.hasScalarVFOnly()) {
       if (match(&R, m_ExtractLastPart(m_VPValue(Op0))) ||
           match(&R, m_ExtractPenultimateElement(m_VPValue(Op0)))) {
