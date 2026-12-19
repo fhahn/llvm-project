@@ -1548,12 +1548,15 @@ bool LoopVectorizationLegality::canVectorizeWithIfConvert() {
       };
       // Pass the Predicates pointer to isDereferenceableAndAlignedInLoop so
       // that it will consider loops that need guarding by SCEV checks. The
-      // vectoriser will generate these checks if we decide to vectorise.
+      // predicates are added to PSE, so the vectoriser will generate these
+      // checks if we decide to vectorise.
       if (LI && !LI->getType()->isVectorTy() && !mustSuppressSpeculation(*LI) &&
           CanSpeculatePointerOp(LI->getPointerOperand()) &&
           isDereferenceableAndAlignedInLoop(LI, TheLoop, SE, *DT, AC,
-                                            &Predicates))
+                                            &Predicates)) {
         RecordSafeAccess(*LI);
+        PSE.addPredicates(Predicates);
+      }
       Predicates.clear();
     }
   }
@@ -1776,10 +1779,10 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
     } else
       CountableExitingBlocks.push_back(BB);
   }
-  // We can safely ignore the predicates here because when vectorizing the loop
-  // the PredicatatedScalarEvolution class will keep track of all predicates
-  // for each exiting block anyway. This happens when calling
-  // PSE.getSymbolicMaxBackedgeTakenCount() below.
+  // We can safely ignore the exit count predicates here and for the latch
+  // below, because the predicates of all exiting blocks are added to PSE when
+  // calling PSE.getSymbolicMaxBackedgeTakenCount() at the end. Predicates
+  // needed for dereferenceability are added to PSE explicitly.
   Predicates.clear();
 
   if (UncountableExitingBlocks.empty()) {
@@ -1867,6 +1870,7 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
           "NonReadOnlyEarlyExitLoop", ORE, TheLoop);
       return false;
     }
+    PSE.addPredicates(Predicates);
   } else {
     // Check all uncountable exiting blocks for movable loads.
     for (BasicBlock *ExitingBB : UncountableExitingBlocks) {
