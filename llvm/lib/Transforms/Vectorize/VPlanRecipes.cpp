@@ -4267,10 +4267,6 @@ static const SCEV *getAddressAccessSCEV(const VPValue *Ptr,
 InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
                                                VPCostContext &Ctx) const {
   Instruction *UI = cast<Instruction>(getUnderlyingValue());
-  // VPReplicateRecipe may be cloned as part of an existing VPlan-to-VPlan
-  // transform, avoid computing their cost multiple times for now.
-  Ctx.SkipCostComputation.insert(UI);
-
   if (VF.isScalable() && !isSingleScalar())
     return InstructionCost::getInvalid();
 
