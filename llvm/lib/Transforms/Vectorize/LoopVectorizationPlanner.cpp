@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "LoopVectorizationPlanner.h"
+#include "VPlanPatternMatch.h"
 #include "VPlanUtils.h"
 #include "VectorizeOptions.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -862,11 +863,21 @@ static bool hasUnsupportedHeaderPhiRecipe(VPlan &Plan) {
             return true;
           // TODO: Add support for FindIV reductions with sunk expressions: the
           // resume value from the main loop is in expression domain (e.g.,
-          // mul(ReducedIV, 3)), but the epilogue tracks raw IV values. A sunk
-          // expression is identified by a non-VPInstruction user of
-          // ComputeReductionResult.
-          if (RecurrenceDescriptor::isFindIVRecurrenceKind(Kind))
-            return RedPhi->isExpressionSunk();
+          // mul(ReducedIV, 3)), but the epilogue tracks raw IV values. The
+          // epilogue supports resuming from the reduction result directly or
+          // from a sentinel-based FindIV result selecting it.
+          if (RecurrenceDescriptor::isFindIVRecurrenceKind(Kind)) {
+            using namespace VPlanPatternMatch;
+            auto *RdxResult = vputils::findUserRecursively<VPInstruction>(
+                RedPhi->getBackedgeValue(),
+                match_fn(m_ComputeReductionResult(m_VPValue())));
+            return none_of(RdxResult->users(), [RdxResult](VPUser *U) {
+              return isa<VPPhi>(U) ||
+                     match(U, m_FindIVResult(
+                                  m_Specific(RdxResult->getOperand(0)),
+                                  m_VPValue()));
+            });
+          }
           return false;
         }
         default:
