@@ -228,7 +228,8 @@ struct VPCostContext {
   /// \p Freq should be divided by.
   uint64_t getCostDivisor(std::optional<VPExecutionFrequency> Freq) const;
 
-  /// Returns true if \p I is known to be scalarized at \p VF.
+  /// Returns true if \p I is uniform, forced to be scalar or profitable to
+  /// scalarize at \p VF.
   bool willBeScalarized(Instruction *I, ElementCount VF) const;
 
   /// Returns true if the vector loop body of \p Plan is known to execute at

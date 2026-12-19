@@ -5150,8 +5150,7 @@ bool VPCostContext::skipCostComputation(Instruction *UI, bool IsVector) const {
 }
 
 bool VPCostContext::willBeScalarized(Instruction *I, ElementCount VF) const {
-  return CM.isScalarWithPredication(I, VF) ||
-         CM.isUniformAfterVectorization(I, VF) || CM.isForcedScalar(I, VF) ||
+  return CM.isUniformAfterVectorization(I, VF) || CM.isForcedScalar(I, VF) ||
          (VF.isVector() && CM.isProfitableToScalarize(I, VF));
 }
 

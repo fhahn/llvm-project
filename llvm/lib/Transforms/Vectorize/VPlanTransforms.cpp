@@ -6303,7 +6303,9 @@ static CallWideningDecision decideCallWidening(VPInstruction &VPI,
                                                VPCostContext &CostCtx) {
   auto *CI = cast<CallInst>(VPI.getUnderlyingInstr());
 
-  // Scalar VFs and calls forced or known to scalarize always replicate.
+  // Scalar VFs and calls forced or known to scalarize always replicate. Calls
+  // that are scalar with predication, i.e. without a vector intrinsic or a
+  // vector variant with a suitable mask, are scalarized below.
   if (VF.isScalar() || CostCtx.willBeScalarized(CI, VF))
     return CallWideningDecision::KindTy::Scalarize;
 
