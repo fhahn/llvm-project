@@ -7546,11 +7546,15 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   if (IsInnerLoop && ORE->allowExtraAnalysis(LV_NAME))
     LVP.emitInvalidCostRemarks();
 
-  assert((IsInnerLoop || !LVP.getCostModel().maskPartialAliasing()) &&
+  // The selected plan is alias-masked iff it contains the incoming alias-mask,
+  // which is what VPlan execution keys off as well.
+  bool UsesAliasMask =
+      BestPlanPtr && vputils::findIncomingAliasMask(*BestPlanPtr);
+  assert((IsInnerLoop || !UsesAliasMask) &&
          "Did not expect to alias-mask outer loop");
 
   GeneratedRTChecks Checks(Opts, PSE, DT, LI, TTI, Config.CostKind,
-                           LVP.getCostModel().maskPartialAliasing());
+                           UsesAliasMask);
   if (LVP.hasPlanWithVF(VF.Width)) {
     // Select the interleave count. Outer loops are not interleaved.
     if (IsInnerLoop)
@@ -7680,7 +7684,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   // Override IC if user provided an interleave count.
   IC = UserIC > 0 ? UserIC : IC;
 
-  if (LVP.getCostModel().maskPartialAliasing()) {
+  if (UsesAliasMask) {
     LLVM_DEBUG(
         dbgs()
         << "LV: Not interleaving due to partial aliasing vectorization.\n");
