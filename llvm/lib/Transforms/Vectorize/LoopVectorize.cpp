@@ -6118,8 +6118,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
   // Add surviving induction predicates to PSE and check constraints.
   bool ForceVectorization =
       Config.getHints().getForce() == LoopVectorizeHints::FK_Enabled;
-  bool OptForSize = !ForceVectorization &&
-                    CM->EpilogueLoweringStatus == CM_EpilogueNotAllowedOptSize;
+  bool OptForSize = !ForceVectorization && Config.OptForSize;
   unsigned SCEVCheckThreshold = ForceVectorization
                                     ? Opts.pragma_vectorize_scev_check_threshold
                                     : Opts.vectorize_scev_check_threshold;
