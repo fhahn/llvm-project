@@ -4596,8 +4596,9 @@ InstructionCost VPWidenMemoryRecipe::computeCost(ElementCount VF,
 
   InstructionCost Cost = 0;
   if (IsMasked) {
-    unsigned IID = isa<VPWidenLoadRecipe>(R) ? Intrinsic::masked_load
-                                             : Intrinsic::masked_store;
+    unsigned IID = isa<VPWidenLoadRecipe, VPWidenLoadEVLRecipe>(R)
+                       ? Intrinsic::masked_load
+                       : Intrinsic::masked_store;
     Cost += Ctx.TTI.getMemIntrinsicInstrCost(
         MemIntrinsicCostAttributes(IID, Ty, Alignment, AS), Ctx.CostKind);
   } else {
@@ -5227,7 +5228,7 @@ InstructionCost VPInterleaveBase::computeCost(ElementCount VF,
   Instruction *InsertPos = getInsertPos();
   // Find the VPValue index of the interleave group. We need to skip gaps.
   unsigned InsertPosIdx = 0;
-  for (unsigned Idx = 0; IG->getFactor(); ++Idx)
+  for (unsigned Idx = 0; Idx < IG->getFactor(); ++Idx)
     if (auto *Member = IG->getMember(Idx)) {
       if (Member == InsertPos)
         break;
