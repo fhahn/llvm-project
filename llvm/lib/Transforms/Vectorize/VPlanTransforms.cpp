@@ -4557,12 +4557,17 @@ canNarrowOps(ArrayRef<VPValue *> Ops, bool IsScalable,
 
   // The first member is narrowed in place using the other members' operands.
   // Bail out if a value is the first member of one list and also part of a
-  // different list.
+  // different list. Each lane of a narrowed freeze is frozen separately, so a
+  // freeze must also not be in multiple lanes, unless it is in all lanes.
+  bool IsFreeze = vputils::getOpcode(WideMember0) == Instruction::Freeze;
   for (VPValue *V : Ops) {
+    if (IsFreeze && count(Ops, V) != 1 && !all_equal(Ops))
+      return false;
     if (V->isDefinedOutsideLoopRegions())
       continue;
     auto [It, Inserted] = FirstMembersOf.try_emplace(V, Ops);
-    if (!Inserted && (It->second.front() == V || V == WideMember0) &&
+    if (!Inserted &&
+        (It->second.front() == V || V == WideMember0 || IsFreeze) &&
         !equal(It->second, Ops))
       return false;
   }
@@ -4678,6 +4683,17 @@ static VPValue *narrowInterleaveGroupOp(ArrayRef<VPValue *> Members,
         OpsI.push_back(Member->getDefiningRecipe()->getOperand(Idx));
       WideMember0->setOperand(
           Idx, narrowInterleaveGroupOp(OpsI, NarrowedOps, Preheader));
+    }
+    // A freeze in all lanes must be frozen once, so that all lanes agree.
+    if (vputils::getOpcode(WideMember0) == Instruction::Freeze &&
+        all_equal(Members)) {
+      auto *Freeze = VPBuilder::createSingleScalarOp(
+          Instruction::Freeze, WideMember0->getOperand(0), /*Mask=*/nullptr,
+          *WideMember0, getMetadataOf(WideMember0), WideMember0->getDebugLoc(),
+          WideMember0->getScalarType(), WideMember0->getUnderlyingInstr());
+      Freeze->insertBefore(WideMember0);
+      WideMember0->replaceAllUsesWith(Freeze);
+      return Freeze;
     }
     return V;
   }
