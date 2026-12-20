@@ -656,3 +656,320 @@ loop:
 exit:
   ret void
 }
+
+; %fr is uniform, but may be poison. The store to the uniform address and the
+; wide store must see the same frozen value.
+define void @narrow_freeze_of_uniform_with_wide_user(ptr noalias %dst, ptr noalias %q, i32 %x, i32 %y) {
+; VF4IC1-LABEL: define void @narrow_freeze_of_uniform_with_wide_user(
+; VF4IC1-SAME: ptr noalias [[DST:%.*]], ptr noalias [[Q:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; VF4IC1-NEXT:  [[ENTRY:.*:]]
+; VF4IC1-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF4IC1:       [[VECTOR_PH]]:
+; VF4IC1-NEXT:    [[TMP0:%.*]] = shl nuw i32 [[X]], [[Y]]
+; VF4IC1-NEXT:    [[TMP1:%.*]] = freeze i32 [[TMP0]]
+; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[TMP1]], i64 0
+; VF4IC1-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; VF4IC1-NEXT:    [[TMP2:%.*]] = add i32 [[TMP1]], 1
+; VF4IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF4IC1:       [[VECTOR_BODY]]:
+; VF4IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF4IC1-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; VF4IC1-NEXT:    store <4 x i32> [[BROADCAST_SPLAT]], ptr [[TMP3]], align 4
+; VF4IC1-NEXT:    store i32 [[TMP2]], ptr [[Q]], align 4
+; VF4IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF4IC1-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; VF4IC1-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; VF4IC1:       [[MIDDLE_BLOCK]]:
+; VF4IC1-NEXT:    br label %[[EXIT:.*]]
+; VF4IC1:       [[EXIT]]:
+; VF4IC1-NEXT:    ret void
+;
+; VF2IC2-LABEL: define void @narrow_freeze_of_uniform_with_wide_user(
+; VF2IC2-SAME: ptr noalias [[DST:%.*]], ptr noalias [[Q:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; VF2IC2-NEXT:  [[ENTRY:.*:]]
+; VF2IC2-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF2IC2:       [[VECTOR_PH]]:
+; VF2IC2-NEXT:    [[TMP0:%.*]] = shl nuw i32 [[X]], [[Y]]
+; VF2IC2-NEXT:    [[TMP1:%.*]] = freeze i32 [[TMP0]]
+; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i32> poison, i32 [[TMP1]], i64 0
+; VF2IC2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i32> [[BROADCAST_SPLATINSERT]], <2 x i32> poison, <2 x i32> zeroinitializer
+; VF2IC2-NEXT:    [[TMP2:%.*]] = add i32 [[TMP1]], 1
+; VF2IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF2IC2:       [[VECTOR_BODY]]:
+; VF2IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF2IC2-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; VF2IC2-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP3]], i64 8
+; VF2IC2-NEXT:    store <2 x i32> [[BROADCAST_SPLAT]], ptr [[TMP3]], align 4
+; VF2IC2-NEXT:    store <2 x i32> [[BROADCAST_SPLAT]], ptr [[TMP4]], align 4
+; VF2IC2-NEXT:    store i32 [[TMP2]], ptr [[Q]], align 4
+; VF2IC2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF2IC2-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; VF2IC2-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; VF2IC2:       [[MIDDLE_BLOCK]]:
+; VF2IC2-NEXT:    br label %[[EXIT:.*]]
+; VF2IC2:       [[EXIT]]:
+; VF2IC2-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %s = shl nuw i32 %x, %y
+  %fr = freeze i32 %s
+  %gep = getelementptr i32, ptr %dst, i64 %iv
+  store i32 %fr, ptr %gep, align 4
+  %add = add i32 %fr, 1
+  store i32 %add, ptr %q, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 100
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The early-exit live-out of %fr.and must be the value of the exiting lane.
+define i32 @narrow_freeze_of_uniform_early_exit_live_out(ptr noalias align 4 dereferenceable(400) %a, i32 %x, i32 %y) {
+; VF4IC1-LABEL: define i32 @narrow_freeze_of_uniform_early_exit_live_out(
+; VF4IC1-SAME: ptr noalias align 4 dereferenceable(400) [[A:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; VF4IC1-NEXT:  [[ENTRY:.*:]]
+; VF4IC1-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF4IC1:       [[VECTOR_PH]]:
+; VF4IC1-NEXT:    [[TMP0:%.*]] = shl nuw i32 [[X]], [[Y]]
+; VF4IC1-NEXT:    [[TMP1:%.*]] = freeze i32 [[TMP0]]
+; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[TMP1]], i64 0
+; VF4IC1-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; VF4IC1-NEXT:    [[TMP2:%.*]] = and <4 x i32> [[BROADCAST_SPLAT]], splat (i32 3)
+; VF4IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF4IC1:       [[VECTOR_BODY]]:
+; VF4IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
+; VF4IC1-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
+; VF4IC1-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP3]], align 4
+; VF4IC1-NEXT:    [[TMP4:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD]], [[TMP2]]
+; VF4IC1-NEXT:    [[TMP5:%.*]] = freeze <4 x i1> [[TMP4]]
+; VF4IC1-NEXT:    [[TMP6:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP5]])
+; VF4IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF4IC1-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; VF4IC1-NEXT:    br i1 [[TMP6]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; VF4IC1:       [[VECTOR_BODY_INTERIM]]:
+; VF4IC1-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP11:![0-9]+]]
+; VF4IC1:       [[MIDDLE_BLOCK]]:
+; VF4IC1-NEXT:    br label %[[EXIT:.*]]
+; VF4IC1:       [[VECTOR_EARLY_EXIT]]:
+; VF4IC1-NEXT:    [[FIRST_ACTIVE_LANE:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP5]], i1 false)
+; VF4IC1-NEXT:    [[TMP8:%.*]] = extractelement <4 x i32> [[WIDE_LOAD]], i64 [[FIRST_ACTIVE_LANE]]
+; VF4IC1-NEXT:    [[TMP9:%.*]] = extractelement <4 x i32> [[TMP2]], i64 0
+; VF4IC1-NEXT:    br label %[[EARLY_EXIT:.*]]
+; VF4IC1:       [[EARLY_EXIT]]:
+; VF4IC1-NEXT:    [[SUB:%.*]] = sub i32 [[TMP9]], [[TMP8]]
+; VF4IC1-NEXT:    ret i32 [[SUB]]
+; VF4IC1:       [[EXIT]]:
+; VF4IC1-NEXT:    ret i32 0
+;
+; VF2IC2-LABEL: define i32 @narrow_freeze_of_uniform_early_exit_live_out(
+; VF2IC2-SAME: ptr noalias align 4 dereferenceable(400) [[A:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; VF2IC2-NEXT:  [[ENTRY:.*:]]
+; VF2IC2-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF2IC2:       [[VECTOR_PH]]:
+; VF2IC2-NEXT:    [[TMP0:%.*]] = shl nuw i32 [[X]], [[Y]]
+; VF2IC2-NEXT:    [[TMP1:%.*]] = freeze i32 [[TMP0]]
+; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i32> poison, i32 [[TMP1]], i64 0
+; VF2IC2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i32> [[BROADCAST_SPLATINSERT]], <2 x i32> poison, <2 x i32> zeroinitializer
+; VF2IC2-NEXT:    [[TMP2:%.*]] = and <2 x i32> [[BROADCAST_SPLAT]], splat (i32 3)
+; VF2IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF2IC2:       [[VECTOR_BODY]]:
+; VF2IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
+; VF2IC2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
+; VF2IC2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 8
+; VF2IC2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP3]], align 4
+; VF2IC2-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x i32>, ptr [[TMP4]], align 4
+; VF2IC2-NEXT:    [[TMP5:%.*]] = icmp eq <2 x i32> [[WIDE_LOAD]], [[TMP2]]
+; VF2IC2-NEXT:    [[TMP6:%.*]] = icmp eq <2 x i32> [[WIDE_LOAD1]], [[TMP2]]
+; VF2IC2-NEXT:    [[TMP7:%.*]] = freeze <2 x i1> [[TMP5]]
+; VF2IC2-NEXT:    [[TMP8:%.*]] = freeze <2 x i1> [[TMP6]]
+; VF2IC2-NEXT:    [[TMP9:%.*]] = or <2 x i1> [[TMP7]], [[TMP8]]
+; VF2IC2-NEXT:    [[TMP10:%.*]] = call i1 @llvm.vector.reduce.or.v2i1(<2 x i1> [[TMP9]])
+; VF2IC2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF2IC2-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; VF2IC2-NEXT:    br i1 [[TMP10]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; VF2IC2:       [[VECTOR_BODY_INTERIM]]:
+; VF2IC2-NEXT:    br i1 [[TMP11]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP11:![0-9]+]]
+; VF2IC2:       [[MIDDLE_BLOCK]]:
+; VF2IC2-NEXT:    br label %[[EXIT:.*]]
+; VF2IC2:       [[VECTOR_EARLY_EXIT]]:
+; VF2IC2-NEXT:    [[FIRST_ACTIVE_LANE:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v2i1(<2 x i1> [[TMP8]], i1 false)
+; VF2IC2-NEXT:    [[TMP12:%.*]] = add i64 2, [[FIRST_ACTIVE_LANE]]
+; VF2IC2-NEXT:    [[FIRST_ACTIVE_LANE2:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v2i1(<2 x i1> [[TMP7]], i1 false)
+; VF2IC2-NEXT:    [[TMP13:%.*]] = add i64 0, [[FIRST_ACTIVE_LANE2]]
+; VF2IC2-NEXT:    [[TMP14:%.*]] = icmp ne i64 [[FIRST_ACTIVE_LANE2]], 2
+; VF2IC2-NEXT:    [[TMP15:%.*]] = select i1 [[TMP14]], i64 [[TMP13]], i64 [[TMP12]]
+; VF2IC2-NEXT:    [[TMP16:%.*]] = extractelement <2 x i32> [[WIDE_LOAD]], i64 [[TMP15]]
+; VF2IC2-NEXT:    [[TMP17:%.*]] = sub i64 [[TMP15]], 2
+; VF2IC2-NEXT:    [[TMP18:%.*]] = extractelement <2 x i32> [[WIDE_LOAD1]], i64 [[TMP17]]
+; VF2IC2-NEXT:    [[TMP19:%.*]] = icmp uge i64 [[TMP15]], 2
+; VF2IC2-NEXT:    [[TMP20:%.*]] = select i1 [[TMP19]], i32 [[TMP18]], i32 [[TMP16]]
+; VF2IC2-NEXT:    [[TMP21:%.*]] = extractelement <2 x i32> [[TMP2]], i64 0
+; VF2IC2-NEXT:    br label %[[EARLY_EXIT:.*]]
+; VF2IC2:       [[EARLY_EXIT]]:
+; VF2IC2-NEXT:    [[SUB:%.*]] = sub i32 [[TMP21]], [[TMP20]]
+; VF2IC2-NEXT:    ret i32 [[SUB]]
+; VF2IC2:       [[EXIT]]:
+; VF2IC2-NEXT:    ret i32 0
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %s = shl nuw i32 %x, %y
+  %fr = freeze i32 %s
+  %fr.and = and i32 %fr, 3
+  %gep = getelementptr inbounds i32, ptr %a, i64 %iv
+  %l = load i32, ptr %gep, align 4
+  %c = icmp eq i32 %l, %fr.and
+  br i1 %c, label %early.exit, label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 100
+  br i1 %ec, label %exit, label %loop
+
+early.exit:
+  %fr.and.lcssa = phi i32 [ %fr.and, %loop ]
+  %l.lcssa = phi i32 [ %l, %loop ]
+  %sub = sub i32 %fr.and.lcssa, %l.lcssa
+  ret i32 %sub
+
+exit:
+  ret i32 0
+}
+
+; %f is uniform, but may be poison. The uniform address of the second store
+; and the wide store must see the same frozen value.
+define void @narrow_freeze_used_as_uniform_address_and_stored(ptr noalias %a, ptr noalias %q, i64 %x, i64 %y, i1 %c, i64 %n) {
+; VF4IC1-LABEL: define void @narrow_freeze_used_as_uniform_address_and_stored(
+; VF4IC1-SAME: ptr noalias [[A:%.*]], ptr noalias [[Q:%.*]], i64 [[X:%.*]], i64 [[Y:%.*]], i1 [[C:%.*]], i64 [[N:%.*]]) {
+; VF4IC1-NEXT:  [[ENTRY:.*]]:
+; VF4IC1-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; VF4IC1-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; VF4IC1:       [[VECTOR_PH]]:
+; VF4IC1-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; VF4IC1-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; VF4IC1-NEXT:    [[PREDPHI:%.*]] = select i1 [[C]], i64 [[X]], i64 [[Y]]
+; VF4IC1-NEXT:    [[TMP1:%.*]] = freeze i64 [[PREDPHI]]
+; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TMP1]], i64 0
+; VF4IC1-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
+; VF4IC1-NEXT:    [[TMP2:%.*]] = and i64 [[TMP1]], 7
+; VF4IC1-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[Q]], i64 [[TMP2]]
+; VF4IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF4IC1:       [[VECTOR_BODY]]:
+; VF4IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF4IC1-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], 3
+; VF4IC1-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[INDEX]]
+; VF4IC1-NEXT:    store <4 x i64> [[BROADCAST_SPLAT]], ptr [[TMP5]], align 4
+; VF4IC1-NEXT:    store i64 [[TMP4]], ptr [[TMP3]], align 4
+; VF4IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF4IC1-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; VF4IC1-NEXT:    br i1 [[TMP6]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
+; VF4IC1:       [[MIDDLE_BLOCK]]:
+; VF4IC1-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; VF4IC1-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; VF4IC1:       [[SCALAR_PH]]:
+; VF4IC1-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; VF4IC1-NEXT:    br label %[[LOOP:.*]]
+; VF4IC1:       [[LOOP]]:
+; VF4IC1-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[JOIN:.*]] ]
+; VF4IC1-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[JOIN]]
+; VF4IC1:       [[THEN]]:
+; VF4IC1-NEXT:    br label %[[JOIN]]
+; VF4IC1:       [[JOIN]]:
+; VF4IC1-NEXT:    [[P:%.*]] = phi i64 [ [[X]], %[[THEN]] ], [ [[Y]], %[[LOOP]] ]
+; VF4IC1-NEXT:    [[F:%.*]] = freeze i64 [[P]]
+; VF4IC1-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[IV]]
+; VF4IC1-NEXT:    store i64 [[F]], ptr [[GEP_A]], align 4
+; VF4IC1-NEXT:    [[IDX:%.*]] = and i64 [[F]], 7
+; VF4IC1-NEXT:    [[GEP_Q:%.*]] = getelementptr inbounds i64, ptr [[Q]], i64 [[IDX]]
+; VF4IC1-NEXT:    store i64 [[IV]], ptr [[GEP_Q]], align 4
+; VF4IC1-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; VF4IC1-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; VF4IC1-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP13:![0-9]+]]
+; VF4IC1:       [[EXIT]]:
+; VF4IC1-NEXT:    ret void
+;
+; VF2IC2-LABEL: define void @narrow_freeze_used_as_uniform_address_and_stored(
+; VF2IC2-SAME: ptr noalias [[A:%.*]], ptr noalias [[Q:%.*]], i64 [[X:%.*]], i64 [[Y:%.*]], i1 [[C:%.*]], i64 [[N:%.*]]) {
+; VF2IC2-NEXT:  [[ENTRY:.*]]:
+; VF2IC2-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; VF2IC2-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; VF2IC2:       [[VECTOR_PH]]:
+; VF2IC2-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; VF2IC2-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; VF2IC2-NEXT:    [[PREDPHI:%.*]] = select i1 [[C]], i64 [[X]], i64 [[Y]]
+; VF2IC2-NEXT:    [[TMP1:%.*]] = freeze i64 [[PREDPHI]]
+; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[TMP1]], i64 0
+; VF2IC2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
+; VF2IC2-NEXT:    [[TMP2:%.*]] = and i64 [[TMP1]], 7
+; VF2IC2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[Q]], i64 [[TMP2]]
+; VF2IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF2IC2:       [[VECTOR_BODY]]:
+; VF2IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF2IC2-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], 3
+; VF2IC2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[INDEX]]
+; VF2IC2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 16
+; VF2IC2-NEXT:    store <2 x i64> [[BROADCAST_SPLAT]], ptr [[TMP5]], align 4
+; VF2IC2-NEXT:    store <2 x i64> [[BROADCAST_SPLAT]], ptr [[TMP6]], align 4
+; VF2IC2-NEXT:    store i64 [[TMP4]], ptr [[TMP3]], align 4
+; VF2IC2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; VF2IC2-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; VF2IC2-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
+; VF2IC2:       [[MIDDLE_BLOCK]]:
+; VF2IC2-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; VF2IC2-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; VF2IC2:       [[SCALAR_PH]]:
+; VF2IC2-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; VF2IC2-NEXT:    br label %[[LOOP:.*]]
+; VF2IC2:       [[LOOP]]:
+; VF2IC2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[JOIN:.*]] ]
+; VF2IC2-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[JOIN]]
+; VF2IC2:       [[THEN]]:
+; VF2IC2-NEXT:    br label %[[JOIN]]
+; VF2IC2:       [[JOIN]]:
+; VF2IC2-NEXT:    [[P:%.*]] = phi i64 [ [[X]], %[[THEN]] ], [ [[Y]], %[[LOOP]] ]
+; VF2IC2-NEXT:    [[F:%.*]] = freeze i64 [[P]]
+; VF2IC2-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[IV]]
+; VF2IC2-NEXT:    store i64 [[F]], ptr [[GEP_A]], align 4
+; VF2IC2-NEXT:    [[IDX:%.*]] = and i64 [[F]], 7
+; VF2IC2-NEXT:    [[GEP_Q:%.*]] = getelementptr inbounds i64, ptr [[Q]], i64 [[IDX]]
+; VF2IC2-NEXT:    store i64 [[IV]], ptr [[GEP_Q]], align 4
+; VF2IC2-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; VF2IC2-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; VF2IC2-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP13:![0-9]+]]
+; VF2IC2:       [[EXIT]]:
+; VF2IC2-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %join ]
+  br i1 %c, label %then, label %join
+
+then:
+  br label %join
+
+join:
+  %p = phi i64 [ %x, %then ], [ %y, %loop ]
+  %f = freeze i64 %p
+  %gep.a = getelementptr inbounds i64, ptr %a, i64 %iv
+  store i64 %f, ptr %gep.a
+  %idx = and i64 %f, 7
+  %gep.q = getelementptr inbounds i64, ptr %q, i64 %idx
+  store i64 %iv, ptr %gep.q
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
