@@ -738,15 +738,15 @@ define i32 @narrow_freeze_of_uniform_early_exit_live_out(ptr noalias align 4 der
 ; VF4IC1:       [[VECTOR_PH]]:
 ; VF4IC1-NEXT:    [[TMP0:%.*]] = shl nuw i32 [[X]], [[Y]]
 ; VF4IC1-NEXT:    [[TMP1:%.*]] = freeze i32 [[TMP0]]
-; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[TMP1]], i64 0
+; VF4IC1-NEXT:    [[TMP9:%.*]] = and i32 [[TMP1]], 3
+; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[TMP9]], i64 0
 ; VF4IC1-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
-; VF4IC1-NEXT:    [[TMP2:%.*]] = and <4 x i32> [[BROADCAST_SPLAT]], splat (i32 3)
 ; VF4IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF4IC1:       [[VECTOR_BODY]]:
 ; VF4IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
 ; VF4IC1-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
 ; VF4IC1-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP3]], align 4
-; VF4IC1-NEXT:    [[TMP4:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD]], [[TMP2]]
+; VF4IC1-NEXT:    [[TMP4:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
 ; VF4IC1-NEXT:    [[TMP5:%.*]] = freeze <4 x i1> [[TMP4]]
 ; VF4IC1-NEXT:    [[TMP6:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP5]])
 ; VF4IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -759,7 +759,6 @@ define i32 @narrow_freeze_of_uniform_early_exit_live_out(ptr noalias align 4 der
 ; VF4IC1:       [[VECTOR_EARLY_EXIT]]:
 ; VF4IC1-NEXT:    [[FIRST_ACTIVE_LANE:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP5]], i1 false)
 ; VF4IC1-NEXT:    [[TMP8:%.*]] = extractelement <4 x i32> [[WIDE_LOAD]], i64 [[FIRST_ACTIVE_LANE]]
-; VF4IC1-NEXT:    [[TMP9:%.*]] = extractelement <4 x i32> [[TMP2]], i64 0
 ; VF4IC1-NEXT:    br label %[[EARLY_EXIT:.*]]
 ; VF4IC1:       [[EARLY_EXIT]]:
 ; VF4IC1-NEXT:    [[SUB:%.*]] = sub i32 [[TMP9]], [[TMP8]]
@@ -774,9 +773,9 @@ define i32 @narrow_freeze_of_uniform_early_exit_live_out(ptr noalias align 4 der
 ; VF2IC2:       [[VECTOR_PH]]:
 ; VF2IC2-NEXT:    [[TMP0:%.*]] = shl nuw i32 [[X]], [[Y]]
 ; VF2IC2-NEXT:    [[TMP1:%.*]] = freeze i32 [[TMP0]]
-; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i32> poison, i32 [[TMP1]], i64 0
+; VF2IC2-NEXT:    [[TMP21:%.*]] = and i32 [[TMP1]], 3
+; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i32> poison, i32 [[TMP21]], i64 0
 ; VF2IC2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i32> [[BROADCAST_SPLATINSERT]], <2 x i32> poison, <2 x i32> zeroinitializer
-; VF2IC2-NEXT:    [[TMP2:%.*]] = and <2 x i32> [[BROADCAST_SPLAT]], splat (i32 3)
 ; VF2IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF2IC2:       [[VECTOR_BODY]]:
 ; VF2IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
@@ -784,8 +783,8 @@ define i32 @narrow_freeze_of_uniform_early_exit_live_out(ptr noalias align 4 der
 ; VF2IC2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 8
 ; VF2IC2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP3]], align 4
 ; VF2IC2-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x i32>, ptr [[TMP4]], align 4
-; VF2IC2-NEXT:    [[TMP5:%.*]] = icmp eq <2 x i32> [[WIDE_LOAD]], [[TMP2]]
-; VF2IC2-NEXT:    [[TMP6:%.*]] = icmp eq <2 x i32> [[WIDE_LOAD1]], [[TMP2]]
+; VF2IC2-NEXT:    [[TMP5:%.*]] = icmp eq <2 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
+; VF2IC2-NEXT:    [[TMP6:%.*]] = icmp eq <2 x i32> [[WIDE_LOAD1]], [[BROADCAST_SPLAT]]
 ; VF2IC2-NEXT:    [[TMP7:%.*]] = freeze <2 x i1> [[TMP5]]
 ; VF2IC2-NEXT:    [[TMP8:%.*]] = freeze <2 x i1> [[TMP6]]
 ; VF2IC2-NEXT:    [[TMP9:%.*]] = or <2 x i1> [[TMP7]], [[TMP8]]
@@ -809,7 +808,6 @@ define i32 @narrow_freeze_of_uniform_early_exit_live_out(ptr noalias align 4 der
 ; VF2IC2-NEXT:    [[TMP18:%.*]] = extractelement <2 x i32> [[WIDE_LOAD1]], i64 [[TMP17]]
 ; VF2IC2-NEXT:    [[TMP19:%.*]] = icmp uge i64 [[TMP15]], 2
 ; VF2IC2-NEXT:    [[TMP20:%.*]] = select i1 [[TMP19]], i32 [[TMP18]], i32 [[TMP16]]
-; VF2IC2-NEXT:    [[TMP21:%.*]] = extractelement <2 x i32> [[TMP2]], i64 0
 ; VF2IC2-NEXT:    br label %[[EARLY_EXIT:.*]]
 ; VF2IC2:       [[EARLY_EXIT]]:
 ; VF2IC2-NEXT:    [[SUB:%.*]] = sub i32 [[TMP21]], [[TMP20]]

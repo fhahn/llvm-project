@@ -41,10 +41,11 @@ bool vputils::propagatesFirstLaneUse(const VPUser *U, const VPValue *Op) {
   case Instruction::FCmp:
   case Instruction::ICmp:
   case Instruction::Select:
-  case Instruction::Freeze:
   case VPInstruction::Not:
     // TODO: Cover additional opcodes.
     return true;
+  case Instruction::Freeze:
+    return !vputils::isSingleScalar(VPI);
   case Instruction::ExtractValue:
     return Op == VPI->getOperand(0);
   case VPInstruction::PtrAdd:
@@ -462,12 +463,12 @@ vputils::getOpcodeOrIntrinsicID(const VPValue *V) {
 }
 
 /// Returns true if \p Opcode preserves uniformity, i.e., if all operands are
-/// uniform, the result will also be uniform.
+/// uniform, the result will also be uniform. Excludes freeze, as freezing a
+/// vector picks a value per lane.
 static bool preservesUniformity(unsigned Opcode) {
   if (Instruction::isBinaryOp(Opcode) || Instruction::isCast(Opcode))
     return true;
   switch (Opcode) {
-  case Instruction::Freeze:
   case Instruction::GetElementPtr:
   case Instruction::ICmp:
   case Instruction::FCmp:
@@ -517,10 +518,14 @@ bool vputils::isSingleScalar(const VPValue *VPV) {
     return preservesUniformity(WidenR->getOpcode()) &&
            all_of(WidenR->operands(), isSingleScalar);
   }
+  // VPInstruction freezes of single scalars are generated once. Lane 0 of the
+  // header mask is always active.
   if (auto *VPI = dyn_cast<VPInstruction>(VPV))
     return VPI->doesGenerateSingleScalar() || VPI->isVectorToScalar() ||
-           (preservesUniformity(VPI->getOpcode()) &&
-            all_of(VPI->operands(), isSingleScalar));
+           ((preservesUniformity(VPI->getOpcode()) ||
+             VPI->getOpcode() == Instruction::Freeze) &&
+            (!VPI->isMasked() || match(VPI->getMask(), m_HeaderMask())) &&
+            all_of(VPI->operandsWithoutMask(), isSingleScalar));
   if (auto *RR = dyn_cast<VPReductionRecipe>(VPV))
     return !RR->isPartialReduction();
   if (isa<VPVectorPointerRecipe, VPVectorEndPointerRecipe, VPDerivedIVRecipe,

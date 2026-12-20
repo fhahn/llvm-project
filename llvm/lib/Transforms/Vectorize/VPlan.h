@@ -1453,7 +1453,8 @@ private:
   const bool GeneratesSingleScalar;
 
   /// Returns true if we can generate a single scalar, either because the recipe
-  /// is known to generate one or because only its first lane is used.
+  /// is known to generate one, because only its first lane is used, or because
+  /// it freezes a single scalar.
   /// TODO: Replace remaining inferred cases with GeneratesSingleScalar.
   bool inferGeneratesSingleScalar() const;
 

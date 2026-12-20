@@ -296,6 +296,7 @@ bool VPRecipeBase::isSafeToSpeculativelyExecute() const {
     case Instruction::Add:
     case Instruction::Sub:
     case Instruction::Mul:
+    case Instruction::Freeze:
     case Instruction::GetElementPtr:
       return true;
     case Instruction::Call:
@@ -777,6 +778,7 @@ bool VPInstruction::inferGeneratesSingleScalar() const {
     return true;
   switch (Opcode) {
   case Instruction::Freeze:
+    return vputils::isSingleScalar(this) || vputils::onlyFirstLaneUsed(this);
   case Instruction::ICmp:
   case Instruction::Select:
   case VPInstruction::BranchOnCond:
@@ -1858,6 +1860,7 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
     return Op == getOperand(1) || Op == getOperand(2);
   case VPInstruction::ExtractLastActive:
     return Op == getOperand(0);
+  case Instruction::Freeze:
   case VPInstruction::ActiveLaneMask:
   case VPInstruction::WideActiveLaneMask:
   case VPInstruction::CanonicalIVIncrementForPart:

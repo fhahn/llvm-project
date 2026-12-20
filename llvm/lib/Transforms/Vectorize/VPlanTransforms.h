@@ -655,7 +655,7 @@ struct VPlanTransforms {
   /// Make VPlan-based scalarization decision prior to delegating to the ones
   /// made by the legacy CM. Only transforms "usesFirstLaneOnly` def-use chains
   /// enabled by prior widening of consecutive memory operations, interleave
-  /// groups and calls for now.
+  /// groups and calls for now, and freezes of single scalars.
   static void makeScalarizationDecisions(VPlan &Plan, VFRange &Range);
 
   /// Convert call VPInstructions in \p Plan into widened call, vector
