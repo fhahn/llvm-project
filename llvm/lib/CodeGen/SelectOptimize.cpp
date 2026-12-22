@@ -450,6 +450,10 @@ void SelectOptimizeImpl::optimizeSelectsInnerLoops(Function &F,
     for (BasicBlock *BB : L->getBlocks())
       collectSelectGroups(*BB, SIGroups);
 
+    // Avoid computing the loop costs if there is nothing to convert.
+    if (SIGroups.empty())
+      continue;
+
     findProfitableSIGroupsInnerLoops(L, SIGroups, ProfSIGroups);
   }
 }
