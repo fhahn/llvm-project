@@ -23,6 +23,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/MemorySSAUpdater.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
@@ -37,6 +38,7 @@
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
@@ -1356,6 +1358,10 @@ bool InterleavedLoadCombineImpl::run() {
   return changed;
 }
 
+static bool hasShuffleVector(Function &F) {
+  return any_of(instructions(F), IsaPred<ShuffleVectorInst>);
+}
+
 namespace {
 /// This pass combines interleaved loads into a pattern detectable by
 /// InterleavedAccessPass.
@@ -1379,16 +1385,21 @@ struct InterleavedLoadCombine : public FunctionPass {
     LLVM_DEBUG(dbgs() << "*** " << getPassName() << ": " << F.getName()
                       << "\n");
 
+    // Only build MemorySSA if there are shuffles to combine.
+    if (!hasShuffleVector(F))
+      return false;
+
+    auto &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
+    MemorySSA MSSA(F, &getAnalysis<AAResultsWrapperPass>().getAAResults(), &DT);
     return InterleavedLoadCombineImpl(
-               F, getAnalysis<DominatorTreeWrapperPass>().getDomTree(),
-               getAnalysis<MemorySSAWrapperPass>().getMSSA(),
+               F, DT, MSSA,
                getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F),
                TPC->getTM<TargetMachine>())
         .run();
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.addRequired<MemorySSAWrapperPass>();
+    AU.addRequired<AAResultsWrapperPass>();
     AU.addRequired<DominatorTreeWrapperPass>();
     AU.addRequired<TargetTransformInfoWrapperPass>();
     FunctionPass::getAnalysisUsage(AU);
@@ -1400,6 +1411,8 @@ private:
 
 PreservedAnalyses
 InterleavedLoadCombinePass::run(Function &F, FunctionAnalysisManager &FAM) {
+  if (!hasShuffleVector(F))
+    return PreservedAnalyses::all();
 
   auto &DT = FAM.getResult<DominatorTreeAnalysis>(F);
   auto &MemSSA = FAM.getResult<MemorySSAAnalysis>(F).getMSSA();
@@ -1414,8 +1427,8 @@ INITIALIZE_PASS_BEGIN(
     InterleavedLoadCombine, DEBUG_TYPE,
     "Combine interleaved loads into wide loads and shufflevector instructions",
     false, false)
+INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(MemorySSAWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
 INITIALIZE_PASS_END(
     InterleavedLoadCombine, DEBUG_TYPE,
