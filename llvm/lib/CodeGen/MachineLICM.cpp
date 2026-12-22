@@ -742,10 +742,9 @@ bool MachineLICMImpl::IsGuaranteedToExecute(MachineBasicBlock *BB,
 
   if (BB != CurLoop->getHeader()) {
     // Check loop exiting blocks.
-    SmallVector<MachineBasicBlock*, 8> CurrentLoopExitingBlocks;
-    CurLoop->getExitingBlocks(CurrentLoopExitingBlocks);
-    for (MachineBasicBlock *CurrentLoopExitingBlock : CurrentLoopExitingBlocks)
-      if (!MDTU->getDomTree().dominates(BB, CurrentLoopExitingBlock)) {
+    for (MachineBasicBlock *LoopBB : CurLoop->blocks())
+      if (CurLoop->isLoopExiting(LoopBB) &&
+          !MDTU->getDomTree().dominates(BB, LoopBB)) {
         It->second = false;
         return false;
       }
