@@ -74,9 +74,6 @@
 ; LAXX-NEXT:       Expand reduction intrinsics
 ; LAXX-NEXT:       Natural Loop Information
 ; O3-NEXT:         Cycle Info Analysis
-; O3-NEXT:         Post-Dominator Tree Construction
-; O3-NEXT:         Branch Probability Analysis
-; O3-NEXT:         Block Frequency Analysis
 ; O3-NEXT:         Lazy Branch Probability Analysis
 ; O3-NEXT:         Lazy Block Frequency Analysis
 ; O3-NEXT:         Optimization Remark Emitter
