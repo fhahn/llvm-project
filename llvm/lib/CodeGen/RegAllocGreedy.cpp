@@ -1317,6 +1317,30 @@ unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
     });
     return BestCand;
   }
+
+  // The region and its cost only depend on the interference in the use blocks
+  // and in the through blocks the region reaches, which is often the same for
+  // registers clobbered by the same calls. Skip candidates that cannot be
+  // better than the previous one.
+  if (NumCands && GlobalCand[NumCands - 1].PhysReg) {
+    GlobalSplitCandidate &Prev = GlobalCand[NumCands - 1];
+    auto HasSameInterference = [&](unsigned Number) {
+      Cand.Intf.moveToBlock(Number);
+      Prev.Intf.moveToBlock(Number);
+      return Cand.Intf.first() == Prev.Intf.first() &&
+             Cand.Intf.last() == Prev.Intf.last();
+    };
+    if (all_of(SA->getUseBlocks(),
+               [&](const SplitAnalysis::BlockInfo &BI) {
+                 return HasSameInterference(BI.MBB->getNumber());
+               }) &&
+        all_of(Prev.ActiveBlocks, HasSameInterference)) {
+      LLVM_DEBUG(dbgs() << ", same interference as "
+                        << printReg(Prev.PhysReg, TRI) << '\n');
+      return BestCand;
+    }
+  }
+
   if (!growRegion(Cand)) {
     LLVM_DEBUG(dbgs() << ", cannot spill all interferences.\n");
     return BestCand;
