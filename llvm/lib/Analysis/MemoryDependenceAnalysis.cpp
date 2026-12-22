@@ -390,6 +390,16 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
     return I->mayReadOrWriteMemory();
   };
 
+  // Loads with different underlying objects are not known to must or partially
+  // alias, unless alias analysis can look through one of the objects. This is
+  // also the case if the lookup stopped at its limit.
+  auto CanLookThrough = [](const Value *Obj) {
+    return isa<PHINode, SelectInst>(Obj) ||
+           getUnderlyingObject(Obj, /*MaxLookup=*/1) != Obj;
+  };
+  const Value *MemLocObj = isLoad ? getUnderlyingObject(MemLoc.Ptr) : nullptr;
+  bool CompareObjects = isLoad && !CanLookThrough(MemLocObj);
+
   // Walk backwards through the basic block, looking for dependencies.
   while (ScanIt != BB->begin()) {
     Instruction *Inst = &*--ScanIt;
@@ -460,6 +470,14 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
           return MemDepResult::getClobber(LI);
         if (LI->getOrdering() != AtomicOrdering::Monotonic)
           return MemDepResult::getClobber(LI);
+      }
+
+      // Loads only depend on loads that must or partially alias. Avoid the more
+      // expensive alias query if that is not possible.
+      if (CompareObjects) {
+        const Value *LoadObj = getUnderlyingObject(LI->getPointerOperand());
+        if (LoadObj != MemLocObj && !CanLookThrough(LoadObj))
+          continue;
       }
 
       MemoryLocation LoadLoc = MemoryLocation::get(LI);
