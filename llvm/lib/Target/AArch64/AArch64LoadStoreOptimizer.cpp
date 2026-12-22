@@ -2967,6 +2967,10 @@ bool AArch64LoadStoreOpt::tryToMergeLdStUpdate
   int UnscaledOffset =
       AArch64InstrInfo::getLdStOffsetOp(MI).getImm() * TII->getMemScale(MI);
 
+  // The first forward scan already looked for updates with offset 0.
+  if (UnscaledOffset == 0)
+    return false;
+
   // Look forward to try to find a pre-index instruction. For example,
   // ldr x1, [x0, #64]
   // add x0, x0, #64
