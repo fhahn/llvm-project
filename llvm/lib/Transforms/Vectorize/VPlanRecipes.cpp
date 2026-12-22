@@ -363,8 +363,14 @@ InstructionCost VPRecipeBase::cost(ElementCount VF, VPCostContext &Ctx) {
   auto *RepR = dyn_cast<VPReplicateRecipe>(this);
   bool ReplicatesScalable =
       RepR && VF.isScalable() && RepR->doesGeneratePerAllLanes();
+  bool Skip = UI && Ctx.skipCostComputation(UI, VF.isVector());
+  // Only skip interleave groups if the cost of all their members is skipped.
+  if (auto *IG = dyn_cast<VPInterleaveBase>(this))
+    Skip = all_of(IG->getInterleaveGroup()->members(), [&](Instruction *I) {
+      return Ctx.skipCostComputation(I, VF.isVector());
+    });
   InstructionCost RecipeCost;
-  if (UI && Ctx.skipCostComputation(UI, VF.isVector()) && !ReplicatesScalable) {
+  if (Skip && !ReplicatesScalable) {
     RecipeCost = 0;
   } else {
     RecipeCost = computeCost(VF, Ctx);
