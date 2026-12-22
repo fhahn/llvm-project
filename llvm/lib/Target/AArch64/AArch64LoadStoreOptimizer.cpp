@@ -2514,6 +2514,19 @@ bool AArch64LoadStoreOpt::isMatchingMovConstInsn(MachineInstr &MemMI,
   return false;
 }
 
+/// Return true if \p MI uses or modifies any part of \p Reg. Writes to constant
+/// registers, i.e. WZR and XZR, are ignored.
+static bool usesOrModifiesReg(const MachineInstr &MI, MCRegister Reg,
+                              const TargetRegisterInfo *TRI) {
+  return any_of(const_mi_bundle_ops(MI), [&](const MachineOperand &MO) {
+    if (MO.isRegMask())
+      return MO.clobbersPhysReg(Reg);
+    return MO.isReg() && MO.getReg().isPhysical() &&
+           TRI->regsOverlap(MO.getReg(), Reg) &&
+           !(MO.isDef() && TRI->isConstantPhysReg(MO.getReg()));
+  });
+}
+
 MachineBasicBlock::iterator AArch64LoadStoreOpt::findMatchingUpdateInsnForward(
     MachineBasicBlock::iterator I, int UnscaledOffset, unsigned Limit) {
   MachineBasicBlock::iterator E = I->getParent()->end();
@@ -2545,10 +2558,6 @@ MachineBasicBlock::iterator AArch64LoadStoreOpt::findMatchingUpdateInsnForward(
     }
   }
 
-  // Track which register units have been modified and used between the first
-  // insn (inclusive) and the second insn.
-  ModifiedRegUnits.clear();
-  UsedRegUnits.clear();
   MBBI = next_nodbg(MBBI, E);
 
   // We can't post-increment the stack pointer if any instruction between
@@ -2581,16 +2590,11 @@ MachineBasicBlock::iterator AArch64LoadStoreOpt::findMatchingUpdateInsnForward(
       if (isMatchingUpdateInsn(*I, MI, BaseReg, UnscaledOffset))
         return MBBI;
 
-      // Update the status of what the instruction clobbered and used.
-      LiveRegUnits::accumulateUsedDefed(MI, ModifiedRegUnits, UsedRegUnits,
-                                        TRI);
-
       // Otherwise, if the base register is used or modified, we have no match,
       // so return early. If we are optimizing SP, do not allow instructions
       // that may load or store in between the load and the optimized value
       // update.
-      if (!ModifiedRegUnits.available(BaseReg) ||
-          !UsedRegUnits.available(BaseReg) ||
+      if (usesOrModifiesReg(MI, BaseReg, TRI) ||
           (BaseRegSP && MBBI->mayLoadOrStore()))
         return E;
     }
@@ -2662,10 +2666,6 @@ MachineBasicBlock::iterator AArch64LoadStoreOpt::findMatchingUpdateInsnBackward(
   unsigned RedZoneSize =
       Subtarget.getTargetLowering()->getRedZoneSize(MF.getFunction());
 
-  // Track which register units have been modified and used between the first
-  // insn (inclusive) and the second insn.
-  ModifiedRegUnits.clear();
-  UsedRegUnits.clear();
   unsigned Count = 0;
   bool MemAccessBeforeSPPreInc = false;
   MergeEither = true;
@@ -2687,13 +2687,9 @@ MachineBasicBlock::iterator AArch64LoadStoreOpt::findMatchingUpdateInsnBackward(
       return MBBI;
     }
 
-    // Update the status of what the instruction clobbered and used.
-    LiveRegUnits::accumulateUsedDefed(MI, ModifiedRegUnits, UsedRegUnits, TRI);
-
     // Otherwise, if the base register is used or modified, we have no match, so
     // return early.
-    if (!ModifiedRegUnits.available(BaseReg) ||
-        !UsedRegUnits.available(BaseReg))
+    if (usesOrModifiesReg(MI, BaseReg, TRI))
       return E;
 
     // If we have a destination register (i.e. a load instruction) and a
@@ -2701,10 +2697,9 @@ MachineBasicBlock::iterator AArch64LoadStoreOpt::findMatchingUpdateInsnBackward(
     // i.e. the combined instruction is put in the place of the memory
     // instruction. Same applies if we see a memory access or side effects.
     if (MI.mayLoadOrStore() || MI.hasUnmodeledSideEffects() ||
-        (DestReg[0].isValid() && !(ModifiedRegUnits.available(DestReg[0]) &&
-                                   UsedRegUnits.available(DestReg[0]))) ||
-        (DestReg[1].isValid() && !(ModifiedRegUnits.available(DestReg[1]) &&
-                                   UsedRegUnits.available(DestReg[1]))))
+        any_of(DestReg, [&](Register Reg) {
+          return Reg.isValid() && usesOrModifiesReg(MI, Reg, TRI);
+        }))
       MergeEither = false;
 
     // Keep track if we have a memory access before an SP pre-increment, in this
