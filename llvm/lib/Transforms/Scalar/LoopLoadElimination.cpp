@@ -643,6 +643,17 @@ private:
 
 } // end anonymous namespace
 
+/// Return true if \p L may contain a store-to-load forwarding candidate, i.e. a
+/// load in the header and a store in a block dominating all latches.
+static bool mayHaveCandidates(Loop *L, DominatorTree &DT) {
+  if (none_of(*L->getHeader(), IsaPred<LoadInst>))
+    return false;
+  return any_of(L->blocks(), [&](BasicBlock *BB) {
+    return any_of(*BB, IsaPred<StoreInst>) &&
+           doesStoreDominatesAllLatches(BB, L, &DT);
+  });
+}
+
 static bool eliminateLoadsAcrossLoops(Function &F, LoopInfo &LI,
                                       DominatorTree &DT,
                                       BlockFrequencyInfo *BFI,
@@ -670,6 +681,8 @@ static bool eliminateLoadsAcrossLoops(Function &F, LoopInfo &LI,
   for (Loop *L : Worklist) {
     // Match historical behavior
     if (!L->isRotatedForm() || !L->getExitingBlock())
+      continue;
+    if (!mayHaveCandidates(L, DT))
       continue;
     // The actual work is performed by LoadEliminationForLoop.
     LoadEliminationForLoop LEL(L, &LI, LAIs.getInfo(*L), &DT, BFI, PSI);
