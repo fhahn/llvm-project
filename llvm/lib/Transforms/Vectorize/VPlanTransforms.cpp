@@ -6555,6 +6555,10 @@ bool VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
         // one more parameter than the original call's arguments.
         if (Decision.Variant->arg_size() > Ops.size()) {
           VPValue *Mask = VPI.isMasked() ? VPI.getMask() : Plan.getTrue();
+          // The mask may be poison for lanes past an early exit. Freeze it, as
+          // the variant may branch on it.
+          if (VPI.isMasked() && Plan.hasEarlyExit())
+            Mask = VPBuilder(&VPI).createFreeze(Mask, VPI.getDebugLoc());
           Ops.push_back(Mask);
         }
         Ops.push_back(VPI.getOperand(VPI.getNumOperandsWithoutMask() - 1));

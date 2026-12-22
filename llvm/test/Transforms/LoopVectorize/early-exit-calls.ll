@@ -241,7 +241,8 @@ define i32 @calls_with_masked_variant(ptr align 4 dereferenceable(256) %a) {
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP1]], splat (i32 7)
 ; CHECK-NEXT:    [[TMP3:%.*]] = add nuw <4 x i32> [[WIDE_LOAD]], splat (i32 16)
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp ugt <4 x i32> [[TMP3]], splat (i32 20)
-; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x i32> @foo_vec(<4 x i32> [[WIDE_LOAD]], <4 x i1> [[TMP4]])
+; CHECK-NEXT:    [[TMP11:%.*]] = freeze <4 x i1> [[TMP4]]
+; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x i32> @foo_vec(<4 x i32> [[WIDE_LOAD]], <4 x i1> [[TMP11]])
 ; CHECK-NEXT:    [[PREDPHI:%.*]] = select <4 x i1> [[TMP4]], <4 x i32> [[TMP5]], <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP6]] = add <4 x i32> [[VEC_PHI]], [[PREDPHI]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = freeze <4 x i1> [[TMP2]]
