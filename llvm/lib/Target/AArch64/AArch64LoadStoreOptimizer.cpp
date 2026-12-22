@@ -3224,20 +3224,25 @@ bool AArch64LoadStoreOpt::optimizeBlock(MachineBasicBlock &MBB,
   //        ; becomes
   //        ldp q0, q1, [x2]
 
-  if (MBB.getParent()->getRegInfo().tracksLiveness()) {
-    DefinedInBB.clear();
-    DefinedInBB.addLiveIns(MBB);
-  }
+  // A pair needs at least two pairable instructions.
+  if (hasNItemsOrMore(MBB.begin(), MBB.end(), 2, [](const MachineInstr &MI) {
+        return AArch64InstrInfo::isPairableLdStInst(MI);
+      })) {
+    if (MBB.getParent()->getRegInfo().tracksLiveness()) {
+      DefinedInBB.clear();
+      DefinedInBB.addLiveIns(MBB);
+    }
 
-  for (MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
-       MBBI != E;) {
-    // Track currently live registers up to this point, to help with
-    // searching for a rename register on demand.
-    updateDefinedRegisters(*MBBI, DefinedInBB, TRI);
-    if (TII->isPairableLdStInst(*MBBI) && tryToPairLdStInst(MBBI))
-      Modified = true;
-    else
-      ++MBBI;
+    for (MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
+         MBBI != E;) {
+      // Track currently live registers up to this point, to help with
+      // searching for a rename register on demand.
+      updateDefinedRegisters(*MBBI, DefinedInBB, TRI);
+      if (TII->isPairableLdStInst(*MBBI) && tryToPairLdStInst(MBBI))
+        Modified = true;
+      else
+        ++MBBI;
+    }
   }
   // 4) Find base register updates that can be merged into the load or store
   //    as a base-reg writeback.
