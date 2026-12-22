@@ -223,10 +223,83 @@ exit:
   ret i64 %r
 }
 
+; @foo only has a masked variant. The mask of %call.2 may be poison past the
+; early exit, due to the nuw add.
+define i32 @calls_with_masked_variant(ptr align 4 dereferenceable(256) %a) {
+; CHECK-LABEL: define i32 @calls_with_masked_variant(
+; CHECK-SAME: ptr align 4 dereferenceable(256) [[A:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
+; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi <4 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP6:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = call <4 x i32> @foo_vec(<4 x i32> [[WIDE_LOAD]], <4 x i1> splat (i1 true))
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP1]], splat (i32 7)
+; CHECK-NEXT:    [[TMP3:%.*]] = add nuw <4 x i32> [[WIDE_LOAD]], splat (i32 16)
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp ugt <4 x i32> [[TMP3]], splat (i32 20)
+; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x i32> @foo_vec(<4 x i32> [[WIDE_LOAD]], <4 x i1> [[TMP4]])
+; CHECK-NEXT:    [[PREDPHI:%.*]] = select <4 x i1> [[TMP4]], <4 x i32> [[TMP5]], <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP6]] = add <4 x i32> [[VEC_PHI]], [[PREDPHI]]
+; CHECK-NEXT:    [[TMP7:%.*]] = freeze <4 x i1> [[TMP2]]
+; CHECK-NEXT:    [[TMP8:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP7]])
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], 64
+; CHECK-NEXT:    br i1 [[TMP8]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; CHECK:       [[VECTOR_BODY_INTERIM]]:
+; CHECK-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[TMP10:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[TMP6]])
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[VECTOR_EARLY_EXIT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ -1, %[[VECTOR_EARLY_EXIT]] ], [ [[TMP10]], %[[MIDDLE_BLOCK]] ]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %red = phi i32 [ 0, %entry ], [ %red.next, %loop.latch ]
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  %l.a = load i32, ptr %gep.a, align 4
+  %call.1 = call i32 @foo(i32 %l.a) #2
+  %c.1 = icmp eq i32 %call.1, 7
+  br i1 %c.1, label %exit, label %if
+
+if:
+  %add = add nuw i32 %l.a, 16
+  %c.2 = icmp ugt i32 %add, 20
+  br i1 %c.2, label %then, label %loop.latch
+
+then:
+  %call.2 = call i32 @foo(i32 %l.a) #2
+  br label %loop.latch
+
+loop.latch:
+  %phi = phi i32 [ 0, %if ], [ %call.2, %then ]
+  %red.next = add i32 %red, %phi
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 64
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  %res = phi i32 [ -1, %loop.header ], [ %red.next, %loop.latch ]
+  ret i32 %res
+}
+
 declare i8 @g(i8) speculatable
 declare <4 x i8> @g_vec(<4 x i8>)
 declare i8 @h(i8) nounwind speculatable memory(inaccessiblemem: readwrite)
 declare <4 x i8> @h_vec(<4 x i8>)
+declare i32 @foo(i32) speculatable
+declare <4 x i32> @foo_vec(<4 x i32>, <4 x i1>)
 
 attributes #0 = { memory(none) nounwind "vector-function-abi-variant"="_ZGV_LLVM_N4v_g(g_vec)" }
 attributes #1 = { memory(argmem: read) "vector-function-abi-variant"="_ZGV_LLVM_N4v_h(h_vec)" }
+attributes #2 = { memory(none) nounwind "vector-function-abi-variant"="_ZGV_LLVM_M4v_foo(foo_vec)" }
