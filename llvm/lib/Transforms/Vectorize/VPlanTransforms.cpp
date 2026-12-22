@@ -4745,51 +4745,31 @@ canNarrowOps(ArrayRef<VPValue *> Ops, bool IsScalable,
   return true;
 }
 
-/// Returns VF from \p VFs if \p IR is a full interleave group with factor and
-/// number of members both equal to VF. The interleave group must also access
-/// the full vector width.
-static std::optional<ElementCount>
-isConsecutiveInterleaveGroup(VPInterleaveRecipe *InterleaveR,
-                             ArrayRef<ElementCount> VFs,
-                             const TargetTransformInfo &TTI) {
-  if (!InterleaveR || InterleaveR->getMask())
-    return std::nullopt;
+/// Returns true if \p IG is a full interleave group with factor and number of
+/// members both equal to \p VF. The interleave group must also access the full
+/// vector width. \p Members are the values its members load or store.
+static bool isConsecutiveInterleaveGroup(const InterleaveGroup<Instruction> *IG,
+                                         ArrayRef<VPValue *> Members,
+                                         ElementCount VF,
+                                         const TargetTransformInfo &TTI) {
+  unsigned Factor = IG->getFactor();
+  if (Factor != VF.getKnownMinValue() || Factor != Members.size() ||
+      IG->isReverse())
+    return false;
 
-  Type *GroupElementTy = nullptr;
-  if (InterleaveR->getStoredValues().empty()) {
-    GroupElementTy = InterleaveR->getVPValue(0)->getScalarType();
-    if (!all_of(InterleaveR->definedValues(), [GroupElementTy](VPValue *Op) {
-          return Op->getScalarType() == GroupElementTy;
-        }))
-      return std::nullopt;
-  } else {
-    GroupElementTy = InterleaveR->getStoredValues()[0]->getScalarType();
-    if (!all_of(InterleaveR->getStoredValues(), [GroupElementTy](VPValue *Op) {
-          return Op->getScalarType() == GroupElementTy;
-        }))
-      return std::nullopt;
-  }
+  Type *GroupElementTy = Members[0]->getScalarType();
+  if (!all_of(Members, [GroupElementTy](VPValue *Op) {
+        return Op->getScalarType() == GroupElementTy;
+      }))
+    return false;
 
-  auto IG = InterleaveR->getInterleaveGroup();
-  if (IG->getFactor() != IG->getNumMembers() || IG->isReverse())
-    return std::nullopt;
-
-  auto GetVectorBitWidthForVF = [&TTI](ElementCount VF) {
-    TypeSize Size = TTI.getRegisterBitWidth(
-        VF.isFixed() ? TargetTransformInfo::RGK_FixedWidthVector
-                     : TargetTransformInfo::RGK_ScalableVector);
-    assert(Size.isScalable() == VF.isScalable() &&
-           "if Size is scalable, VF must be scalable and vice versa");
-    return Size.getKnownMinValue();
-  };
-
-  for (ElementCount VF : VFs) {
-    unsigned MinVal = VF.getKnownMinValue();
-    unsigned GroupSize = GroupElementTy->getScalarSizeInBits() * MinVal;
-    if (IG->getFactor() == MinVal && GroupSize == GetVectorBitWidthForVF(VF))
-      return {VF};
-  }
-  return std::nullopt;
+  TypeSize Size = TTI.getRegisterBitWidth(
+      VF.isFixed() ? TargetTransformInfo::RGK_FixedWidthVector
+                   : TargetTransformInfo::RGK_ScalableVector);
+  assert(Size.isScalable() == VF.isScalable() &&
+         "if Size is scalable, VF must be scalable and vice versa");
+  return GroupElementTy->getScalarSizeInBits() * Factor ==
+         Size.getKnownMinValue();
 }
 
 /// Returns true if \p VPValue is a narrow VPValue.
@@ -4924,6 +4904,9 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
     if (!InterleaveR)
       continue;
 
+    if (InterleaveR->getMask())
+      return nullptr;
+
     // Try to find a single VF, where all interleave groups are consecutive and
     // saturate the full vector width. If we already have a candidate VF, check
     // if it is applicable for the current InterleaveR, otherwise look for a
@@ -4931,11 +4914,16 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
     SmallVector<ElementCount> VFs =
         VFToOptimize ? SmallVector<ElementCount>({*VFToOptimize})
                      : to_vector(Plan.vectorFactors());
-    std::optional<ElementCount> NarrowedVF =
-        isConsecutiveInterleaveGroup(InterleaveR, VFs, TTI);
-    if (!NarrowedVF || (VFToOptimize && NarrowedVF != VFToOptimize))
+    SmallVector<VPValue *> Members(InterleaveR->getStoredValues());
+    if (Members.empty())
+      append_range(Members, InterleaveR->definedValues());
+    auto *It = find_if(VFs, [&](ElementCount VF) {
+      return isConsecutiveInterleaveGroup(InterleaveR->getInterleaveGroup(),
+                                          Members, VF, TTI);
+    });
+    if (It == VFs.end())
       return nullptr;
-    VFToOptimize = NarrowedVF;
+    VFToOptimize = *It;
 
     // Skip read interleave groups.
     if (InterleaveR->getStoredValues().empty())
