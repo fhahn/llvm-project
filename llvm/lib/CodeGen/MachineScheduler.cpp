@@ -69,6 +69,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -2254,8 +2255,11 @@ public:
   void apply(ScheduleDAGInstrs *DAGInstrs) override;
 
 private:
+  /// Compute the relationship of \p SUa and \p SUb. \p Unsafe caches the nodes
+  /// with an unsafe path from or to \p SUa, once they are needed.
   MemOpRelationship computeRelationship(ScheduleDAGInstrs *DAG, SUnit *SUa,
-                                        SUnit *SUb);
+                                        SUnit *SUb,
+                                        std::optional<BitVector> &Unsafe);
 
 protected:
   void clusterNeighboringMemOps(ArrayRef<MemOpInfo> MemOps, bool FastCluster,
@@ -2292,43 +2296,52 @@ llvm::createStoreClusterDAGMutation(const TargetInstrInfo *TII,
   return std::make_unique<StoreClusterMutation>(TII, ReorderWhileClustering);
 }
 
-BaseMemOpClusterMutation::MemOpRelationship
-BaseMemOpClusterMutation::computeRelationship(ScheduleDAGInstrs *DAG,
-                                              SUnit *SUa, SUnit *SUb) {
-  bool AReachesB = DAG->IsReachable(SUb, SUa);
-  bool BReachesA = DAG->IsReachable(SUa, SUb);
-
-  if (!BReachesA && !AReachesB)
-    return MemOpRelationship::Unrelated;
-
-  // We have a path. Determine whether all paths are safe and which order they
-  // run.
-
-  // If the path runs from B -> A, normalise so that it runs from A -> B for
-  // the search.
-  bool Reverse = false;
-  if (BReachesA) {
-    assert(!AReachesB && "Cycle detected");
-    std::swap(SUa, SUb);
-    Reverse = true;
-  }
-
-  // Check each successor of A for reachability against B. For edges from A to
-  // B, check that they are all memory or barrier edges.
-  for (const SDep &Succ : SUa->Succs) {
-    if (Succ.getSUnit() == &DAG->ExitSU)
-      continue;
-    if (Succ.getSUnit() == SUb) {
-      if (!Succ.isNormalMemoryOrBarrier())
-        return MemOpRelationship::UnsafePath;
-      continue;
+/// Return all nodes connected to \p SU by a path that is not a single memory or
+/// barrier edge, in a DAG with \p NumNodes nodes.
+static BitVector collectUnsafe(const SUnit *SU, unsigned NumNodes) {
+  BitVector Unsafe(NumNodes);
+  for (auto Edges : {&SUnit::Preds, &SUnit::Succs}) {
+    SmallVector<const SUnit *> Worklist;
+    for (const SDep &Dep : SU->*Edges) {
+      const SUnit *N = Dep.getSUnit();
+      if (N->isBoundaryNode())
+        continue;
+      if (!Dep.isNormalMemoryOrBarrier())
+        Unsafe.set(N->NodeNum);
+      Worklist.push_back(N);
     }
+    while (!Worklist.empty()) {
+      const SUnit *N = Worklist.pop_back_val();
+      for (const SDep &Dep : N->*Edges) {
+        const SUnit *Next = Dep.getSUnit();
+        if (Next->isBoundaryNode() || Unsafe.test(Next->NodeNum))
+          continue;
+        Unsafe.set(Next->NodeNum);
+        Worklist.push_back(Next);
+      }
+    }
+  }
+  return Unsafe;
+}
 
-    if (DAG->IsReachable(SUb, Succ.getSUnit()))
-      return MemOpRelationship::UnsafePath;
+BaseMemOpClusterMutation::MemOpRelationship
+BaseMemOpClusterMutation::computeRelationship(
+    ScheduleDAGInstrs *DAG, SUnit *SUa, SUnit *SUb,
+    std::optional<BitVector> &Unsafe) {
+  if (!Unsafe) {
+    // Avoid the walk for unrelated memops, IsReachable is cheaper.
+    if (!DAG->IsReachable(SUb, SUa) && !DAG->IsReachable(SUa, SUb))
+      return MemOpRelationship::Unrelated;
+    Unsafe = collectUnsafe(SUa, DAG->SUnits.size());
   }
 
-  return Reverse ? MemOpRelationship::ReverseOrd : MemOpRelationship::DirectOrd;
+  if (Unsafe->test(SUb->NodeNum))
+    return MemOpRelationship::UnsafePath;
+  if (SUa->isSucc(SUb))
+    return MemOpRelationship::DirectOrd;
+  if (SUa->isPred(SUb))
+    return MemOpRelationship::ReverseOrd;
+  return MemOpRelationship::Unrelated;
 }
 
 // Sorting all the loads/stores first, then for each load/store, checking the
@@ -2349,6 +2362,7 @@ void BaseMemOpClusterMutation::clusterNeighboringMemOps(
     // Decision to cluster mem ops is taken based on target dependent logic
     auto MemOpa = MemOpRecords[Idx];
     MemOpRelationship Relationship = MemOpRelationship::UnsafePath;
+    std::optional<BitVector> Unsafe;
 
     // Seek for the next load/store to do the cluster.
     unsigned NextIdx = Idx + 1;
@@ -2364,8 +2378,8 @@ void BaseMemOpClusterMutation::clusterNeighboringMemOps(
         break;
       }
 
-      Relationship =
-          computeRelationship(DAG, MemOpa.SU, MemOpRecords[NextIdx].SU);
+      Relationship = computeRelationship(DAG, MemOpa.SU,
+                                         MemOpRecords[NextIdx].SU, Unsafe);
       if (Relationship != MemOpRelationship::UnsafePath)
         break;
     }
