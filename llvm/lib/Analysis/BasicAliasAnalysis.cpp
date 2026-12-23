@@ -1700,11 +1700,18 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
     }
   }
 
-  // aliasCheckRecursive() only looks through GEPs, phis and selects, and
-  // otherwise only refines accesses to the same underlying object. All other
-  // pairs are MayAlias without further queries, so don't cache them.
-  if (O1 != O2 && !isa<GEPOperator, PHINode, SelectInst>(V1) &&
-      !isa<GEPOperator, PHINode, SelectInst>(V2))
+  // Accesses to different underlying objects can only be refined if one of the
+  // objects can be looked through, or if the base of a GEP provides additional
+  // information: its dereferenceable size or inbounds offset compared to an
+  // identified object, or its address space for target AAs. All other pairs are
+  // MayAlias without further queries, so don't cache them.
+  auto CanRefine = [](const Value *V, const Value *O, const Value *OtherO) {
+    return isa<PHINode, SelectInst>(O) ||
+           getUnderlyingObject(O, /*MaxLookup=*/1) != O ||
+           V->getType() != O->getType() ||
+           (isa<GEPOperator>(V) && isIdentifiedObject(OtherO));
+  };
+  if (O1 != O2 && !CanRefine(V1, O1, O2) && !CanRefine(V2, O2, O1))
     return AliasResult::MayAlias;
 
   // If one the accesses may be before the accessed pointer, canonicalize this
