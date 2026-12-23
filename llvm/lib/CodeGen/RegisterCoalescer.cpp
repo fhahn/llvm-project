@@ -1649,6 +1649,18 @@ bool RegisterCoalescer::reMaterializeDef(const CoalescerPair &CP,
       NumCopyUses++;
   }
   if (NumCopyUses < Opts.late_remat_update_threshold) {
+    // If the copy and another use are in a loop that does not contain the def,
+    // the only value stays live in the whole loop and nothing can shrink.
+    const MachineLoop *L = nullptr;
+    for (const MachineLoop *P = Loops->getLoopFor(MBB);
+         P && !P->contains(DefMI); P = P->getParentLoop())
+      L = P;
+    if (L && SrcInt.containsOneValue() && !SrcInt.hasSubRanges() &&
+        any_of(MRI->use_nodbg_operands(SrcReg), [L](const MachineOperand &MO) {
+          return MO.readsReg() && L->contains(MO.getParent());
+        }))
+      return true;
+
     // The source interval can become smaller because we removed a use.
     shrinkToUses(&SrcInt, &DeadDefs);
     if (!DeadDefs.empty())

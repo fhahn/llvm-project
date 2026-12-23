@@ -1,0 +1,101 @@
+# RUN: llc -mtriple=aarch64 -enable-subreg-liveness -passes='register-coalescer,print<live-intervals>' -o /dev/null %s 2>&1 | FileCheck %s
+
+# Rematerialize constants copied in a loop and check their intervals afterwards.
+
+# The store before the loop is the last use left that reads the constant.
+# CHECK-LABEL: Live intervals for machine function: use_before_loop:
+# CHECK:       %0 [16r,32r:0) 0@16r
+---
+name:            use_before_loop
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    %0:gpr64 = MOVi64imm 7
+    STRXui %0, $sp, 0
+
+  bb.1:
+    $x0 = COPY %0
+    BL &g, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0
+    STRXui undef %0, $sp, 0
+    DBG_VALUE %0, $noreg
+    B %bb.1
+...
+
+# The store keeps the constant live in both loops.
+# CHECK-LABEL: Live intervals for machine function: use_in_outer_loop:
+# CHECK:       %0 [16r,160B:0) 0@16r
+---
+name:            use_in_outer_loop
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    %0:gpr64 = MOVi64imm 7
+
+  bb.1:
+    STRXui %0, $sp, 0
+
+  bb.2:
+    $x0 = COPY %0
+    BL &g, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0
+    CBZW undef $wzr, %bb.2
+
+  bb.3:
+    B %bb.1
+...
+
+# The constant is not live around the loop, the store is the last use left.
+# CHECK-LABEL: Live intervals for machine function: def_in_loop:
+# CHECK:       %0 [48r,64r:0) 0@48r
+---
+name:            def_in_loop
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    B %bb.1
+
+  bb.1:
+    %0:gpr64 = MOVi64imm 7
+    STRXui %0, $sp, 0
+    $x0 = COPY %0
+    BL &g, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0
+    B %bb.1
+...
+
+# Only the low half is live in the loop.
+# CHECK-LABEL: Live intervals for machine function: use_of_subreg_in_loop:
+# CHECK:       %0 [16r,112B:0) 0@16r L0000000000000040 [16r,112B:0) 0@16r L0000000000000080 [16r,16d:0) 0@16r
+---
+name:            use_of_subreg_in_loop
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    %0:gpr64 = MOVi64imm 7
+
+  bb.1:
+    STRWui %0.sub_32, $sp, 0
+    $x0 = COPY %0
+    BL &g, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0
+    B %bb.1
+...
+
+# Shrinking also removes the dead MOVK that defines the second value.
+# CHECK-LABEL: Live intervals for machine function: dead_second_value:
+# CHECK:       %0 [16r,112B:1) 0@x 1@16r
+# CHECK-NOT:   MOVKXi
+---
+name:            dead_second_value
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    %0:gpr64 = MOVi64imm 7
+
+  bb.1:
+    STRXui %0, $sp, 0
+    $x0 = COPY %0
+    BL &g, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0
+    CBZW undef $wzr, %bb.1
+
+  bb.2:
+    dead %0:gpr64 = MOVKXi %0, 1, 16
+    RET_ReallyLR
+...
