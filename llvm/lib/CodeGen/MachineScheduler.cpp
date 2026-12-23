@@ -2248,8 +2248,12 @@ public:
   void apply(ScheduleDAGInstrs *DAGInstrs) override;
 
 private:
+  /// Compute the relationship of \p SUa and \p SUb. \p Indirect must be empty
+  /// for the first query of \p SUa. It is set to the nodes connected to \p SUa
+  /// through other nodes once a related memop is found, and reused for later
+  /// queries.
   MemOpRelationship computeRelationship(ScheduleDAGInstrs *DAG, SUnit *SUa,
-                                        SUnit *SUb);
+                                        SUnit *SUb, BitVector &Indirect);
 
 protected:
   void clusterNeighboringMemOps(ArrayRef<MemOpInfo> MemOps, bool FastCluster,
@@ -2286,43 +2290,60 @@ llvm::createStoreClusterDAGMutation(const TargetInstrInfo *TII,
   return std::make_unique<StoreClusterMutation>(TII, ReorderWhileClustering);
 }
 
+/// Set the bits in \p Indirect for all nodes connected to \p SU by a path
+/// through at least one other node.
+static void collectIndirectlyConnected(const SUnit *SU, BitVector &Indirect) {
+  for (auto Edges : {&SUnit::Preds, &SUnit::Succs}) {
+    SmallVector<const SUnit *> Worklist;
+    for (const SDep &Dep : SU->*Edges)
+      Worklist.push_back(Dep.getSUnit());
+    while (!Worklist.empty()) {
+      const SUnit *N = Worklist.pop_back_val();
+      if (N->isBoundaryNode())
+        continue;
+      for (const SDep &Dep : N->*Edges) {
+        const SUnit *Next = Dep.getSUnit();
+        if (Next->isBoundaryNode() || Indirect.test(Next->NodeNum))
+          continue;
+        Indirect.set(Next->NodeNum);
+        Worklist.push_back(Next);
+      }
+    }
+  }
+}
+
 BaseMemOpClusterMutation::MemOpRelationship
 BaseMemOpClusterMutation::computeRelationship(ScheduleDAGInstrs *DAG,
-                                              SUnit *SUa, SUnit *SUb) {
-  bool AReachesB = DAG->IsReachable(SUb, SUa);
-  bool BReachesA = DAG->IsReachable(SUa, SUb);
-
-  if (!BReachesA && !AReachesB)
-    return MemOpRelationship::Unrelated;
-
-  // We have a path. Determine whether all paths are safe and which order they
-  // run.
-
-  // If the path runs from B -> A, normalise so that it runs from A -> B for
-  // the search.
-  bool Reverse = false;
-  if (BReachesA) {
-    assert(!AReachesB && "Cycle detected");
-    std::swap(SUa, SUb);
-    Reverse = true;
+                                              SUnit *SUa, SUnit *SUb,
+                                              BitVector &Indirect) {
+  if (Indirect.empty()) {
+    if (!DAG->IsReachable(SUb, SUa) && !DAG->IsReachable(SUa, SUb))
+      return MemOpRelationship::Unrelated;
+    Indirect.resize(DAG->SUnits.size());
+    collectIndirectlyConnected(SUa, Indirect);
   }
 
-  // Check each successor of A for reachability against B. For edges from A to
-  // B, check that they are all memory or barrier edges.
+  if (Indirect.test(SUb->NodeNum))
+    return MemOpRelationship::UnsafePath;
+
+  // All paths are single edges. Check that they are all memory or barrier
+  // edges.
+  MemOpRelationship Relationship = MemOpRelationship::Unrelated;
   for (const SDep &Succ : SUa->Succs) {
-    if (Succ.getSUnit() == &DAG->ExitSU)
+    if (Succ.getSUnit() != SUb)
       continue;
-    if (Succ.getSUnit() == SUb) {
-      if (!Succ.isNormalMemoryOrBarrier())
-        return MemOpRelationship::UnsafePath;
-      continue;
-    }
-
-    if (DAG->IsReachable(SUb, Succ.getSUnit()))
+    if (!Succ.isNormalMemoryOrBarrier())
       return MemOpRelationship::UnsafePath;
+    Relationship = MemOpRelationship::DirectOrd;
   }
-
-  return Reverse ? MemOpRelationship::ReverseOrd : MemOpRelationship::DirectOrd;
+  for (const SDep &Pred : SUa->Preds) {
+    if (Pred.getSUnit() != SUb)
+      continue;
+    if (!Pred.isNormalMemoryOrBarrier())
+      return MemOpRelationship::UnsafePath;
+    Relationship = MemOpRelationship::ReverseOrd;
+  }
+  return Relationship;
 }
 
 // Sorting all the loads/stores first, then for each load/store, checking the
@@ -2336,6 +2357,7 @@ void BaseMemOpClusterMutation::clusterNeighboringMemOps(
   // Keep track of the current cluster length and bytes for each SUnit.
   DenseMap<unsigned, std::pair<unsigned, unsigned>> SUnit2ClusterInfo;
   EquivalenceClasses<SUnit *> Clusters;
+  BitVector Indirect;
 
   // At this point, `MemOpRecords` array must hold at least two mem ops. Try to
   // cluster mem ops collected within `MemOpRecords` array.
@@ -2343,6 +2365,7 @@ void BaseMemOpClusterMutation::clusterNeighboringMemOps(
     // Decision to cluster mem ops is taken based on target dependent logic
     auto MemOpa = MemOpRecords[Idx];
     MemOpRelationship Relationship = MemOpRelationship::UnsafePath;
+    Indirect.clear();
 
     // Seek for the next load/store to do the cluster.
     unsigned NextIdx = Idx + 1;
@@ -2358,8 +2381,8 @@ void BaseMemOpClusterMutation::clusterNeighboringMemOps(
         break;
       }
 
-      Relationship =
-          computeRelationship(DAG, MemOpa.SU, MemOpRecords[NextIdx].SU);
+      Relationship = computeRelationship(DAG, MemOpa.SU,
+                                         MemOpRecords[NextIdx].SU, Indirect);
       if (Relationship != MemOpRelationship::UnsafePath)
         break;
     }
