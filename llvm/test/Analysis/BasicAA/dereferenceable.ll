@@ -148,6 +148,29 @@ bb:
   ret i32 %tmp
 }
 
+; Only the dereferenceable bytes of the underlying object are known.
+
+define void @byval_and_gep_of_deref_ret(ptr byval(i32) %obj) {
+; CHECK:     Function: byval_and_gep_of_deref_ret: 2 pointers, 2 call sites
+; CHECK-NEXT:  NoAlias:	i8* %gep, i32* %obj
+  call void @unknown(ptr %obj)
+  %ret = call dereferenceable(8) ptr @get_i64_deref8()
+  %gep = getelementptr i8, ptr %ret, i64 2
+  store i32 1, ptr %obj
+  store i8 0, ptr %gep
+  ret void
+}
+
+define void @gep_of_global_and_tagged_deref_arg(ptr dereferenceable(8) %arg, ptr %tag, i64 %i) {
+; CHECK:     Function: gep_of_global_and_tagged_deref_arg: 2 pointers, 1 call sites
+; CHECK-NEXT:  NoAlias:	i8* %gep, i8* %tagged
+  %gep = getelementptr i8, ptr @G, i64 %i
+  %tagged = call ptr @llvm.aarch64.tagp.p0(ptr %arg, ptr %tag, i64 1)
+  store i8 1, ptr %gep
+  store i8 0, ptr %tagged
+  ret void
+}
+
 ; dereferenceable_or_null(N) implies N dereferenceable bytes only where null is
 ; not a valid address: in address space 0, unless the function has
 ; null_pointer_is_valid. Elsewhere the pointer may be null and still point to an
