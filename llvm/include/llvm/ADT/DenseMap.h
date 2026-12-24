@@ -876,7 +876,11 @@ public:
       return {makeIterator(TheBucket), false}; // Already in map.
 
     // Otherwise, insert the new element.
-    TheBucket = findBucketForInsertion(Val, TheBucket);
+    if (LLVM_UNLIKELY(needsToGrowForInsertion())) {
+      growForInsertion();
+      LookupBucketFor(Val, TheBucket);
+    }
+    claimBucket(TheBucket);
     ::new (&TheBucket->getFirst()) KeyT(std::move(KV.first));
     ::new (&TheBucket->getSecond()) ValueT(std::move(KV.second));
     return {makeIterator(TheBucket), true};
@@ -1171,10 +1175,23 @@ private:
       return {TheBucket, false}; // Already in the map.
 
     // Otherwise, insert the new element.
-    TheBucket = findBucketForInsertion(Key, TheBucket);
+    if (LLVM_UNLIKELY(needsToGrowForInsertion()))
+      return growAndInsert(std::forward<KeyArgT>(Key),
+                           std::forward<Ts>(Args)...);
+    claimBucket(TheBucket);
     ::new (&TheBucket->getFirst()) KeyT(std::forward<KeyArgT>(Key));
     ::new (&TheBucket->getSecond()) ValueT(std::forward<Ts>(Args)...);
     return {TheBucket, true};
+  }
+
+  /// Grows the table and inserts \p Key. Not inlined and called last, so that
+  /// inserting without growing does not need to save the arguments.
+  template <typename KeyArgT, typename... Ts>
+  LLVM_ATTRIBUTE_NOINLINE std::pair<BucketT *, bool>
+  growAndInsert(KeyArgT &&Key, Ts &&...Args) {
+    growForInsertion();
+    return lookupOrInsertIntoBucket(std::forward<KeyArgT>(Key),
+                                    std::forward<Ts>(Args)...);
   }
 
   template <typename KeyArgT, typename... Ts>
@@ -1232,30 +1249,23 @@ private:
     }
   }
 
-  template <typename LookupKeyT>
-  BucketT *findBucketForInsertion(const LookupKeyT &Lookup,
-                                  BucketT *TheBucket) {
-    incrementEpoch();
+  /// Returns true if the load factor would reach 3/4 after an insertion.
+  /// Linear probing with gap-closing deletion (Knuth Algorithm R) keeps every
+  /// chain compact and bounded by the table's empty-bucket count, so no
+  /// tombstone-driven resize is needed.
+  bool needsToGrowForInsertion() const {
+    return (getNumEntries() + 1) * 4 >= getNumBuckets() * 3;
+  }
 
-    // Grow the table if the load factor would exceed 3/4 after insertion.
-    // Linear probing with gap-closing deletion (Knuth Algorithm R) keeps
-    // every chain compact and bounded by the table's empty-bucket count,
-    // so no tombstone-driven resize is needed.
-    unsigned NewNumEntries = getNumEntries() + 1;
-    unsigned NumBuckets = getNumBuckets();
-    if (LLVM_UNLIKELY(NewNumEntries * 4 >= NumBuckets * 3)) {
-      grow(NumBuckets * 2);
-      LookupBucketFor(Lookup, TheBucket);
-    }
+  void growForInsertion() { grow(getNumBuckets() * 2); }
+
+  /// Marks the empty bucket \p TheBucket as used. The caller will
+  /// placement-construct the raw key/value.
+  void claimBucket(BucketT *TheBucket) {
     assert(TheBucket);
-
-    // Mark used. The caller will placement-construct the raw key/value.
+    incrementEpoch();
     llvm::densemap::detail::setUsed(getUsed(), TheBucket - getBuckets());
-
-    // Only update the state after we've grown our bucket space appropriately
-    // so that when growing buckets we have self-consistent entry count.
     incrementNumEntries();
-    return TheBucket;
   }
 
   template <typename LookupKeyT>

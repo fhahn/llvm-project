@@ -825,6 +825,25 @@ TEST(DenseMapCustomTest, FindAsTest) {
   EXPECT_TRUE(map.find_as("d") == map.end());
 }
 
+TEST(DenseMapCustomTest, InsertAsTest) {
+  // Inserting the third key grows the map.
+  SmallDenseMap<unsigned, unsigned, 4, TestDenseMapInfo> map;
+  const char *Keys[] = {"a", "b", "c", "d"};
+  for (unsigned I = 0; I != 4; ++I) {
+    auto [It, Inserted] = map.insert_as({I, I + 1}, Keys[I]);
+    EXPECT_TRUE(Inserted);
+    EXPECT_EQ(I, It->first);
+    EXPECT_EQ(I + 1, It->second);
+  }
+  EXPECT_EQ(4u, map.size());
+  for (unsigned I = 0; I != 4; ++I)
+    EXPECT_EQ(I + 1, map.lookup(I));
+
+  auto [It, Inserted] = map.insert_as({2, 0}, "c");
+  EXPECT_FALSE(Inserted);
+  EXPECT_EQ(3u, It->second);
+}
+
 TEST(DenseMapCustomTest, SmallDenseMapFromRange) {
   std::pair<int, StringRef> PlainArray[] = {{0, "0"}, {1, "1"}, {2, "2"}};
   SmallDenseMap<int, StringRef> M(llvm::from_range, PlainArray);
