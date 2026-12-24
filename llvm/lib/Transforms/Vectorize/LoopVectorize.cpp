@@ -5870,6 +5870,7 @@ VPHistogramRecipe *VPRecipeBuilder::widenIfHistogram(VPInstruction *VPI) {
   if (!HistInfo)
     return nullptr;
 
+  VPlan &Plan = *VPI->getParent()->getPlan();
   SmallVector<VPValue *, 3> HGramOps;
   // Bucket address.
   HGramOps.push_back(VPI->getOperand(1));
@@ -5913,8 +5914,9 @@ VPRecipeBuilder::widenCompressedLoadOrStore(VPInstruction *VPI) {
   // Note: For expandload we fill masked-off lanes with passthru poison.
   if (VPI->getOpcode() == Instruction::Load)
     return new VPWidenMemIntrinsicRecipe(
-        Intrinsic::masked_expandload, {Ptr, Mask, Plan.getPoison(AccessTy)},
-        AccessTy, Alignment, *VPI, VPI->getDebugLoc());
+        Intrinsic::masked_expandload,
+        {Ptr, Mask, VPI->getParent()->getPlan()->getPoison(AccessTy)}, AccessTy,
+        Alignment, *VPI, VPI->getDebugLoc());
 
   VPValue *StoredValue = VPI->getOperand(0);
   return new VPWidenMemIntrinsicRecipe(Intrinsic::masked_compressstore,
@@ -6376,7 +6378,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
   // Construct wide recipes and apply predication for original scalar
   // VPInstructions in the loop.
   // ---------------------------------------------------------------------------
-  VPRecipeBuilder RecipeBuilder(*Plan, Legal, *CM, Builder);
+  VPRecipeBuilder RecipeBuilder(Legal, *CM, Builder);
 
   if (!RUN_VPLAN_PASS(VPlanTransforms::widenCompressingPatterns, *Plan,
                       RecipeBuilder, *PSE.getSE()))

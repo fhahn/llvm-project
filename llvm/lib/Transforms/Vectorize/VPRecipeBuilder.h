@@ -22,9 +22,6 @@ struct CompressedPtrInfo;
 
 /// Helper class to create VPRecipies from IR instructions.
 class VPRecipeBuilder {
-  /// The VPlan new recipes are added to.
-  VPlan &Plan;
-
   /// The legality analysis.
   LoopVectorizationLegality *Legal;
 
@@ -44,9 +41,9 @@ class VPRecipeBuilder {
   VPRecipeWithIRFlags *tryToWiden(VPInstruction *VPI);
 
 public:
-  VPRecipeBuilder(VPlan &Plan, LoopVectorizationLegality *Legal,
+  VPRecipeBuilder(LoopVectorizationLegality *Legal,
                   LoopVectorizationCostModel &CM, VPBuilder &Builder)
-      : Plan(Plan), Legal(Legal), CM(CM), Builder(Builder) {}
+      : Legal(Legal), CM(CM), Builder(Builder) {}
 
   /// Returns true if \p I needs to be predicated (i.e. cannot be executed
   /// unconditionally for all lanes) in the loop being vectorized.
