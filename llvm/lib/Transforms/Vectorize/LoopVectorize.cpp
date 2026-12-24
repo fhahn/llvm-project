@@ -6294,59 +6294,48 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
   }
 }
 
-VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
-                                                   VFRange &Range) {
-
-  // For outer loops, the plan only needs basic recipe conversion and induction
-  // live-out optimization; the full inner-loop recipe building below does not
-  // apply (no widening decisions, interleave groups, reductions, etc.).
-  if (Plan->isOuterLoop()) {
-    for (ElementCount VF : Range)
-      Plan->addVF(VF);
-    if (!RUN_VPLAN_PASS(VPlanTransforms::tryToConvertVPInstructionsToVPRecipes,
-                        *Plan, *TLI, PSE, OrigLoop))
-      return nullptr;
-    RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
-                   OrigLoop);
-    return Plan;
-  }
-
-  using namespace llvm::VPlanPatternMatch;
-
-  // ---------------------------------------------------------------------------
-  // Build initial VPlan: Scan the body of the loop in a topological order to
-  // visit each basic block after having visited its predecessor basic blocks.
-  // ---------------------------------------------------------------------------
-
+/// Never branch from the middle block of \p Plan to the exit, if \p CM requires
+/// a scalar epilogue. Clamps \p Range to the VFs with the same requirement.
+static void
+handleScalarEpilogueRequirement(VPlan &Plan, VFRange &Range,
+                                const LoopVectorizationCostModel &CM) {
   bool RequiresScalarEpilogueCheck =
       LoopVectorizationPlanner::getDecisionAndClampRange(
-          [this](ElementCount VF) {
-            return !CM->requiresScalarEpilogue(VF.isVector());
+          [&CM](ElementCount VF) {
+            return !CM.requiresScalarEpilogue(VF.isVector());
           },
           Range);
   // Update the branch in the middle block if a scalar epilogue is required.
-  VPBasicBlock *MiddleVPBB = Plan->getMiddleBlock();
+  VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
   if (!RequiresScalarEpilogueCheck && MiddleVPBB->getNumSuccessors() == 2) {
     auto *BranchOnCond = cast<VPInstruction>(MiddleVPBB->getTerminator());
-    assert(MiddleVPBB->getSuccessors()[1] == Plan->getScalarPreheader() &&
+    assert(MiddleVPBB->getSuccessors()[1] == Plan.getScalarPreheader() &&
            "second successor must be scalar preheader");
-    BranchOnCond->setOperand(0, Plan->getFalse());
+    BranchOnCond->setOperand(0, Plan.getFalse());
   }
+}
 
+/// Clear NUW from the canonical IV increment of \p Plan if it may overflow for
+/// any VF in \p Range.
+static void
+clearCanonicalIVNUWIfMayOverflow(VPlan &Plan, const VFRange &Range,
+                                 const VectorizeOptions &Opts,
+                                 const LoopVectorizationCostModel &CM) {
+  using namespace llvm::VPlanPatternMatch;
   // Don't use getDecisionAndClampRange here, because we don't know the UF
   // so this function is better to be conservative, rather than to split
   // it up into different VPlans.
   // TODO: Consider using getDecisionAndClampRange here to split up VPlans.
   bool IVUpdateMayOverflow = false;
   for (ElementCount VF : Range)
-    IVUpdateMayOverflow |= !isIndvarOverflowCheckKnownFalse(Opts, CM.get(), VF);
+    IVUpdateMayOverflow |= !isIndvarOverflowCheckKnownFalse(Opts, &CM, VF);
 
-  TailFoldingStyle Style = CM->getTailFoldingStyle();
+  TailFoldingStyle Style = CM.getTailFoldingStyle();
   // Use NUW for the induction increment if we proved that it won't overflow in
   // the vector loop or when not folding the tail. In the later case, we know
   // that the canonical induction increment will not overflow as the vector trip
   // count is >= increment and a multiple of the increment.
-  VPRegionBlock *LoopRegion = Plan->getVectorLoopRegion();
+  VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
   bool HasNUW = !IVUpdateMayOverflow || Style == TailFoldingStyle::None;
   if (!HasNUW) {
     auto *IVInc =
@@ -6357,39 +6346,13 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
            "Did not find the canonical IV increment");
     LoopRegion->clearCanonicalIVNUW(cast<VPInstruction>(IVInc));
   }
+}
 
-  // ---------------------------------------------------------------------------
-  // Construct wide recipes and apply predication for original scalar
-  // VPInstructions in the loop.
-  // ---------------------------------------------------------------------------
-  VPRecipeBuilder RecipeBuilder(Legal, *CM);
-
-  if (!RUN_VPLAN_PASS(VPlanTransforms::widenCompressingPatterns, *Plan,
-                      RecipeBuilder, *PSE.getSE()))
-    return nullptr;
-
-  RUN_VPLAN_PASS(VPlanTransforms::createInLoopReductionRecipes, *Plan,
-                 Range.Start);
-
-  VPCostContext CostCtx(*TLI, *Plan, *CM, Config);
-
-  RUN_VPLAN_PASS(VPlanTransforms::makeMemOpWideningDecisions, *Plan, Range,
-                 RecipeBuilder, CostCtx);
-
-  // Form interleave groups before scalarization decisions, so those see the
-  // group's single address use.
-  RUN_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, *Plan, Range,
-                 CM->InterleaveInfo, CM->isEpilogueAllowed(), CostCtx);
-
-  RUN_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, *Plan, Range);
-
-  RUN_VPLAN_PASS(VPlanTransforms::makeCallWideningDecisions, *Plan, Range,
-                 RecipeBuilder, CostCtx);
-
-  RUN_VPLAN_PASS(VPlanTransforms::narrowInductionTruncates, *Plan, Range, TTI);
-
-  // Convert remaining VPInstructions to widen or replicate recipes.
-  // TODO: This legacy code should eventually be migrated to VPlan.
+/// Convert remaining VPInstructions to widen or replicate recipes.
+/// TODO: This legacy code should eventually be migrated to VPlan.
+static void widenRemainingInstructions(VPlan &Plan, VFRange &Range,
+                                       VPRecipeBuilder &RecipeBuilder) {
+  VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
   VPBasicBlock *HeaderVPBB = LoopRegion->getEntryBasicBlock();
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_shallow(HeaderVPBB))) {
@@ -6436,81 +6399,21 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
          !LoopRegion->getEntryBasicBlock()->empty() &&
          "entry block must be set to a VPRegionBlock having a non-empty entry "
          "VPBasicBlock");
-
-  RUN_VPLAN_PASS(VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers, *Plan,
-                 Range);
-
-  // ---------------------------------------------------------------------------
-  // Transform initial VPlan: Apply previously taken decisions, in order, to
-  // bring the VPlan to its final state.
-  // ---------------------------------------------------------------------------
-
-  addReductionResultComputation(Plan, Range.Start);
-
-  // Optimize FindIV reductions to use sentinel-based approach when possible.
-  RUN_VPLAN_PASS(VPlanTransforms::optimizeFindIVReductions, *Plan, PSE,
-                 *OrigLoop);
-  RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
-                 OrigLoop);
-
-  // Apply mandatory transformation to handle reductions with multiple in-loop
-  // uses if possible, bail out otherwise.
-  if (!RUN_VPLAN_PASS(VPlanTransforms::handleMultiUseReductions, *Plan, ORE,
-                      OrigLoop))
-    return nullptr;
-  // Apply mandatory transformation to handle FP maxnum/minnum reduction with
-  // NaNs if possible, bail out otherwise.
-  if (!RUN_VPLAN_PASS(VPlanTransforms::handleMaxMinNumReductions, *Plan))
-    return nullptr;
-
-  // Create whole-vector selects for find-last recurrences.
-  if (!RUN_VPLAN_PASS(VPlanTransforms::handleFindLastReductions, *Plan))
-    return nullptr;
-
-  RUN_VPLAN_PASS(VPlanTransforms::removeBranchOnConst, *Plan, false);
-
-  // Create partial reduction recipes for scaled reductions and transform
-  // recipes to abstract recipes if it is legal and beneficial and clamp the
-  // range for better cost estimation.
-  RUN_VPLAN_PASS(VPlanTransforms::createPartialReductions, *Plan, CostCtx,
-                 Range);
-  RUN_VPLAN_PASS(VPlanTransforms::convertToAbstractRecipes, *Plan, CostCtx,
-                 Range);
-
-  // Convert memory recipes to strided access recipes if the strided access is
-  // legal and profitable.
-  RUN_VPLAN_PASS(VPlanTransforms::convertToStridedAccesses, *Plan, PSE,
-                 *OrigLoop, CostCtx, Range);
-
-  if (Legal->hasUncountableExitWithSideEffects())
-    RUN_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, *Plan, CostCtx,
-                   Range);
-
-  // Ensure scalar VF plans only contain VF=1, as required by hasScalarVFOnly.
-  if (Range.Start.isScalar())
-    Range.End = Range.Start * 2;
-
-  for (ElementCount VF : Range)
-    Plan->addVF(VF);
-  Plan->setName("Initial VPlan");
-
-  RUN_VPLAN_PASS(VPlanTransforms::dropPoisonGeneratingRecipes, *Plan);
-
-  if (CM->maskPartialAliasing())
-    RUN_VPLAN_PASS(VPlanTransforms::attachAliasMaskToHeaderMask, *Plan);
-
-  assert(verifyVPlanIsValid(*Plan) && "VPlan is invalid");
-  return Plan;
 }
 
-void LoopVectorizationPlanner::addReductionResultComputation(
-    VPlanPtr &Plan, ElementCount MinVF) {
+/// Add ComputeReductionResult recipes to the middle block to compute the
+/// final reduction results. Add Select recipes to the latch block when
+/// folding tail, to feed ComputeReductionResult with the last or penultimate
+/// iteration values according to the header mask.
+static void addReductionResultComputation(
+    VPlan &Plan, ElementCount MinVF, const LoopVectorizationLegality *Legal,
+    const Loop *OrigLoop, const LoopVectorizationCostModel &CM) {
   using namespace VPlanPatternMatch;
-  VPBasicBlock *MiddleVPBB = Plan->getMiddleBlock();
+  VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
   VPBasicBlock::iterator IP = MiddleVPBB->getFirstNonPhi();
-  VPValue *HeaderMask = Plan->getVectorLoopRegion()->getHeaderMask();
+  VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask();
   for (VPRecipeBase &R : make_early_inc_range(
-           Plan->getVectorLoopRegion()->getEntryBasicBlock()->phis())) {
+           Plan.getVectorLoopRegion()->getEntryBasicBlock()->phis())) {
     VPReductionPHIRecipe *PhiR = dyn_cast<VPReductionPHIRecipe>(&R);
     if (!PhiR)
       continue;
@@ -6544,7 +6447,7 @@ void LoopVectorizationPlanner::addReductionResultComputation(
 
     // Remove the predicated select if the target doesn't want it.
     VPValue *V;
-    if (!CM->usePredicatedReductionSelect(
+    if (!CM.usePredicatedReductionSelect(
             RecurrenceKind, PhiR->hasUsesOutsideReductionChain()) &&
         match(PhiR->getBackedgeValue(),
               m_Select(m_Specific(HeaderMask), m_VPValue(V), m_Specific(PhiR))))
@@ -6596,8 +6499,7 @@ void LoopVectorizationPlanner::addReductionResultComputation(
 
       // Build a fresh i1 chain (phi, or, and i1 versions of any blend/select
       // the exiting value flows through).
-      auto *NewPhiR =
-          PhiR->cloneWithOperands(Plan->getFalse(), Plan->getFalse());
+      auto *NewPhiR = PhiR->cloneWithOperands(Plan.getFalse(), Plan.getFalse());
       NewPhiR->insertBefore(PhiR);
       VPValue *NewExiting = Builder.createOr(NewPhiR, Cmp);
 
@@ -6637,7 +6539,7 @@ void LoopVectorizationPlanner::addReductionResultComputation(
         NewExiting = Substitutions.lookup(OrigExitingVPV);
       }
       NewPhiR->setOperand(1, NewExiting);
-      PhiR->replaceAllUsesWith(Plan->getPoison(PhiR->getScalarType()));
+      PhiR->replaceAllUsesWith(Plan.getPoison(PhiR->getScalarType()));
 
       Builder.setInsertPoint(IP);
       FinalReductionResult =
@@ -6689,12 +6591,12 @@ void LoopVectorizationPlanner::addReductionResultComputation(
         auto *ExtractR = cast<VPInstruction>(U);
         Builder.setInsertPoint(ExtractR);
         Type *LaneTy = Lane->getScalarType();
-        VPValue *One = Plan->getConstantInt(LaneTy, 1);
+        VPValue *One = Plan.getConstantInt(LaneTy, 1);
         VPValue *Mask = Builder.createNaryOp(
             VPInstruction::WideActiveLaneMask,
-            {Plan->getZero(LaneTy), Builder.createAdd(Lane, One), One});
+            {Plan.getZero(LaneTy), Builder.createAdd(Lane, One), One});
         Mask = Builder.createNaryOp(VPInstruction::ExtractVectorForPart,
-                                    {Mask, Plan->getConstantInt(64, 0)});
+                                    {Mask, Plan.getConstantInt(64, 0)});
         VPValue *Blend = Builder.createSelect(Mask, OrigExitingVPV, PhiR);
         if (ExtendOpc != Instruction::CastOpsEnd)
           Blend = Builder.createWidenCast(Instruction::Trunc, Blend,
@@ -6738,18 +6640,137 @@ void LoopVectorizationPlanner::addReductionResultComputation(
          !RecurrenceDescriptor::isFindIVRecurrenceKind(RK) &&
          !RecurrenceDescriptor::isMinMaxRecurrenceKind(RK) &&
          !RecurrenceDescriptor::isFindLastRecurrenceKind(RK))) {
-      VPBuilder PHBuilder(Plan->getVectorPreheader());
-      VPValue *Iden = Plan->getOrAddLiveIn(
+      VPBuilder PHBuilder(Plan.getVectorPreheader());
+      VPValue *Iden = Plan.getOrAddLiveIn(
           getRecurrenceIdentity(RK, PhiTy, PhiR->getFastMathFlagsOrNone()));
-      auto *ScaleFactorVPV = Plan->getConstantInt(32, 1);
+      auto *ScaleFactorVPV = Plan.getConstantInt(32, 1);
       VPValue *StartV = PHBuilder.createNaryOp(
           VPInstruction::ReductionStartVector,
           {PhiR->getStartValue(), Iden, ScaleFactorVPV}, *PhiR);
       PhiR->setOperand(0, StartV);
     }
   }
+}
 
+/// Add the VFs in \p Range to \p Plan and set its name.
+static void addVFs(VPlan &Plan, const VFRange &Range) {
+  for (ElementCount VF : Range)
+    Plan.addVF(VF);
+  Plan.setName("Initial VPlan");
+}
+
+VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
+                                                   VFRange &Range) {
+
+  // For outer loops, the plan only needs basic recipe conversion and induction
+  // live-out optimization; the full inner-loop recipe building below does not
+  // apply (no widening decisions, interleave groups, reductions, etc.).
+  if (Plan->isOuterLoop()) {
+    for (ElementCount VF : Range)
+      Plan->addVF(VF);
+    if (!RUN_VPLAN_PASS(VPlanTransforms::tryToConvertVPInstructionsToVPRecipes,
+                        *Plan, *TLI, PSE, OrigLoop))
+      return nullptr;
+    RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
+                   OrigLoop);
+    return Plan;
+  }
+
+  RUN_VPLAN_PASS(handleScalarEpilogueRequirement, *Plan, Range, *CM);
+  RUN_VPLAN_PASS(clearCanonicalIVNUWIfMayOverflow, *Plan, Range, Opts, *CM);
+
+  // ---------------------------------------------------------------------------
+  // Construct wide recipes and apply predication for original scalar
+  // VPInstructions in the loop.
+  // ---------------------------------------------------------------------------
+  VPRecipeBuilder RecipeBuilder(Legal, *CM);
+
+  if (!RUN_VPLAN_PASS(VPlanTransforms::widenCompressingPatterns, *Plan,
+                      RecipeBuilder, *PSE.getSE()))
+    return nullptr;
+
+  RUN_VPLAN_PASS(VPlanTransforms::createInLoopReductionRecipes, *Plan,
+                 Range.Start);
+
+  VPCostContext CostCtx(*TLI, *Plan, *CM, Config);
+
+  RUN_VPLAN_PASS(VPlanTransforms::makeMemOpWideningDecisions, *Plan, Range,
+                 RecipeBuilder, CostCtx);
+
+  // Form interleave groups before scalarization decisions, so those see the
+  // group's single address use.
+  RUN_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, *Plan, Range,
+                 CM->InterleaveInfo, CM->isEpilogueAllowed(), CostCtx);
+
+  RUN_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, *Plan, Range);
+
+  RUN_VPLAN_PASS(VPlanTransforms::makeCallWideningDecisions, *Plan, Range,
+                 RecipeBuilder, CostCtx);
+
+  RUN_VPLAN_PASS(VPlanTransforms::narrowInductionTruncates, *Plan, Range, TTI);
+
+  RUN_VPLAN_PASS(widenRemainingInstructions, *Plan, Range, RecipeBuilder);
+
+  RUN_VPLAN_PASS(VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers, *Plan,
+                 Range);
+
+  // ---------------------------------------------------------------------------
+  // Transform initial VPlan: Apply previously taken decisions, in order, to
+  // bring the VPlan to its final state.
+  // ---------------------------------------------------------------------------
+
+  RUN_VPLAN_PASS(addReductionResultComputation, *Plan, Range.Start, Legal,
+                 OrigLoop, *CM);
   RUN_VPLAN_PASS(VPlanTransforms::clearReductionWrapFlags, *Plan);
+
+  // Optimize FindIV reductions to use sentinel-based approach when possible.
+  RUN_VPLAN_PASS(VPlanTransforms::optimizeFindIVReductions, *Plan, PSE,
+                 *OrigLoop);
+  RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
+                 OrigLoop);
+
+  // Apply mandatory transformation to handle reductions with multiple in-loop
+  // uses if possible, bail out otherwise.
+  if (!RUN_VPLAN_PASS(VPlanTransforms::handleMultiUseReductions, *Plan, ORE,
+                      OrigLoop))
+    return nullptr;
+  // Apply mandatory transformation to handle FP maxnum/minnum reduction with
+  // NaNs if possible, bail out otherwise.
+  if (!RUN_VPLAN_PASS(VPlanTransforms::handleMaxMinNumReductions, *Plan))
+    return nullptr;
+
+  // Create whole-vector selects for find-last recurrences.
+  if (!RUN_VPLAN_PASS(VPlanTransforms::handleFindLastReductions, *Plan))
+    return nullptr;
+
+  RUN_VPLAN_PASS(VPlanTransforms::removeBranchOnConst, *Plan, false);
+
+  // Create partial reduction recipes for scaled reductions and transform
+  // recipes to abstract recipes if it is legal and beneficial and clamp the
+  // range for better cost estimation.
+  RUN_VPLAN_PASS(VPlanTransforms::createPartialReductions, *Plan, CostCtx,
+                 Range);
+  RUN_VPLAN_PASS(VPlanTransforms::convertToAbstractRecipes, *Plan, CostCtx,
+                 Range);
+
+  // Convert memory recipes to strided access recipes if the strided access is
+  // legal and profitable.
+  RUN_VPLAN_PASS(VPlanTransforms::convertToStridedAccesses, *Plan, PSE,
+                 *OrigLoop, CostCtx, Range);
+
+  if (Legal->hasUncountableExitWithSideEffects())
+    RUN_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, *Plan, CostCtx,
+                   Range);
+
+  RUN_VPLAN_PASS(addVFs, *Plan, Range);
+
+  RUN_VPLAN_PASS(VPlanTransforms::dropPoisonGeneratingRecipes, *Plan);
+
+  if (CM->maskPartialAliasing())
+    RUN_VPLAN_PASS(VPlanTransforms::attachAliasMaskToHeaderMask, *Plan);
+
+  assert(verifyVPlanIsValid(*Plan) && "VPlan is invalid");
+  return Plan;
 }
 
 void LoopVectorizationPlanner::attachRuntimeChecks(

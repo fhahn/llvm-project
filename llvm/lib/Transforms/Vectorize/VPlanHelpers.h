@@ -89,8 +89,8 @@ struct VFRange {
     }
   };
 
-  iterator begin() { return iterator(Start); }
-  iterator end() {
+  iterator begin() const { return iterator(Start); }
+  iterator end() const {
     assert(End.isPowerOf2());
     return iterator(End);
   }
