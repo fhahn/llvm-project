@@ -5021,9 +5021,9 @@ void LoopVectorizationPlanner::plan(ElementCount UserVF, unsigned UserIC) {
 
       // For scalar VF, skip VPlan cost check as VPlan cost is designed for
       // vector VFs only.
-      if (!VPlans.empty() && (VPlans.front()->getSingleVF() == UserVF) &&
+      if (hasPlanWithVF(UserVF) &&
           (UserVF.isScalar() ||
-           cost(*VPlans.front(), UserVF, /*RU=*/nullptr).isValid())) {
+           cost(getPlanFor(UserVF), UserVF, /*RU=*/nullptr).isValid())) {
         // Plan for epilogue only if we succeeded in building the Vplan for the
         // main loop.
         // Try to build a tail-folded epilogue Vplan. Otherwise build a regular
@@ -5139,22 +5139,26 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
   // profitable to scalarize.
   CM->collectNonVectorizedAndSetWideningDecisions(EpilogueVectorizationForceVF);
 
-  size_t NumPlansBefore = VPlans.size();
   buildVPlans(*VPlan1, EpilogueVectorizationForceVF,
               EpilogueVectorizationForceVF);
 
   // Building the tail-folded VPlan may fail, e.g. maxnum/minnum reductions
   // without nnan need a scalar tail.
   // Check that a VPlan is successfully built:
-  if (VPlans.size() == NumPlansBefore) {
+  if (!hasPlanWithVF(EpilogueVectorizationForceVF)) {
     reportVectorizationInfo("Failed to build tail-folded epilogue VPlan",
                             "InvalidTailFoldedEpilogue", ORE, OrigLoop);
     return false;
   }
-  VPlan &Plan = *VPlans.back();
+  VPlan &Plan = getPlanFor(EpilogueVectorizationForceVF);
   assert(Plan.getSingleVF() == EpilogueVectorizationForceVF &&
          Plan.hasTailFolded() &&
          "Expected to build a valid tail-folded VPlan with epilogue VF");
+  auto DropEpiloguePlan = [this] {
+    erase_if(VPlans, [](const VPlanPtr &P) {
+      return P->hasVF(EpilogueVectorizationForceVF);
+    });
+  };
 
   // Validate that VPlan has a mask to make sure that the epilogue loop
   // terminates correctly:
@@ -5164,12 +5168,12 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
         "Tail-folded epilogue has no active-lane-mask exit, so it may not "
         "terminate, can't apply tail-folded epilogue",
         "InvalidTailFoldedEpilogue", ORE, OrigLoop);
-    VPlans.pop_back();
+    DropEpiloguePlan();
     return false;
   }
 
   if (!cost(Plan, EpilogueVectorizationForceVF, /*RU=*/nullptr).isValid()) {
-    VPlans.pop_back();
+    DropEpiloguePlan();
     reportVectorizationInfo("This case of epilogue loop can't be tail-folded "
                             "- Invalid costs",
                             "InvalidTailFoldedEpilogue", ORE, OrigLoop);

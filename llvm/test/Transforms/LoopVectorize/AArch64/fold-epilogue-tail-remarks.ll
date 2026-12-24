@@ -6,6 +6,10 @@
 ; RUN: -debug-only=loop-vectorize -pass-remarks-analysis=loop-vectorize \
 ; RUN: %s 2>&1 | FileCheck %s
 
+; RUN: opt -S -p loop-vectorize -mattr=+sve -force-vector-width=16 \
+; RUN: -epilogue-tail-folding-policy=prefer-fold-tail \
+; RUN: -epilogue-vectorization-force-VF=8 %s | FileCheck %s --check-prefix=CHECK-IR
+
 ; RUN: opt -S -p loop-vectorize -mattr=+sve -debug-only=loop-vectorize \
 ; RUN: --disable-output -epilogue-tail-folding-policy=prefer-fold-tail \
 ; RUN: -force-vector-width=4 -epilogue-vectorization-force-VF="vscale x 2" \
@@ -21,10 +25,25 @@
 
 target triple = "aarch64-linux-gnu"
 
+; The VPlan for the tail-folded epilogue is dropped and an epilogue with a scalar
+; tail is used instead.
 define void @uniform_load_store_no_mask(ptr %s, ptr %cfg, i64 %n) {
 ; CHECK-LABEL: Checking a loop in 'uniform_load_store_no_mask'
 ; CHECK: LV: epilogue tail-folding is enabled
 ; CHECK: remark: <unknown>:0:0: Tail-folded epilogue has no active-lane-mask exit, so it may not terminate, can't apply tail-folded epilogue
+;
+; CHECK-IR-LABEL: define void @uniform_load_store_no_mask(
+; CHECK-IR:       vec.epilog.ph:
+; CHECK-IR:         [[REM:%.*]] = and i64 %n, 7
+; CHECK-IR-NEXT:    [[N_VEC:%.*]] = sub i64 %n, [[REM]]
+; CHECK-IR:       vec.epilog.vector.body:
+; CHECK-IR-NEXT:    [[INDEX:%.*]] = phi i64
+; CHECK-IR-NEXT:    [[INDEX_NEXT:%.*]] = add nuw i64 [[INDEX]], 8
+; CHECK-IR-NEXT:    [[EC:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-IR-NEXT:    br i1 [[EC]], label %vec.epilog.middle.block, label %vec.epilog.vector.body
+; CHECK-IR:       vec.epilog.middle.block:
+; CHECK-IR:         [[CMP_N:%.*]] = icmp eq i64 %n, [[N_VEC]]
+; CHECK-IR-NEXT:    br i1 [[CMP_N]], label %exit, label %vec.epilog.scalar.ph
 entry:
   br label %loop
 
