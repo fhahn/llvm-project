@@ -41,6 +41,7 @@ class VPRegionBlock;
 class VPlan;
 class VPSlotTracker;
 class Value;
+template <typename InstTy> class InterleaveGroup;
 struct VectorizeOptions;
 
 namespace Intrinsic {
@@ -234,6 +235,10 @@ struct VPCostContext {
 
   /// Returns true if \p I is known to be scalarized at \p VF.
   bool willBeScalarized(Instruction *I, ElementCount VF) const;
+
+  /// Returns true if the legacy cost model interleaves \p IG at \p VF.
+  bool willBeInterleaved(const InterleaveGroup<Instruction> *IG,
+                         ElementCount VF) const;
 
   /// Returns true if the vector loop body of \p Plan is known to execute at
   /// most once at \p VF, i.e. its trip count is a constant not greater than

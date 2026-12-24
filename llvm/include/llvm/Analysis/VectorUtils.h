@@ -711,7 +711,7 @@ public:
   }
 
   iterator_range<SmallPtrSetIterator<llvm::InterleaveGroup<Instruction> *>>
-  getInterleaveGroups() {
+  getInterleaveGroups() const {
     return make_range(InterleaveGroups.begin(), InterleaveGroups.end());
   }
 

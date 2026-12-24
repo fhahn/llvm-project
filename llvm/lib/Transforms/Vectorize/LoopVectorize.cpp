@@ -5223,6 +5223,18 @@ bool VPCostContext::willBeScalarized(Instruction *I, ElementCount VF) const {
          (VF.isVector() && CM.isProfitableToScalarize(I, VF));
 }
 
+bool VPCostContext::willBeInterleaved(const InterleaveGroup<Instruction> *IG,
+                                      ElementCount VF) const {
+  bool Result = (VF.isVector() && // Query is illegal for VF == 1
+                 CM.getWideningDecision(IG->getInsertPos(), VF) ==
+                     LoopVectorizationCostModel::CM_Interleave);
+  // For scalable vectors, the interleave factors must be <= 8 since we
+  // require the (de)interleaveN intrinsics instead of shufflevectors.
+  assert((!Result || !VF.isScalable() || IG->getFactor() <= 8) &&
+         "Unsupported interleave factor for scalable vectors");
+  return Result;
+}
+
 bool VPCostContext::isMaskRequired(Instruction *I) const {
   return CM.isMaskRequired(I);
 }
@@ -6301,7 +6313,6 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
   }
 
   using namespace llvm::VPlanPatternMatch;
-  SmallPtrSet<const InterleaveGroup<Instruction> *, 1> InterleaveGroups;
 
   // ---------------------------------------------------------------------------
   // Build initial VPlan: Scan the body of the loop in a topological order to
@@ -6349,32 +6360,6 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
   }
 
   // ---------------------------------------------------------------------------
-  // Pre-construction: record ingredients whose recipes we'll need to further
-  // process after constructing the initial VPlan.
-  // ---------------------------------------------------------------------------
-
-  // For each interleave group which is relevant for this (possibly trimmed)
-  // Range, add it to the set of groups to be later applied to the VPlan and add
-  // placeholders for its members' Recipes which we'll be replacing with a
-  // single VPInterleaveRecipe.
-  for (InterleaveGroup<Instruction> *IG :
-       CM->InterleaveInfo.getInterleaveGroups()) {
-    auto ApplyIG = [IG, this](ElementCount VF) -> bool {
-      bool Result = (VF.isVector() && // Query is illegal for VF == 1
-                     CM->getWideningDecision(IG->getInsertPos(), VF) ==
-                         LoopVectorizationCostModel::CM_Interleave);
-      // For scalable vectors, the interleave factors must be <= 8 since we
-      // require the (de)interleaveN intrinsics instead of shufflevectors.
-      assert((!Result || !VF.isScalable() || IG->getFactor() <= 8) &&
-             "Unsupported interleave factor for scalable vectors");
-      return Result;
-    };
-    if (!getDecisionAndClampRange(ApplyIG, Range))
-      continue;
-    InterleaveGroups.insert(IG);
-  }
-
-  // ---------------------------------------------------------------------------
   // Construct wide recipes and apply predication for original scalar
   // VPInstructions in the loop.
   // ---------------------------------------------------------------------------
@@ -6394,8 +6379,8 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
 
   // Form interleave groups before scalarization decisions, so those see the
   // group's single address use.
-  RUN_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, *Plan,
-                 InterleaveGroups, CM->isEpilogueAllowed());
+  RUN_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, *Plan, Range,
+                 CM->InterleaveInfo, CM->isEpilogueAllowed(), CostCtx);
 
   RUN_VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, *Plan, Range);
 

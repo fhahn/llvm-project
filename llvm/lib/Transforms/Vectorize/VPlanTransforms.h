@@ -25,6 +25,7 @@ namespace llvm {
 class BranchProbabilityInfo;
 class InductionDescriptor;
 class Instruction;
+class InterleavedAccessInfo;
 class Loop;
 class LoopVersioning;
 class OptimizationRemarkEmitter;
@@ -371,14 +372,14 @@ struct VPlanTransforms {
   /// %load = vp.load %ptr, EVL
   static void optimizeEVLMasks(VPlan &Plan);
 
-  // For each Interleave Group in \p InterleaveGroups replace the Recipes
-  // widening its memory instructions with a single VPInterleaveRecipe at its
-  // insertion point.
-  static void createInterleaveGroups(
-      VPlan &Plan,
-      const SmallPtrSetImpl<const InterleaveGroup<Instruction> *>
-          &InterleaveGroups,
-      const bool &EpilogueAllowed);
+  /// For each Interleave Group in \p IAI the legacy cost model decided to
+  /// interleave, replace the Recipes widening its memory instructions with a
+  /// single VPInterleaveRecipe at its insertion point. Clamps \p Range so the
+  /// decisions are the same for all of its VFs.
+  static void createInterleaveGroups(VPlan &Plan, VFRange &Range,
+                                     const InterleavedAccessInfo &IAI,
+                                     bool EpilogueAllowed,
+                                     const VPCostContext &CostCtx);
 
   /// Transform widen memory recipes into strided access recipes when legal
   /// and profitable. Clamps \p Range to maintain consistency with widen

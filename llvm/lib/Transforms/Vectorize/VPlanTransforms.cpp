@@ -3023,11 +3023,16 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
   }
 }
 
-void VPlanTransforms::createInterleaveGroups(
-    VPlan &Plan,
-    const SmallPtrSetImpl<const InterleaveGroup<Instruction> *>
-        &InterleaveGroups,
-    const bool &EpilogueAllowed) {
+void VPlanTransforms::createInterleaveGroups(VPlan &Plan, VFRange &Range,
+                                             const InterleavedAccessInfo &IAI,
+                                             bool EpilogueAllowed,
+                                             const VPCostContext &CostCtx) {
+  SmallVector<const InterleaveGroup<Instruction> *> InterleaveGroups;
+  for (const InterleaveGroup<Instruction> *IG : IAI.getInterleaveGroups())
+    if (LoopVectorizationPlanner::getDecisionAndClampRange(
+            [&](ElementCount VF) { return CostCtx.willBeInterleaved(IG, VF); },
+            Range))
+      InterleaveGroups.push_back(IG);
   if (InterleaveGroups.empty())
     return;
 
