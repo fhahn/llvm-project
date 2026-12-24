@@ -957,6 +957,11 @@ class LoopVectorizationPlanner {
   InstructionCost precomputeCosts(VPlan &Plan, ElementCount VF,
                                   VPCostContext &CostCtx) const;
 
+  /// Return the costs of \p Plan for all \p VFs. The cost is invalid for VF 1
+  /// and if \p Plan must not be used for the VF.
+  SmallVector<InstructionCost> computeCosts(VPlan &Plan,
+                                            ArrayRef<ElementCount> VFs) const;
+
 public:
   LoopVectorizationPlanner(
       Loop *L, LoopInfo *LI, DominatorTree *DT, const TargetLibraryInfo *TLI,

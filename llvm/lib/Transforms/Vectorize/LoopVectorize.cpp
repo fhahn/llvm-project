@@ -5380,6 +5380,42 @@ InstructionCost LoopVectorizationPlanner::cost(VPlan &Plan, ElementCount VF,
   return Cost;
 }
 
+SmallVector<InstructionCost>
+LoopVectorizationPlanner::computeCosts(VPlan &Plan,
+                                       ArrayRef<ElementCount> VFs) const {
+  bool ForceVectorization =
+      Config.getHints().getForce() == LoopVectorizeHints::FK_Enabled;
+  SmallVector<VPRegisterUsage, 8> RUs;
+  bool ConsiderRegPressure = any_of(VFs, [this](ElementCount VF) {
+    return Config.shouldConsiderRegPressureForVF(VF);
+  });
+  if (ConsiderRegPressure)
+    RUs = calculateRegisterUsageForPlan(Plan, VFs, TTI);
+
+  SmallVector<InstructionCost> Costs(VFs.size(), InstructionCost::getInvalid());
+  for (unsigned I = 0; I < VFs.size(); I++) {
+    ElementCount VF = VFs[I];
+    if (VF.isScalar())
+      continue;
+    if (!ForceVectorization && !willGenerateVectors(Plan, VF, TTI)) {
+      LLVM_DEBUG(
+          dbgs() << "LV: Not considering vector loop of width " << VF
+                 << " because it will not generate any vector instructions.\n");
+      continue;
+    }
+    if (Config.OptForSize && !ForceVectorization && hasReplicatorRegion(Plan)) {
+      LLVM_DEBUG(
+          dbgs() << "LV: Not considering vector loop of width " << VF
+                 << " because it would cause replicated blocks to be generated,"
+                 << " which isn't allowed when optimizing for size.\n");
+      continue;
+    }
+
+    Costs[I] = cost(Plan, VF, ConsiderRegPressure ? &RUs[I] : nullptr);
+  }
+  return Costs;
+}
+
 std::pair<VectorizationFactor, VPlan *>
 LoopVectorizationPlanner::computeBestVF() {
   if (VPlans.empty())
@@ -5451,37 +5487,8 @@ LoopVectorizationPlanner::computeBestVF() {
       VFs = VFs.take_back(1);
     }
 
-    SmallVector<VPRegisterUsage, 8> RUs;
-    bool ConsiderRegPressure = any_of(VFs, [this](ElementCount VF) {
-      return Config.shouldConsiderRegPressureForVF(VF);
-    });
-    if (ConsiderRegPressure)
-      RUs = calculateRegisterUsageForPlan(*P, VFs, TTI);
-
-    for (unsigned I = 0; I < VFs.size(); I++) {
-      ElementCount VF = VFs[I];
-      if (VF.isScalar())
-        continue;
-      if (!ForceVectorization && !willGenerateVectors(*P, VF, TTI)) {
-        LLVM_DEBUG(
-            dbgs()
-            << "LV: Not considering vector loop of width " << VF
-            << " because it will not generate any vector instructions.\n");
-        continue;
-      }
-      if (Config.OptForSize && !ForceVectorization && hasReplicatorRegion(*P)) {
-        LLVM_DEBUG(
-            dbgs()
-            << "LV: Not considering vector loop of width " << VF
-            << " because it would cause replicated blocks to be generated,"
-            << " which isn't allowed when optimizing for size.\n");
-        continue;
-      }
-
-      InstructionCost Cost =
-          cost(*P, VF, ConsiderRegPressure ? &RUs[I] : nullptr);
+    for (auto [VF, Cost] : zip_equal(VFs, computeCosts(*P, VFs)))
       Candidates.emplace_back(VF, Cost, ScalarCost);
-    }
   }
 
   // Compare the VFs in increasing order, so the result does not depend on the
