@@ -2676,6 +2676,13 @@ LoopVectorizationCostModel::computeMaxVF(ElementCount UserVF, unsigned UserIC) {
   return FixedScalableVFPair::getNone();
 }
 
+/// Returns true if \p A is smaller than \p B, with all fixed VFs being smaller
+/// than scalable ones. Used to visit VFs independent of the order of VPlans.
+static bool compareVFs(ElementCount A, ElementCount B) {
+  return std::make_pair(A.isScalable(), A.getKnownMinValue()) <
+         std::make_pair(B.isScalable(), B.getKnownMinValue());
+}
+
 void LoopVectorizationPlanner::emitInvalidCostRemarks(
     OptimizationRemarkEmitter *ORE) {
   using RecipeVFPair = std::pair<VPRecipeBase *, ElementCount>;
@@ -2708,7 +2715,11 @@ void LoopVectorizationPlanner::emitInvalidCostRemarks(
   if (InvalidCosts.empty())
     return;
 
-  // Emit a report of VFs with invalid costs in the loop.
+  // Emit a report of VFs with invalid costs in the loop, starting with the
+  // smallest VF.
+  stable_sort(InvalidCosts, [](const RecipeVFPair &A, const RecipeVFPair &B) {
+    return compareVFs(A.second, B.second);
+  });
 
   // Group the remarks per recipe, keeping the recipe order from InvalidCosts.
   DenseMap<VPRecipeBase *, unsigned> Numbering;
@@ -2717,14 +2728,11 @@ void LoopVectorizationPlanner::emitInvalidCostRemarks(
     if (Numbering.try_emplace(Pair.first, I).second)
       ++I;
 
-  // Sort the list, first on recipe(number) then on VF.
-  sort(InvalidCosts, [&Numbering](RecipeVFPair &A, RecipeVFPair &B) {
-    unsigned NA = Numbering[A.first];
-    unsigned NB = Numbering[B.first];
-    if (NA != NB)
-      return NA < NB;
-    return ElementCount::isKnownLT(A.second, B.second);
-  });
+  // Sort the list on recipe(number), keeping the order of the VFs.
+  stable_sort(InvalidCosts,
+              [&Numbering](const RecipeVFPair &A, const RecipeVFPair &B) {
+                return Numbering[A.first] < Numbering[B.first];
+              });
 
   // For a list of ordered recipe-VF pairs:
   //   [(load, VF1), (load, VF2), (store, VF1)]
@@ -5360,11 +5368,11 @@ std::pair<VectorizationFactor, VPlan *>
 LoopVectorizationPlanner::computeBestVF() {
   if (VPlans.empty())
     return {VectorizationFactor::Disabled(), nullptr};
-  // If there is a single VPlan with a single VF, return it directly.
-  VPlan &FirstPlan = *VPlans[0];
 
   ElementCount UserVF = Config.getHints().getWidth();
+  // If there is a single VPlan with a single VF, return it directly.
   if (VPlans.size() == 1) {
+    VPlan &FirstPlan = *VPlans[0];
     // For outer loops, the plan has a single vector VF determined by the
     // heuristic.
     assert((FirstPlan.hasScalarVFOnly() || hasPlanWithVF(UserVF) ||
@@ -5393,8 +5401,7 @@ LoopVectorizationPlanner::computeBestVF() {
                             ? "Code Size and Latency\n"
                             : "Unknown\n"));
 
-  assert(FirstPlan.hasVF(ScalarVF) &&
-         "More than a single plan/VF w/o any plan having scalar VF");
+  VPlan &ScalarPlan = getPlanFor(ScalarVF);
 
   // TODO: Compute scalar cost using VPlan-based cost model.
   InstructionCost ScalarCost = CM->expectedCost(ScalarVF);
@@ -5411,8 +5418,8 @@ LoopVectorizationPlanner::computeBestVF() {
     BestFactor.Cost = InstructionCost::getMax();
   }
 
-  VPlan *PlanForBestVF = &FirstPlan;
   ElementCount ExactTC = getSmallConstantTripCount(PSE.getSE(), OrigLoop);
+  SmallVector<VectorizationFactor> Candidates;
 
   for (auto &P : VPlans) {
     ArrayRef<ElementCount> VFs(P->vectorFactors().begin(),
@@ -5457,22 +5464,30 @@ LoopVectorizationPlanner::computeBestVF() {
 
       InstructionCost Cost =
           cost(*P, VF, ConsiderRegPressure ? &RUs[I] : nullptr);
-      VectorizationFactor CurrentFactor(VF, Cost, ScalarCost);
-
-      if (isMoreProfitable(CurrentFactor, *P, BestFactor, *PlanForBestVF,
-                           P->hasScalarTail())) {
-        BestFactor = CurrentFactor;
-        PlanForBestVF = P.get();
-      }
-
-      // If profitable add it to ProfitableVF list.
-      if (isMoreProfitable(CurrentFactor, *P, ScalarFactor, FirstPlan,
-                           P->hasScalarTail()))
-        ProfitableVFs.push_back(CurrentFactor);
+      Candidates.emplace_back(VF, Cost, ScalarCost);
     }
   }
 
-  VPlan &BestPlan = *PlanForBestVF;
+  // Compare the VFs in increasing order, so the result does not depend on the
+  // order of the VPlans.
+  sort(Candidates,
+       [](const VectorizationFactor &A, const VectorizationFactor &B) {
+         return compareVFs(A.Width, B.Width);
+       });
+
+  for (const VectorizationFactor &CurrentFactor : Candidates) {
+    VPlan &Plan = getPlanFor(CurrentFactor.Width);
+    if (isMoreProfitable(CurrentFactor, Plan, BestFactor,
+                         getPlanFor(BestFactor.Width), Plan.hasScalarTail()))
+      BestFactor = CurrentFactor;
+
+    // If profitable add it to ProfitableVF list.
+    if (isMoreProfitable(CurrentFactor, Plan, ScalarFactor, ScalarPlan,
+                         Plan.hasScalarTail()))
+      ProfitableVFs.push_back(CurrentFactor);
+  }
+
+  VPlan &BestPlan = getPlanFor(BestFactor.Width);
 
   assert((BestFactor.Width.isScalar() || BestFactor.ScalarCost > 0) &&
          "when vectorizing, the scalar cost must be computed.");

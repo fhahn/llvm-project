@@ -871,7 +871,7 @@ exit:
   ret void
 }
 
-; VF 16 and the narrowed VF 2 have the same cost per lane.
+; VF 16 and the narrowed VF 2 have the same cost per lane. Pick the smaller VF.
 define void @test_narrowed_same_cost_as_larger_vf(ptr noalias %dst, ptr noalias %src, ptr noalias %p) #0 {
 ; CHECK-LABEL: define void @test_narrowed_same_cost_as_larger_vf(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], ptr noalias [[P:%.*]]) #[[ATTR0]] {
@@ -880,19 +880,57 @@ define void @test_narrowed_same_cost_as_larger_vf(ptr noalias %dst, ptr noalias 
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
-; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[P]], align 1
-; CHECK-NEXT:    [[TMP0:%.*]] = zext <16 x i8> [[WIDE_LOAD]] to <16 x i64>
-; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <32 x i64>, ptr [[SRC]], align 8
-; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <32 x i64> [[WIDE_VEC]], <32 x i64> poison, <16 x i32> <i32 0, i32 2, i32 4, i32 6, i32 8, i32 10, i32 12, i32 14, i32 16, i32 18, i32 20, i32 22, i32 24, i32 26, i32 28, i32 30>
-; CHECK-NEXT:    [[STRIDED_VEC1:%.*]] = shufflevector <32 x i64> [[WIDE_VEC]], <32 x i64> poison, <16 x i32> <i32 1, i32 3, i32 5, i32 7, i32 9, i32 11, i32 13, i32 15, i32 17, i32 19, i32 21, i32 23, i32 25, i32 27, i32 29, i32 31>
-; CHECK-NEXT:    [[TMP1:%.*]] = add <16 x i64> [[STRIDED_VEC]], [[TMP0]]
-; CHECK-NEXT:    [[TMP2:%.*]] = urem <16 x i64> [[TMP1]], splat (i64 3)
-; CHECK-NEXT:    [[TMP3:%.*]] = add <16 x i64> [[STRIDED_VEC1]], [[TMP0]]
-; CHECK-NEXT:    [[TMP4:%.*]] = urem <16 x i64> [[TMP3]], splat (i64 3)
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <16 x i64> [[TMP2]], <16 x i64> [[TMP4]], <32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31>
-; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = shufflevector <32 x i64> [[TMP5]], <32 x i64> poison, <32 x i32> <i32 0, i32 16, i32 1, i32 17, i32 2, i32 18, i32 3, i32 19, i32 4, i32 20, i32 5, i32 21, i32 6, i32 22, i32 7, i32 23, i32 8, i32 24, i32 9, i32 25, i32 10, i32 26, i32 11, i32 27, i32 12, i32 28, i32 13, i32 29, i32 14, i32 30, i32 15, i32 31>
-; CHECK-NEXT:    store <32 x i64> [[INTERLEAVED_VEC]], ptr [[DST]], align 8
-; CHECK-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[INDEX]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 3
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP7:%.*]] = load i8, ptr [[TMP3]], align 1
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i8> poison, i8 [[TMP7]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i8> [[BROADCAST_SPLATINSERT]], <2 x i8> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP4]], align 1
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <2 x i8> poison, i8 [[TMP8]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <2 x i8> [[BROADCAST_SPLATINSERT1]], <2 x i8> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP9:%.*]] = load i8, ptr [[TMP5]], align 1
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT3:%.*]] = insertelement <2 x i8> poison, i8 [[TMP9]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT4:%.*]] = shufflevector <2 x i8> [[BROADCAST_SPLATINSERT3]], <2 x i8> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP10:%.*]] = load i8, ptr [[TMP6]], align 1
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT5:%.*]] = insertelement <2 x i8> poison, i8 [[TMP10]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT6:%.*]] = shufflevector <2 x i8> [[BROADCAST_SPLATINSERT5]], <2 x i8> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP11:%.*]] = zext <2 x i8> [[BROADCAST_SPLAT]] to <2 x i64>
+; CHECK-NEXT:    [[TMP12:%.*]] = zext <2 x i8> [[BROADCAST_SPLAT2]] to <2 x i64>
+; CHECK-NEXT:    [[TMP13:%.*]] = zext <2 x i8> [[BROADCAST_SPLAT4]] to <2 x i64>
+; CHECK-NEXT:    [[TMP14:%.*]] = zext <2 x i8> [[BROADCAST_SPLAT6]] to <2 x i64>
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[SRC]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[SRC]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[SRC]], i64 [[TMP2]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP15]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD7:%.*]] = load <2 x i64>, ptr [[TMP16]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD8:%.*]] = load <2 x i64>, ptr [[TMP17]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD9:%.*]] = load <2 x i64>, ptr [[TMP18]], align 8
+; CHECK-NEXT:    [[TMP19:%.*]] = add <2 x i64> [[WIDE_LOAD]], [[TMP11]]
+; CHECK-NEXT:    [[TMP20:%.*]] = add <2 x i64> [[WIDE_LOAD7]], [[TMP12]]
+; CHECK-NEXT:    [[TMP21:%.*]] = add <2 x i64> [[WIDE_LOAD8]], [[TMP13]]
+; CHECK-NEXT:    [[TMP22:%.*]] = add <2 x i64> [[WIDE_LOAD9]], [[TMP14]]
+; CHECK-NEXT:    [[TMP23:%.*]] = urem <2 x i64> [[TMP19]], splat (i64 3)
+; CHECK-NEXT:    [[TMP24:%.*]] = urem <2 x i64> [[TMP20]], splat (i64 3)
+; CHECK-NEXT:    [[TMP25:%.*]] = urem <2 x i64> [[TMP21]], splat (i64 3)
+; CHECK-NEXT:    [[TMP26:%.*]] = urem <2 x i64> [[TMP22]], splat (i64 3)
+; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DST]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DST]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DST]], i64 [[TMP2]]
+; CHECK-NEXT:    store <2 x i64> [[TMP23]], ptr [[TMP27]], align 8
+; CHECK-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP28]], align 8
+; CHECK-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP29]], align 8
+; CHECK-NEXT:    store <2 x i64> [[TMP26]], ptr [[TMP30]], align 8
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP31:%.*]] = icmp eq i64 [[INDEX_NEXT]], 16
+; CHECK-NEXT:    br i1 [[TMP31]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP32:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
@@ -927,12 +965,12 @@ exit:
 }
 
 ; VF 4 and the narrowed VF 2 have the same cost for the up to 15 iterations left
-; for the epilogue.
+; for the epilogue. Pick the smaller VF.
 define void @test_narrowed_epilogue_same_cost_as_larger_vf(ptr noalias %dst.0, ptr noalias %src.0, ptr noalias %dst.1, ptr noalias %src.1, ptr noalias %p, i64 %n) {
 ; CHECK-LABEL: define void @test_narrowed_epilogue_same_cost_as_larger_vf(
 ; CHECK-SAME: ptr noalias [[DST_0:%.*]], ptr noalias [[SRC_0:%.*]], ptr noalias [[DST_1:%.*]], ptr noalias [[SRC_1:%.*]], ptr noalias [[P:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ITER_CHECK:.*]]:
-; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
 ; CHECK:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 16
@@ -968,51 +1006,40 @@ define void @test_narrowed_epilogue_same_cost_as_larger_vf(ptr noalias %dst.0, p
 ; CHECK-NEXT:    store <32 x i64> [[INTERLEAVED_VEC6]], ptr [[TMP11]], align 8
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
 ; CHECK-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP13]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP32:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP13]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP33:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
 ; CHECK:       [[VEC_EPILOG_ITER_CHECK]]:
-; CHECK-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 4
-; CHECK-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF33:![0-9]+]]
+; CHECK-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 2
+; CHECK-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF34:![0-9]+]]
 ; CHECK:       [[VEC_EPILOG_PH]]:
 ; CHECK-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-NEXT:    [[TMP14:%.*]] = and i64 [[N]], 3
-; CHECK-NEXT:    [[N_VEC7:%.*]] = sub i64 [[N]], [[TMP14]]
 ; CHECK-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
-; CHECK-NEXT:    [[INDEX8:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT18:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-NEXT:    [[INDEX8:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT10:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[INDEX8]]
-; CHECK-NEXT:    [[WIDE_LOAD9:%.*]] = load <4 x i8>, ptr [[TMP15]], align 1
-; CHECK-NEXT:    [[TMP16:%.*]] = zext <4 x i8> [[WIDE_LOAD9]] to <4 x i64>
+; CHECK-NEXT:    [[TMP19:%.*]] = load i8, ptr [[TMP15]], align 1
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i8> poison, i8 [[TMP19]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i8> [[BROADCAST_SPLATINSERT]], <2 x i8> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP16:%.*]] = zext <2 x i8> [[BROADCAST_SPLAT]] to <2 x i64>
 ; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[SRC_0]], i64 [[INDEX8]]
-; CHECK-NEXT:    [[WIDE_VEC10:%.*]] = load <8 x i64>, ptr [[TMP17]], align 8
-; CHECK-NEXT:    [[STRIDED_VEC11:%.*]] = shufflevector <8 x i64> [[WIDE_VEC10]], <8 x i64> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
-; CHECK-NEXT:    [[STRIDED_VEC12:%.*]] = shufflevector <8 x i64> [[WIDE_VEC10]], <8 x i64> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
-; CHECK-NEXT:    [[TMP18:%.*]] = add <4 x i64> [[STRIDED_VEC11]], [[TMP16]]
-; CHECK-NEXT:    [[TMP19:%.*]] = add <4 x i64> [[STRIDED_VEC12]], [[TMP16]]
+; CHECK-NEXT:    [[WIDE_LOAD8:%.*]] = load <2 x i64>, ptr [[TMP17]], align 8
+; CHECK-NEXT:    [[TMP18:%.*]] = add <2 x i64> [[WIDE_LOAD8]], [[TMP16]]
 ; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DST_0]], i64 [[INDEX8]]
-; CHECK-NEXT:    [[TMP21:%.*]] = shufflevector <4 x i64> [[TMP18]], <4 x i64> [[TMP19]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[INTERLEAVED_VEC13:%.*]] = shufflevector <8 x i64> [[TMP21]], <8 x i64> poison, <8 x i32> <i32 0, i32 4, i32 1, i32 5, i32 2, i32 6, i32 3, i32 7>
-; CHECK-NEXT:    store <8 x i64> [[INTERLEAVED_VEC13]], ptr [[TMP20]], align 8
+; CHECK-NEXT:    store <2 x i64> [[TMP18]], ptr [[TMP20]], align 8
 ; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[SRC_1]], i64 [[INDEX8]]
-; CHECK-NEXT:    [[WIDE_VEC14:%.*]] = load <8 x i64>, ptr [[TMP22]], align 8
-; CHECK-NEXT:    [[STRIDED_VEC15:%.*]] = shufflevector <8 x i64> [[WIDE_VEC14]], <8 x i64> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
-; CHECK-NEXT:    [[STRIDED_VEC16:%.*]] = shufflevector <8 x i64> [[WIDE_VEC14]], <8 x i64> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
-; CHECK-NEXT:    [[TMP23:%.*]] = add <4 x i64> [[STRIDED_VEC15]], [[TMP16]]
-; CHECK-NEXT:    [[TMP24:%.*]] = add <4 x i64> [[STRIDED_VEC16]], [[TMP16]]
+; CHECK-NEXT:    [[WIDE_LOAD9:%.*]] = load <2 x i64>, ptr [[TMP22]], align 8
+; CHECK-NEXT:    [[TMP21:%.*]] = add <2 x i64> [[WIDE_LOAD9]], [[TMP16]]
 ; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DST_1]], i64 [[INDEX8]]
-; CHECK-NEXT:    [[TMP26:%.*]] = shufflevector <4 x i64> [[TMP23]], <4 x i64> [[TMP24]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[INTERLEAVED_VEC17:%.*]] = shufflevector <8 x i64> [[TMP26]], <8 x i64> poison, <8 x i32> <i32 0, i32 4, i32 1, i32 5, i32 2, i32 6, i32 3, i32 7>
-; CHECK-NEXT:    store <8 x i64> [[INTERLEAVED_VEC17]], ptr [[TMP25]], align 8
-; CHECK-NEXT:    [[INDEX_NEXT18]] = add nuw i64 [[INDEX8]], 4
-; CHECK-NEXT:    [[TMP27:%.*]] = icmp eq i64 [[INDEX_NEXT18]], [[N_VEC7]]
-; CHECK-NEXT:    br i1 [[TMP27]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP34:![0-9]+]]
+; CHECK-NEXT:    store <2 x i64> [[TMP21]], ptr [[TMP25]], align 8
+; CHECK-NEXT:    [[INDEX_NEXT10]] = add nuw i64 [[INDEX8]], 1
+; CHECK-NEXT:    [[TMP23:%.*]] = icmp eq i64 [[INDEX_NEXT10]], [[N]]
+; CHECK-NEXT:    br i1 [[TMP23]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP35:![0-9]+]]
 ; CHECK:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[CMP_N19:%.*]] = icmp eq i64 [[N]], [[N_VEC7]]
-; CHECK-NEXT:    br i1 [[CMP_N19]], label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
+; CHECK-NEXT:    br i1 true, label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
 ; CHECK:       [[VEC_EPILOG_SCALAR_PH]]:
-; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC7]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
@@ -1041,7 +1068,7 @@ define void @test_narrowed_epilogue_same_cost_as_larger_vf(ptr noalias %dst.0, p
 ; CHECK-NEXT:    store i64 [[ADD_3]], ptr [[GEP_DST_3]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP35:![0-9]+]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP36:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -1115,7 +1142,7 @@ define void @test_groups_consecutive_for_different_vfs(ptr noalias %a, ptr noali
 ; CHECK-NEXT:    store <16 x i32> [[INTERLEAVED_VEC4]], ptr [[TMP6]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP36:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP37:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]

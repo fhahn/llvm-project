@@ -247,11 +247,10 @@ exit:
 }
 
 ; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 1): frem
-; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 4): frem
 ; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 2): frem
+; REMARKS: Recipe with invalid costs prevented vectorization at VF=(vscale x 4): frem
 ; Same as above, but the groups can be narrowed for vscale x 2. The load of %p is
 ; hoisted, but its type increases the largest VF to vscale x 4.
-; TODO: The remarks should also start with the smallest VF.
 define void @narrowed_group_with_invalid_costs_not_largest_vf(ptr noalias %dst, ptr noalias %src, ptr noalias %p, i64 %n) #2 {
 ; CHECK-LABEL: define void @narrowed_group_with_invalid_costs_not_largest_vf(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], ptr noalias [[P:%.*]], i64 [[N:%.*]]) #[[ATTR2]] {
