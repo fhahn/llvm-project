@@ -61,3 +61,29 @@ loop:
 exit:
   ret i32 %sum.next
 }
+
+; Same as above, but because the costs for all scalable VFs are invalid.
+define void @invalid_sve_costs_fallback_to_neon(ptr %dst, i64 %n) "target-features"="+sve" {
+; CHECK-LABEL: 'invalid_sve_costs_fallback_to_neon'
+; CHECK:  Cost for VF 2: 28 (Estimated cost per lane: 14)
+; CHECK:  Cost for VF vscale x 1: Invalid (Estimated cost per lane: Invalid)
+; CHECK:  Cost for VF vscale x 2: Invalid (Estimated cost per lane: Invalid)
+; CHECK:  LV: Selecting VF: 2.
+; CHECK:  VPlan 'Final VPlan for VF={2},UF={1}' {
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep = getelementptr double, ptr %dst, i64 %iv
+  %l = load double, ptr %gep, align 8
+  %rem = frem double %l, 3.0
+  store double %rem, ptr %gep, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

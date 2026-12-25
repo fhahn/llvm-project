@@ -717,10 +717,13 @@ bool LoopVectorizationPlanner::isMoreProfitable(
   InstructionCost CostA = A.Cost;
   InstructionCost CostB = B.Cost;
 
+  // An invalid cost is never more profitable, even than another invalid cost.
+  if (!CostA.isValid())
+    return false;
+
   // When there is a hint to always prefer scalable vectors, honour that hint.
   if (Config.getHints().isScalableVectorizationAlwaysPreferred())
-    if (A.Width.isScalable() && CostA.isValid() && !B.Width.isScalable() &&
-        !B.Width.isScalar())
+    if (A.Width.isScalable() && !B.Width.isScalable() && !B.Width.isScalar())
       return true;
 
   // Favor fixed VFs for epilogue loops by scaling the costs of scalable VFs
@@ -729,7 +732,7 @@ bool LoopVectorizationPlanner::isMoreProfitable(
   // out) post vectorization. TODO: Reconsider this restriction for predicated
   // epilogues (once supported).
   if (IsEpilogue && A.Width.isScalable() != B.Width.isScalable() &&
-      A.Cost.isValid() && B.Cost.isValid()) {
+      CostB.isValid()) {
     auto [FixedCost, ScalableCost] = std::make_pair(CostA, CostB);
     if (B.Width.isFixed())
       std::swap(FixedCost, ScalableCost);
