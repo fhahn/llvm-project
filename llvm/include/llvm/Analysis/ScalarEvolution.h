@@ -292,12 +292,6 @@ struct CastInfo<SCEVUseT<ToSCEVPtrT>, const SCEVUse,
 /// opaque objects that the client is not allowed to do much with directly.
 ///
 class SCEV : public FoldingSetNode {
-  friend struct FoldingSetTrait<SCEV>;
-
-  /// A reference to an Interned FoldingSetNodeID for this node.  The
-  /// ScalarEvolution's BumpPtrAllocator holds the data.
-  FoldingSetNodeIDRef FastID;
-
   // The SCEV baseclass this node corresponds to
   const SCEVTypes SCEVType;
 
@@ -324,9 +318,8 @@ public:
   static constexpr auto FlagsNoWrapMask = SCEVFlags::FlagsNoWrapMask;
   static constexpr auto FlagsMask = SCEVFlags::FlagsMask;
 
-  explicit SCEV(const FoldingSetNodeIDRef ID, SCEVTypes SCEVTy,
-                unsigned short ExpressionSize, Type *Ty)
-      : FastID(ID), SCEVType(SCEVTy), ExpressionSize(ExpressionSize), Ty(Ty) {}
+  explicit SCEV(SCEVTypes SCEVTy, unsigned short ExpressionSize, Type *Ty)
+      : SCEVType(SCEVTy), ExpressionSize(ExpressionSize), Ty(Ty) {}
   SCEV(const SCEV &) = delete;
   SCEV &operator=(const SCEV &) = delete;
 
@@ -378,16 +371,6 @@ public:
   const SCEV *getCanonical() const {
     assert(CanonicalSCEV && "canonical SCEV not yet computed");
     return CanonicalSCEV;
-  }
-};
-
-// Specialize FoldingSetTrait for SCEV to avoid needing to compute
-// temporary FoldingSetNodeID values.
-template <> struct FoldingSetTrait<SCEV> : DefaultFoldingSetTrait<SCEV> {
-  static void Profile(const SCEV &X, FoldingSetNodeID &ID) { ID = X.FastID; }
-
-  static bool Equals(const SCEV &X, const FoldingSetNodeID &ID) {
-    return ID == X.FastID;
   }
 };
 
@@ -2623,7 +2606,16 @@ private:
   SCEVUse getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps,
                           bool KeepFlagsAsUseFlags);
 
-  FoldingSet<SCEV> UniqueSCEVs;
+  /// The key SCEVs are uniqued by.
+  struct SCEVKey;
+  struct SCEVKeyInfo {
+    using KeyTy = SCEVKey;
+    static SCEVKey getKey(const SCEV &S);
+    static unsigned getHashValue(const SCEVKey &Key);
+    static bool isEqual(const SCEVKey &Key, const SCEV &S);
+  };
+
+  UniquingSet<SCEV, SCEVKeyInfo> UniqueSCEVs;
   FoldingSet<SCEVPredicate> UniquePreds;
   BumpPtrAllocator SCEVAllocator;
 
