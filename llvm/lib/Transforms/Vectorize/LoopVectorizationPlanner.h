@@ -46,6 +46,8 @@ class LoopVectorizeHints;
 class RecurrenceDescriptor;
 class OptimizationRemarkEmitter;
 class TargetLibraryInfo;
+class VPRecipeBuilder;
+class VPlanPassManager;
 struct VPRegisterUsage;
 struct VFRange;
 struct VectorizeOptions;
@@ -1099,15 +1101,15 @@ private:
   /// be built.
   VPlanPtr tryToBuildVPlan1();
 
-  /// Build a VPlan using VPRecipes according to the information gathered by
-  /// Legal and VPlan-based analysis. For outer loops, performs basic recipe
-  /// conversion only. For inner loops, \p Range's largest included VF is
-  /// restricted to the maximum VF the returned VPlan is valid for. If no VPlan
-  /// can be built for the input range, set the largest included VF to the
-  /// maximum VF for which no plan could be built. Each VPlan is built starting
-  /// from a copy of \p InitialPlan, which is a plain CFG VPlan wrapping the
-  /// original scalar loop.
-  VPlanPtr tryToBuildVPlan(VPlanPtr InitialPlan, VFRange &Range);
+  /// Add passes to \p PM to build a VPlan using VPRecipes, according to the
+  /// information gathered by Legal and VPlan-based analysis. For outer loops,
+  /// the passes perform basic recipe conversion only. For inner loops, they
+  /// restrict \p Range's largest included VF to the maximum VF the VPlan is
+  /// valid for. The passes must run on a copy of the VPlan returned by
+  /// tryToBuildVPlan1. All arguments must be alive whenever the passes are run.
+  void addConstructionPasses(VPlanPassManager &PM, VFRange &Range,
+                             VPRecipeBuilder &RecipeBuilder,
+                             VPCostContext &CostCtx);
 
   /// Build VPlans for power-of-2 VF's between \p MinVF and \p MaxVF inclusive,
   /// based on \p VPlan1 and according to the information gathered by Legal

@@ -15,10 +15,12 @@
 
 #include "VPlan.h"
 #include "VPlanVerifier.h"
+#include "llvm/ADT/FunctionExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Support/Compiler.h"
+#include <type_traits>
 
 namespace llvm {
 
@@ -683,6 +685,52 @@ struct VPlanTransforms {
   /// the merge is expected to be folded, to better model the cost and register
   /// pressure of the \p Plan.
   static void foldPredicateMerge(VPlan &Plan, VPCostContext &CostCtx);
+};
+
+/// Runs a sequence of passes on a VPlan. A pass may return another VPlan, on
+/// which the passes after it are run as well.
+class VPlanPassManager {
+  /// Runs a pass on \p Plan and returns the VPlan it created, if any. Resets
+  /// \p Plan if the pass failed.
+  using PassFn = unique_function<VPlanPtr(VPlanPtr &Plan) const>;
+  SmallVector<PassFn> Passes;
+
+public:
+  /// Add \p Pass, which returns either nothing or a new VPlan, if it created
+  /// one.
+  template <typename PassTy> void addPass(PassTy Pass) {
+    Passes.push_back([Pass = std::move(Pass)](VPlanPtr &Plan) -> VPlanPtr {
+      if constexpr (std::is_void_v<decltype(Pass(*Plan))>) {
+        Pass(*Plan);
+        return nullptr;
+      } else {
+        return Pass(*Plan);
+      }
+    });
+  }
+
+  /// Add \p Pass, which returns false if the VPlan cannot be built and must be
+  /// dropped. Other VPlans are not affected.
+  template <typename PassTy> void addFalliblePass(PassTy Pass) {
+    Passes.push_back([Pass = std::move(Pass)](VPlanPtr &Plan) -> VPlanPtr {
+      // Convert the result to bool implicitly, so passes returning a VPlan are
+      // rejected at compile time.
+      bool Success = Pass(*Plan);
+      if (!Success)
+        Plan.reset();
+      return nullptr;
+    });
+  }
+
+/// Expands to a function running \p PASS via RUN_VPLAN_PASS with the remaining
+/// arguments, the first of which must be Plan. They are evaluated on each run,
+/// so everything they refer to must be alive whenever the passes are run.
+#define VPLAN_PASS(PASS, ...)                                                  \
+  [&](VPlan &Plan) { return RUN_VPLAN_PASS(PASS, __VA_ARGS__); }
+
+  /// Run the passes on \p Plan and all VPlans created from it and return the
+  /// built VPlans. Each pass is run on all VPlans before the next one.
+  LLVM_ABI_FOR_TEST SmallVector<VPlanPtr> run(VPlanPtr Plan) const;
 };
 
 } // namespace llvm

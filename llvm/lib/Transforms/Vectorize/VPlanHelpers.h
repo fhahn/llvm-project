@@ -48,12 +48,13 @@ namespace Intrinsic {
 typedef unsigned ID;
 }
 
-/// A range of powers-of-2 vectorization factors with fixed start and
-/// adjustable end. The range includes start and excludes end, e.g.,:
+/// A range of powers-of-2 vectorization factors. The range includes start and
+/// excludes end, e.g.,:
 /// [1, 16) = {1, 2, 4, 8}
+/// Passes may clamp the end, but must not change the start.
 struct VFRange {
   // A power of 2.
-  const ElementCount Start;
+  ElementCount Start;
 
   // A power of 2. If End <= Start range is empty.
   ElementCount End;

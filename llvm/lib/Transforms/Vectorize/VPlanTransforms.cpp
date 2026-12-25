@@ -81,6 +81,19 @@ void VPlanTransforms::printIfRequested(VPlan &Plan, Function *Fn,
 }
 #endif
 
+SmallVector<VPlanPtr> VPlanPassManager::run(VPlanPtr Plan) const {
+  SmallVector<VPlanPtr> Plans;
+  Plans.push_back(std::move(Plan));
+  for (const PassFn &Pass : Passes) {
+    // VPlans created by Pass are only visited by later passes.
+    for (unsigned I = 0, E = Plans.size(); I != E; ++I)
+      if (VPlanPtr NewPlan = Pass(Plans[I]))
+        Plans.push_back(std::move(NewPlan));
+    erase_if(Plans, [](const VPlanPtr &P) { return !P; });
+  }
+  return Plans;
+}
+
 /// Returns the metadata attached to \p R, or an empty set for a recipe that
 /// does not carry any.
 static VPIRMetadata getMetadataOf(VPRecipeBase *R) {

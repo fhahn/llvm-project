@@ -6,7 +6,7 @@
 ; can be bounded.
 define void @may_alias_load(ptr %A, ptr %B, i64 %N, i64 %M) {
 ; OPTIMIZED-LABEL: VPlan for loop in 'may_alias_load'
-; OPTIMIZED:  VPlan ' for VF={4},UF>=1' {
+; OPTIMIZED:  VPlan 'Initial VPlan for VF={4},UF>=1' {
 ; OPTIMIZED-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
 ; OPTIMIZED-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
 ; OPTIMIZED-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count

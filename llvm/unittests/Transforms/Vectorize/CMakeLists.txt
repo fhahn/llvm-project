@@ -17,6 +17,7 @@ add_llvm_unittest(VectorizeTests
   VPDomTreeTest.cpp
   VPPostDomFrontierTest.cpp
   VPlanHCFGTest.cpp
+  VPlanPassManagerTest.cpp
   VPlanPatternMatchTest.cpp
   VPlanVerifierTest.cpp
   )
