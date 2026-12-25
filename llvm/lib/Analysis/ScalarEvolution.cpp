@@ -334,6 +334,61 @@ ArrayRef<SCEVUse> SCEV::operands() const {
   llvm_unreachable("Unknown SCEV kind!");
 }
 
+/// Ops aliases storage of the caller or of the node.
+struct ScalarEvolution::SCEVKey {
+  SCEVTypes SCEVType;
+  ArrayRef<SCEVUse> Ops;
+  /// The value of constants and unknowns, the type of casts and vscale, and the
+  /// loop of AddRecs.
+  const void *Data = nullptr;
+};
+
+ScalarEvolution::SCEVKey ScalarEvolution::SCEVKeyInfo::getKey(const SCEV &S) {
+  switch (S.getSCEVType()) {
+  case scConstant:
+    return {scConstant, {}, cast<SCEVConstant>(S).getValue()};
+  case scUnknown:
+    return {scUnknown, {}, cast<SCEVUnknown>(S).getValue()};
+  case scVScale:
+  case scPtrToAddr:
+  case scTruncate:
+  case scZeroExtend:
+  case scSignExtend:
+    return {S.getSCEVType(), S.operands(), S.getType()};
+  case scAddRecExpr:
+    return {scAddRecExpr, S.operands(), cast<SCEVAddRecExpr>(S).getLoop()};
+  case scAddExpr:
+  case scMulExpr:
+  case scUDivExpr:
+  case scSMaxExpr:
+  case scUMaxExpr:
+  case scSMinExpr:
+  case scUMinExpr:
+  case scSequentialUMinExpr:
+    return {S.getSCEVType(), S.operands()};
+  case scCouldNotCompute:
+    llvm_unreachable("Attempt to use a SCEVCouldNotCompute object!");
+  }
+  llvm_unreachable("Unknown SCEV kind!");
+}
+
+unsigned ScalarEvolution::SCEVKeyInfo::getHashValue(const SCEVKey &Key) {
+  // Do not use detail::combineHashValue: it drops a bit of the previous hash on
+  // each call, so long operand lists with a common tail would collide.
+  uint64_t H = densemap::detail::mix(Key.SCEVType ^
+                                     reinterpret_cast<uintptr_t>(Key.Data));
+  for (SCEVUse Op : Key.Ops)
+    H = densemap::detail::mix(H ^
+                              reinterpret_cast<uintptr_t>(Op.getOpaqueValue()));
+  return H;
+}
+
+bool ScalarEvolution::SCEVKeyInfo::isEqual(const SCEVKey &Key, const SCEV &S) {
+  SCEVKey Other = getKey(S);
+  return Key.SCEVType == Other.SCEVType && Key.Data == Other.Data &&
+         Key.Ops == Other.Ops;
+}
+
 bool SCEV::isZero() const { return match(this, m_scev_Zero()); }
 
 bool SCEV::isOne() const { return match(this, m_scev_One()); }
@@ -353,7 +408,7 @@ bool SCEV::isNonConstantNegative() const {
 }
 
 SCEVCouldNotCompute::SCEVCouldNotCompute()
-    : SCEV(FoldingSetNodeIDRef(), scCouldNotCompute, 0, nullptr) {}
+    : SCEV(scCouldNotCompute, 0, nullptr) {}
 
 bool SCEVCouldNotCompute::classof(const SCEV *S) {
   return S->getSCEVType() == scCouldNotCompute;
@@ -364,15 +419,12 @@ const SCEV *ScalarEvolution::getConstant(ConstantInt *V) {
   if (Entry)
     return Entry;
 
-  FoldingSetNodeID ID;
-  ID.AddInteger(scConstant);
-  ID.AddPointer(V);
+  SCEVKey Key{scConstant, {}, V};
   FoldingSetInsertToken Token;
   if (SCEVConstant *S =
-          static_cast<SCEVConstant *>(UniqueSCEVs.lookup(ID, Token)))
+          static_cast<SCEVConstant *>(UniqueSCEVs.lookup(Key, Token)))
     return Entry = S;
-  SCEVConstant *S =
-      new (SCEVAllocator) SCEVConstant(ID.Intern(SCEVAllocator), V);
+  SCEVConstant *S = new (SCEVAllocator) SCEVConstant(V);
   UniqueSCEVs.insert(S, Token);
   S->computeAndSetCanonical(*this);
   return Entry = S;
@@ -392,13 +444,11 @@ ScalarEvolution::getConstant(Type *Ty, uint64_t V, bool isSigned) {
 }
 
 const SCEV *ScalarEvolution::getVScale(Type *Ty) {
-  FoldingSetNodeID ID;
-  ID.AddInteger(scVScale);
-  ID.AddPointer(Ty);
+  SCEVKey Key{scVScale, {}, Ty};
   FoldingSetInsertToken Token;
-  if (const SCEV *S = UniqueSCEVs.lookup(ID, Token))
+  if (const SCEV *S = UniqueSCEVs.lookup(Key, Token))
     return S;
-  SCEV *S = new (SCEVAllocator) SCEVVScale(ID.Intern(SCEVAllocator), Ty);
+  SCEV *S = new (SCEVAllocator) SCEVVScale(Ty);
   UniqueSCEVs.insert(S, Token);
   S->computeAndSetCanonical(*this);
   return S;
@@ -412,39 +462,33 @@ const SCEV *ScalarEvolution::getElementCount(Type *Ty, ElementCount EC,
   return Res;
 }
 
-SCEVCastExpr::SCEVCastExpr(const FoldingSetNodeIDRef ID, SCEVTypes SCEVTy,
-                           SCEVUse op, Type *ty)
-    : SCEV(ID, SCEVTy, computeExpressionSize(op), ty), Op(op) {}
+SCEVCastExpr::SCEVCastExpr(SCEVTypes SCEVTy, SCEVUse op, Type *ty)
+    : SCEV(SCEVTy, computeExpressionSize(op), ty), Op(op) {}
 
-SCEVPtrToAddrExpr::SCEVPtrToAddrExpr(const FoldingSetNodeIDRef ID,
-                                     const SCEV *Op, Type *ITy)
-    : SCEVCastExpr(ID, scPtrToAddr, Op, ITy) {
+SCEVPtrToAddrExpr::SCEVPtrToAddrExpr(const SCEV *Op, Type *ITy)
+    : SCEVCastExpr(scPtrToAddr, Op, ITy) {
   assert(getOperand()->getType()->isPointerTy() && getType()->isIntegerTy() &&
          "Must be a non-bit-width-changing pointer-to-integer cast!");
 }
 
-SCEVIntegralCastExpr::SCEVIntegralCastExpr(const FoldingSetNodeIDRef ID,
-                                           SCEVTypes SCEVTy, SCEVUse op,
+SCEVIntegralCastExpr::SCEVIntegralCastExpr(SCEVTypes SCEVTy, SCEVUse op,
                                            Type *ty)
-    : SCEVCastExpr(ID, SCEVTy, op, ty) {}
+    : SCEVCastExpr(SCEVTy, op, ty) {}
 
-SCEVTruncateExpr::SCEVTruncateExpr(const FoldingSetNodeIDRef ID, SCEVUse op,
-                                   Type *ty)
-    : SCEVIntegralCastExpr(ID, scTruncate, op, ty) {
+SCEVTruncateExpr::SCEVTruncateExpr(SCEVUse op, Type *ty)
+    : SCEVIntegralCastExpr(scTruncate, op, ty) {
   assert(getOperand()->getType()->isIntOrPtrTy() && getType()->isIntOrPtrTy() &&
          "Cannot truncate non-integer value!");
 }
 
-SCEVZeroExtendExpr::SCEVZeroExtendExpr(const FoldingSetNodeIDRef ID, SCEVUse op,
-                                       Type *ty)
-    : SCEVIntegralCastExpr(ID, scZeroExtend, op, ty) {
+SCEVZeroExtendExpr::SCEVZeroExtendExpr(SCEVUse op, Type *ty)
+    : SCEVIntegralCastExpr(scZeroExtend, op, ty) {
   assert(getOperand()->getType()->isIntOrPtrTy() && getType()->isIntOrPtrTy() &&
          "Cannot zero extend non-integer value!");
 }
 
-SCEVSignExtendExpr::SCEVSignExtendExpr(const FoldingSetNodeIDRef ID, SCEVUse op,
-                                       Type *ty)
-    : SCEVIntegralCastExpr(ID, scSignExtend, op, ty) {
+SCEVSignExtendExpr::SCEVSignExtendExpr(SCEVUse op, Type *ty)
+    : SCEVIntegralCastExpr(scSignExtend, op, ty) {
   assert(getOperand()->getType()->isIntOrPtrTy() && getType()->isIntOrPtrTy() &&
          "Cannot sign extend non-integer value!");
 }
@@ -973,15 +1017,11 @@ const SCEV *ScalarEvolution::getPtrToAddrExpr(const SCEV *Op) {
   // The rewriter handles null pointer constant folding.
   const SCEV *IntOp = SCEVCastSinkingRewriter::rewrite(
       Op, *this, Ty, [this, Ty](const SCEVUnknown *U) {
-        FoldingSetNodeID ID;
-        ID.AddInteger(scPtrToAddr);
-        ID.AddPointer(U);
-        ID.AddPointer(Ty);
         FoldingSetInsertToken Token;
-        if (const SCEV *S = UniqueSCEVs.lookup(ID, Token))
+        if (const SCEV *S =
+                UniqueSCEVs.lookup({scPtrToAddr, SCEVUse(U), Ty}, Token))
           return S;
-        SCEV *S = new (SCEVAllocator)
-            SCEVPtrToAddrExpr(ID.Intern(SCEVAllocator), U, Ty);
+        SCEV *S = new (SCEVAllocator) SCEVPtrToAddrExpr(U, Ty);
         UniqueSCEVs.insert(S, Token);
         S->computeAndSetCanonical(*this);
         registerUser(S, {U});
@@ -1002,12 +1042,9 @@ const SCEV *ScalarEvolution::getTruncateExpr(SCEVUse Op, Type *Ty,
   assert(!Op->getType()->isPointerTy() && "Can't truncate pointer!");
   Ty = getEffectiveSCEVType(Ty);
 
-  FoldingSetNodeID ID;
-  ID.AddInteger(scTruncate);
-  ID.AddPointer(Op.getOpaqueValue());
-  ID.AddPointer(Ty);
+  SCEVKey Key{scTruncate, Op, Ty};
   FoldingSetInsertToken Token;
-  if (const SCEV *S = UniqueSCEVs.lookup(ID, Token))
+  if (const SCEV *S = UniqueSCEVs.lookup(Key, Token))
     return S;
 
   // Fold if the operand is constant.
@@ -1028,8 +1065,7 @@ const SCEV *ScalarEvolution::getTruncateExpr(SCEVUse Op, Type *Ty,
     return getTruncateOrZeroExtend(SZ->getOperand(), Ty, Depth + 1);
 
   if (Depth > Opts.scalar_evolution_max_cast_depth) {
-    SCEV *S =
-        new (SCEVAllocator) SCEVTruncateExpr(ID.Intern(SCEVAllocator), Op, Ty);
+    SCEV *S = new (SCEVAllocator) SCEVTruncateExpr(Op, Ty);
     UniqueSCEVs.insert(S, Token);
     S->computeAndSetCanonical(*this);
     registerUser(S, Op);
@@ -1059,10 +1095,10 @@ const SCEV *ScalarEvolution::getTruncateExpr(SCEVUse Op, Type *Ty,
         return getMulExpr(Operands);
       llvm_unreachable("Unexpected SCEV type for Op.");
     }
-    // Although we checked in the beginning that ID is not in the cache, it is
-    // possible that during recursion and different modification ID was inserted
-    // into the cache. So if we find it, just return it.
-    if (const SCEV *S = UniqueSCEVs.lookup(ID, Token))
+    // Although we checked in the beginning that Key is not in the cache, it is
+    // possible that during recursion and different modification Key was
+    // inserted into the cache. So if we find it, just return it.
+    if (const SCEV *S = UniqueSCEVs.lookup(Key, Token))
       return S;
   }
 
@@ -1082,8 +1118,7 @@ const SCEV *ScalarEvolution::getTruncateExpr(SCEVUse Op, Type *Ty,
   // The cast wasn't folded; create an explicit cast node. We can reuse
   // the existing insert position since if we get here, we won't have
   // made any changes which would invalidate it.
-  SCEV *S = new (SCEVAllocator) SCEVTruncateExpr(ID.Intern(SCEVAllocator),
-                                                 Op, Ty);
+  SCEV *S = new (SCEVAllocator) SCEVTruncateExpr(Op, Ty);
   UniqueSCEVs.insert(S, Token);
   S->computeAndSetCanonical(*this);
   registerUser(S, Op);
@@ -1454,16 +1489,12 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
 
   // Before doing any expensive analysis, check to see if we've already
   // computed a SCEV for this Op and Ty.
-  FoldingSetNodeID ID;
-  ID.AddInteger(scZeroExtend);
-  ID.AddPointer(Op.getOpaqueValue());
-  ID.AddPointer(Ty);
+  SCEVKey Key{scZeroExtend, Op, Ty};
   FoldingSetInsertToken Token;
-  if (const SCEV *S = UniqueSCEVs.lookup(ID, Token))
+  if (const SCEV *S = UniqueSCEVs.lookup(Key, Token))
     return S;
   if (Depth > Opts.scalar_evolution_max_cast_depth) {
-    SCEV *S = new (SCEVAllocator) SCEVZeroExtendExpr(ID.Intern(SCEVAllocator),
-                                                     Op, Ty);
+    SCEV *S = new (SCEVAllocator) SCEVZeroExtendExpr(Op, Ty);
     UniqueSCEVs.insert(S, Token);
     S->computeAndSetCanonical(*this);
     registerUser(S, Op);
@@ -1746,10 +1777,9 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
 
   // The cast wasn't folded; create an explicit cast node.
   // Recompute the insert position, as it may have been invalidated.
-  if (const SCEV *S = UniqueSCEVs.lookup(ID, Token))
+  if (const SCEV *S = UniqueSCEVs.lookup(Key, Token))
     return S;
-  SCEV *S = new (SCEVAllocator) SCEVZeroExtendExpr(ID.Intern(SCEVAllocator),
-                                                   Op, Ty);
+  SCEV *S = new (SCEVAllocator) SCEVZeroExtendExpr(Op, Ty);
   UniqueSCEVs.insert(S, Token);
   S->computeAndSetCanonical(*this);
   registerUser(S, Op);
@@ -1812,17 +1842,13 @@ SCEVUse ScalarEvolution::getSignExtendExprImpl(SCEVUse Op, Type *Ty,
 
   // Before doing any expensive analysis, check to see if we've already
   // computed a SCEV for this Op and Ty.
-  FoldingSetNodeID ID;
-  ID.AddInteger(scSignExtend);
-  ID.AddPointer(Op.getOpaqueValue());
-  ID.AddPointer(Ty);
+  SCEVKey Key{scSignExtend, Op, Ty};
   FoldingSetInsertToken Token;
-  if (const SCEV *S = UniqueSCEVs.lookup(ID, Token))
+  if (const SCEV *S = UniqueSCEVs.lookup(Key, Token))
     return S;
   // Limit recursion depth.
   if (Depth > Opts.scalar_evolution_max_cast_depth) {
-    SCEV *S = new (SCEVAllocator) SCEVSignExtendExpr(ID.Intern(SCEVAllocator),
-                                                     Op, Ty);
+    SCEV *S = new (SCEVAllocator) SCEVSignExtendExpr(Op, Ty);
     UniqueSCEVs.insert(S, Token);
     S->computeAndSetCanonical(*this);
     registerUser(S, Op);
@@ -2012,10 +2038,9 @@ SCEVUse ScalarEvolution::getSignExtendExprImpl(SCEVUse Op, Type *Ty,
 
   // The cast wasn't folded; create an explicit cast node.
   // Recompute the insert position, as it may have been invalidated.
-  if (const SCEV *S = UniqueSCEVs.lookup(ID, Token))
+  if (const SCEV *S = UniqueSCEVs.lookup(Key, Token))
     return S;
-  SCEV *S = new (SCEVAllocator) SCEVSignExtendExpr(ID.Intern(SCEVAllocator),
-                                                   Op, Ty);
+  SCEV *S = new (SCEVAllocator) SCEVSignExtendExpr(Op, Ty);
   UniqueSCEVs.insert(S, Token);
   S->computeAndSetCanonical(*this);
   registerUser(S, Op);
@@ -2888,17 +2913,13 @@ SCEVUse ScalarEvolution::getAddExpr(SmallVectorImpl<SCEVUse> &Ops,
 
 const SCEV *ScalarEvolution::getOrCreateAddExpr(ArrayRef<SCEVUse> Ops,
                                                 SCEVFlags Flags) {
-  FoldingSetNodeID ID;
-  ID.AddInteger(scAddExpr);
-  for (SCEVUse Op : Ops)
-    ID.AddPointer(Op.getOpaqueValue());
+  SCEVKey Key{scAddExpr, Ops};
   FoldingSetInsertToken Token;
-  SCEVAddExpr *S = static_cast<SCEVAddExpr *>(UniqueSCEVs.lookup(ID, Token));
+  SCEVAddExpr *S = static_cast<SCEVAddExpr *>(UniqueSCEVs.lookup(Key, Token));
   if (!S) {
     SCEVUse *O = SCEVAllocator.Allocate<SCEVUse>(Ops.size());
     llvm::uninitialized_copy(Ops, O);
-    S = new (SCEVAllocator)
-        SCEVAddExpr(ID.Intern(SCEVAllocator), O, Ops.size());
+    S = new (SCEVAllocator) SCEVAddExpr(O, Ops.size());
     UniqueSCEVs.insert(S, Token);
     S->computeAndSetCanonical(*this);
     registerUser(S, Ops);
@@ -2910,19 +2931,14 @@ const SCEV *ScalarEvolution::getOrCreateAddExpr(ArrayRef<SCEVUse> Ops,
 const SCEV *ScalarEvolution::getOrCreateAddRecExpr(ArrayRef<SCEVUse> Ops,
                                                    const Loop *L,
                                                    SCEVFlags Flags) {
-  FoldingSetNodeID ID;
-  ID.AddInteger(scAddRecExpr);
-  for (SCEVUse Op : Ops)
-    ID.AddPointer(Op.getOpaqueValue());
-  ID.AddPointer(L);
+  SCEVKey Key{scAddRecExpr, Ops, L};
   FoldingSetInsertToken Token;
   SCEVAddRecExpr *S =
-      static_cast<SCEVAddRecExpr *>(UniqueSCEVs.lookup(ID, Token));
+      static_cast<SCEVAddRecExpr *>(UniqueSCEVs.lookup(Key, Token));
   if (!S) {
     SCEVUse *O = SCEVAllocator.Allocate<SCEVUse>(Ops.size());
     llvm::uninitialized_copy(Ops, O);
-    S = new (SCEVAllocator)
-        SCEVAddRecExpr(ID.Intern(SCEVAllocator), O, Ops.size(), L);
+    S = new (SCEVAllocator) SCEVAddRecExpr(O, Ops.size(), L);
     UniqueSCEVs.insert(S, Token);
     S->computeAndSetCanonical(*this);
     LoopUsers[L].push_back(S);
@@ -2934,17 +2950,13 @@ const SCEV *ScalarEvolution::getOrCreateAddRecExpr(ArrayRef<SCEVUse> Ops,
 
 const SCEV *ScalarEvolution::getOrCreateMulExpr(ArrayRef<SCEVUse> Ops,
                                                 SCEVFlags Flags) {
-  FoldingSetNodeID ID;
-  ID.AddInteger(scMulExpr);
-  for (SCEVUse Op : Ops)
-    ID.AddPointer(Op.getOpaqueValue());
+  SCEVKey Key{scMulExpr, Ops};
   FoldingSetInsertToken Token;
-  SCEVMulExpr *S = static_cast<SCEVMulExpr *>(UniqueSCEVs.lookup(ID, Token));
+  SCEVMulExpr *S = static_cast<SCEVMulExpr *>(UniqueSCEVs.lookup(Key, Token));
   if (!S) {
     SCEVUse *O = SCEVAllocator.Allocate<SCEVUse>(Ops.size());
     llvm::uninitialized_copy(Ops, O);
-    S = new (SCEVAllocator) SCEVMulExpr(ID.Intern(SCEVAllocator),
-                                        O, Ops.size());
+    S = new (SCEVAllocator) SCEVMulExpr(O, Ops.size());
     UniqueSCEVs.insert(S, Token);
     S->computeAndSetCanonical(*this);
     registerUser(S, Ops);
@@ -2954,14 +2966,10 @@ const SCEV *ScalarEvolution::getOrCreateMulExpr(ArrayRef<SCEVUse> Ops,
 }
 
 const SCEV *ScalarEvolution::getOrCreateUDivExpr(SCEVUse LHS, SCEVUse RHS) {
-  FoldingSetNodeID ID;
-  ID.AddInteger(scUDivExpr);
-  ID.AddPointer(LHS.getOpaqueValue());
-  ID.AddPointer(RHS.getOpaqueValue());
   FoldingSetInsertToken Token;
-  SCEV *S = UniqueSCEVs.lookup(ID, Token);
+  SCEV *S = UniqueSCEVs.lookup({scUDivExpr, {LHS, RHS}}, Token);
   if (!S) {
-    S = new (SCEVAllocator) SCEVUDivExpr(ID.Intern(SCEVAllocator), LHS, RHS);
+    S = new (SCEVAllocator) SCEVUDivExpr(LHS, RHS);
     UniqueSCEVs.insert(S, Token);
     S->computeAndSetCanonical(*this);
     registerUser(S, {LHS, RHS});
@@ -3751,14 +3759,8 @@ SCEV *ScalarEvolution::findExistingSCEVInCache(SCEVTypes SCEVType,
                                                const Loop *L) {
   assert((SCEVType != scAddRecExpr || L) &&
          "L must be passed to find existing AddRecs");
-  FoldingSetNodeID ID;
-  ID.AddInteger(SCEVType);
-  for (SCEVUse Op : Ops)
-    ID.AddPointer(Op.getOpaqueValue());
-  if (L)
-    ID.AddPointer(L);
   FoldingSetInsertToken Token;
-  return UniqueSCEVs.lookup(ID, Token);
+  return UniqueSCEVs.lookup({SCEVType, Ops, L}, Token);
 }
 
 const SCEV *ScalarEvolution::getAbsExpr(const SCEV *Op, bool IsNSW) {
@@ -3877,18 +3879,14 @@ const SCEV *ScalarEvolution::getMinMaxExpr(SCEVTypes Kind,
 
   // Okay, it looks like we really DO need an expr.  Check to see if we
   // already have one, otherwise create a new one.
-  FoldingSetNodeID ID;
-  ID.AddInteger(Kind);
-  for (SCEVUse Op : Ops)
-    ID.AddPointer(Op.getOpaqueValue());
+  SCEVKey Key{Kind, Ops};
   FoldingSetInsertToken Token;
-  const SCEV *ExistingSCEV = UniqueSCEVs.lookup(ID, Token);
+  const SCEV *ExistingSCEV = UniqueSCEVs.lookup(Key, Token);
   if (ExistingSCEV)
     return ExistingSCEV;
   SCEVUse *O = SCEVAllocator.Allocate<SCEVUse>(Ops.size());
   llvm::uninitialized_copy(Ops, O);
-  SCEV *S = new (SCEVAllocator)
-      SCEVMinMaxExpr(ID.Intern(SCEVAllocator), Kind, O, Ops.size());
+  SCEV *S = new (SCEVAllocator) SCEVMinMaxExpr(Kind, O, Ops.size());
 
   UniqueSCEVs.insert(S, Token);
   S->computeAndSetCanonical(*this);
@@ -4223,19 +4221,15 @@ ScalarEvolution::getSequentialMinMaxExpr(SCEVTypes Kind,
 
   // Okay, it looks like we really DO need an expr.  Check to see if we
   // already have one, otherwise create a new one.
-  FoldingSetNodeID ID;
-  ID.AddInteger(Kind);
-  for (SCEVUse Op : Ops)
-    ID.AddPointer(Op.getOpaqueValue());
+  SCEVKey Key{Kind, Ops};
   FoldingSetInsertToken Token;
-  const SCEV *ExistingSCEV = UniqueSCEVs.lookup(ID, Token);
+  const SCEV *ExistingSCEV = UniqueSCEVs.lookup(Key, Token);
   if (ExistingSCEV)
     return ExistingSCEV;
 
   SCEVUse *O = SCEVAllocator.Allocate<SCEVUse>(Ops.size());
   llvm::uninitialized_copy(Ops, O);
-  SCEV *S = new (SCEVAllocator)
-      SCEVSequentialMinMaxExpr(ID.Intern(SCEVAllocator), Kind, O, Ops.size());
+  SCEV *S = new (SCEVAllocator) SCEVSequentialMinMaxExpr(Kind, O, Ops.size());
 
   UniqueSCEVs.insert(S, Token);
   S->computeAndSetCanonical(*this);
@@ -4316,17 +4310,15 @@ const SCEV *ScalarEvolution::getUnknown(Value *V) {
   // interesting possibilities, and any other code that calls getUnknown
   // is doing so in order to hide a value from SCEV canonicalization.
 
-  FoldingSetNodeID ID;
-  ID.AddInteger(scUnknown);
-  ID.AddPointer(V);
+  SCEVKey Key{scUnknown, {}, V};
   FoldingSetInsertToken Token;
-  if (SCEV *S = UniqueSCEVs.lookup(ID, Token)) {
+  if (SCEV *S = UniqueSCEVs.lookup(Key, Token)) {
     assert(cast<SCEVUnknown>(S)->getValue() == V &&
            "Stale SCEVUnknown in uniquing map!");
     return S;
   }
-  SCEV *S = new (SCEVAllocator) SCEVUnknown(ID.Intern(SCEVAllocator), V, this,
-                                            FirstUnknown, NextUnknownOrderID++);
+  SCEV *S = new (SCEVAllocator)
+      SCEVUnknown(V, this, FirstUnknown, NextUnknownOrderID++);
   FirstUnknown = cast<SCEVUnknown>(S);
   UniqueSCEVs.insert(S, Token);
   S->computeAndSetCanonical(*this);
