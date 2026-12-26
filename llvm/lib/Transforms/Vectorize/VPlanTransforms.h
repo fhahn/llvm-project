@@ -36,6 +36,7 @@ class TargetLibraryInfo;
 class TargetTransformInfo;
 class VFSelectionContext;
 class VPRecipeBuilder;
+struct MemoryRangeCheck;
 struct VFRange;
 
 struct VPlanTransforms {
@@ -228,6 +229,14 @@ struct VPlanTransforms {
                                  const Loop *TheLoop, ScalarEvolution &SE,
                                  ElementCount VF, unsigned UF,
                                  bool AddBranchWeights);
+
+  /// Generate the memory runtime checks \p Checks of outer loop \p TheLoop as
+  /// recipes and attach the check block to \p Plan.
+  static void attachOuterLoopMemoryChecks(VPlan &Plan,
+                                          ArrayRef<MemoryRangeCheck> Checks,
+                                          const Loop *TheLoop,
+                                          ScalarEvolution &SE,
+                                          bool AddBranchWeights);
 
   /// Model the blocks the executed \p MainPlan generated for the main vector
   /// loop in \p EpiPlan during epilogue vectorization, wrapping each in a

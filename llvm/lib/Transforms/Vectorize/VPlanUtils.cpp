@@ -357,6 +357,31 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
   const SCEV *Expr =
       TypeSwitch<const VPRecipeBase *, const SCEV *>(DefR)
           .Case([](const VPExpandSCEVRecipe *R) { return R->getSCEV(); })
+          .Case([&SE, &CreateSCEV, L](const VPPhi *R) -> const SCEV * {
+            // phi(start, add(phi, step)) heading a loop nested in L is an
+            // AddRec of that loop. Header predecessors are canonical, so the
+            // start comes first. A live-in step is invariant in the nested
+            // loop and does not recurse into R, e.g. for add(phi, phi).
+            auto *Phi = dyn_cast_if_present<PHINode>(R->getUnderlyingValue());
+            if (!L || !Phi)
+              return SE.getCouldNotCompute();
+            auto It = find_if(L->getSubLoops(), [Phi](const Loop *SubL) {
+              return SubL->getHeader() == Phi->getParent();
+            });
+            VPValue *Step;
+            if (It == L->getSubLoops().end() || R->getNumOperands() != 2 ||
+                !match(R->getOperand(1),
+                       m_c_Add(m_Specific(R), m_VPValue(Step, m_LiveIn()))))
+              return SE.getCouldNotCompute();
+            const Loop *NestedL = *It;
+            // No wrap flags are added: VPlan cannot reproduce SCEV's reasoning
+            // for them.
+            return CreateSCEV({R->getOperand(0), Step},
+                              [&](ArrayRef<SCEVUse> Ops) {
+                                return SE.getAddRecExpr(Ops[0], Ops[1], NestedL,
+                                                        SCEV::FlagNone);
+                              });
+          })
           .Case([&SE, &PSE, L](const VPWidenIntOrFpInductionRecipe *R) {
             const SCEV *Step = getSCEVExprForVPValue(R->getStepValue(), PSE, L);
             if (!L || isa<SCEVCouldNotCompute>(Step))

@@ -1575,6 +1575,26 @@ void VPlanTransforms::attachCheckBlock(VPlan &Plan, Value *Cond,
   attachVPCheckBlock(Plan, CondVPV, CheckBlockVPBB, AddBranchWeights);
 }
 
+/// Generate recipes using \p Builder for a condition that is true if the
+/// ranges [AStart, AEnd) and [BStart, BEnd) overlap.
+static VPValue *createOverlapCheck(VPBuilder &Builder, VPValue *AStart,
+                                   VPValue *AEnd, VPValue *BStart,
+                                   VPValue *BEnd, DebugLoc DL) {
+  // Compare B's bounds in A's address space, see addRuntimeChecks.
+  Type *PtrTy = AStart->getScalarType();
+  if (BStart->getScalarType() != PtrTy) {
+    BStart =
+        Builder.createScalarCast(Instruction::AddrSpaceCast, BStart, PtrTy, DL);
+    BEnd =
+        Builder.createScalarCast(Instruction::AddrSpaceCast, BEnd, PtrTy, DL);
+  }
+  VPValue *Bound0 =
+      Builder.createICmp(CmpInst::ICMP_ULT, AStart, BEnd, DL, "bound0");
+  VPValue *Bound1 =
+      Builder.createICmp(CmpInst::ICMP_ULT, BStart, AEnd, DL, "bound1");
+  return Builder.createAnd(Bound0, Bound1, DL, "found.conflict");
+}
+
 /// Generate recipes for the memory runtime checks \p Checks of \p TheLoop
 /// using \p Builder and return the condition that is true if any check fails.
 static VPValue *createRuntimeChecks(VPlan &Plan, VPBuilder &Builder,
@@ -1607,20 +1627,8 @@ static VPValue *createRuntimeChecks(VPlan &Plan, VPBuilder &Builder,
   for (const auto &[A, B] : Checks) {
     auto [AStart, AEnd, AStride] = GroupToBounds[A];
     auto [BStart, BEnd, BStride] = GroupToBounds[B];
-    // Compare B's bounds in A's address space, see addRuntimeChecks.
-    Type *PtrTy = AStart->getScalarType();
-    if (BStart->getScalarType() != PtrTy) {
-      BStart = Builder.createScalarCast(Instruction::AddrSpaceCast, BStart,
-                                        PtrTy, DL);
-      BEnd =
-          Builder.createScalarCast(Instruction::AddrSpaceCast, BEnd, PtrTy, DL);
-    }
-    VPValue *Bound0 =
-        Builder.createICmp(CmpInst::ICMP_ULT, AStart, BEnd, DL, "bound0");
-    VPValue *Bound1 =
-        Builder.createICmp(CmpInst::ICMP_ULT, BStart, AEnd, DL, "bound1");
     VPValue *IsConflict =
-        Builder.createAnd(Bound0, Bound1, DL, "found.conflict");
+        createOverlapCheck(Builder, AStart, AEnd, BStart, BEnd, DL);
     for (const SCEV *Stride : {AStride, BStride}) {
       if (!Stride || !CheckedStrides.insert(Stride).second)
         continue;
@@ -1694,6 +1702,29 @@ void VPlanTransforms::attachMemoryChecks(
                                     VF, UF, DL)
           : createRuntimeChecks(Plan, Builder, Expander,
                                 RtPtrChecking.getChecks(), TheLoop, SE, DL);
+  attachVPCheckBlock(Plan, Cond, MemCheckVPBB, AddBranchWeights);
+}
+
+void VPlanTransforms::attachOuterLoopMemoryChecks(
+    VPlan &Plan, ArrayRef<MemoryRangeCheck> Checks, const Loop *TheLoop,
+    ScalarEvolution &SE, bool AddBranchWeights) {
+  assert(!Checks.empty() && "No checks to generate");
+
+  DebugLoc DL = TheLoop->getStartLoc();
+  auto *MemCheckVPBB = Plan.createVPBasicBlock("vector.memcheck");
+  VPBuilder Builder(MemCheckVPBB);
+  VPSCEVExpander Expander(Builder, SE, DL, TheLoop->getParentLoop(),
+                          /*SafeUDivMode=*/true);
+  VPValue *Cond = Plan.getFalse();
+  for (const auto &[A, B] : Checks) {
+    VPValue *AStart = Expander.expand(A.Low);
+    VPValue *AEnd = Expander.expand(A.High);
+    VPValue *BStart = Expander.expand(B.Low);
+    VPValue *BEnd = Expander.expand(B.High);
+    VPValue *IsConflict =
+        createOverlapCheck(Builder, AStart, AEnd, BStart, BEnd, DL);
+    Cond = Builder.createOr(Cond, IsConflict, DL, "conflict.rdx");
+  }
   attachVPCheckBlock(Plan, Cond, MemCheckVPBB, AddBranchWeights);
 }
 

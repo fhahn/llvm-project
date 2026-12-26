@@ -29,11 +29,24 @@ class InstructionCost;
 void collectEphemeralRecipesForVPlan(VPlan &Plan,
                                      DenseSet<VPRecipeBase *> &EphRecipes);
 
-/// Returns true if the memory accesses in outer loop plain CFG \p Plan can be
-/// vectorized.
-bool proveOuterLoopMemorySafety(VPlan &Plan, PredicatedScalarEvolution &PSE,
-                                AAResults &AA, const VPDominatorTree &VPDT,
-                                const Loop *OuterLoop);
+/// The range [Low, High) of memory accessed in a loop.
+struct MemoryRange {
+  const SCEV *Low;
+  const SCEV *High;
+};
+
+/// A memory runtime check that ranges \p A and \p B do not overlap.
+struct MemoryRangeCheck {
+  MemoryRange A;
+  MemoryRange B;
+};
+
+/// Returns the memory runtime checks needed to vectorize the memory accesses in
+/// outer loop plain CFG \p Plan, or std::nullopt if they cannot be vectorized.
+std::optional<SmallVector<MemoryRangeCheck>>
+proveOuterLoopMemorySafety(VPlan &Plan, PredicatedScalarEvolution &PSE,
+                           AAResults &AA, const VPDominatorTree &VPDT,
+                           const Loop *OuterLoop);
 
 /// A struct that represents some properties of the register usage
 /// of a loop.

@@ -24,6 +24,7 @@
 #define LLVM_TRANSFORMS_VECTORIZE_LOOPVECTORIZATIONPLANNER_H
 
 #include "VPlan.h"
+#include "VPlanAnalysis.h"
 #include "VPlanUtils.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
@@ -936,6 +937,9 @@ class LoopVectorizationPlanner {
 
   SmallVector<VPlanPtr, 4> VPlans;
 
+  /// Memory runtime checks needed to vectorize an outer loop.
+  SmallVector<MemoryRangeCheck> OuterLoopMemChecks;
+
   /// Profitable vector factors.
   SmallVector<VectorizationFactor, 8> ProfitableVFs;
 
@@ -1070,8 +1074,12 @@ public:
                                 ElementCount VF, unsigned UF,
                                 ElementCount MinProfitableTripCount) const;
 
-  /// Attach the runtime checks of \p RTChecks to \p Plan. \p VF and \p UF are
-  /// used to compute the thresholds of difference checks.
+  /// Returns true if vectorizing the outer loop needs memory runtime checks.
+  bool hasOuterLoopMemChecks() const { return !OuterLoopMemChecks.empty(); }
+
+  /// Attach the runtime checks of \p RTChecks, and the memory runtime checks
+  /// of an outer loop, to \p Plan. \p VF and \p UF are used to compute the
+  /// thresholds of difference checks.
   void attachRuntimeChecks(VPlan &Plan, GeneratedRTChecks &RTChecks,
                            ElementCount VF, unsigned UF,
                            bool HasBranchWeights) const;

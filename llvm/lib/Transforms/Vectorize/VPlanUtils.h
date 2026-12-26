@@ -51,7 +51,9 @@ VPValue *getOrCreateVPValueForSCEVExpr(VPlan &Plan, const SCEV *Expr,
                                        bool ExpandInIR = false);
 
 /// Return the SCEV expression for \p V. Returns SCEVCouldNotCompute if no
-/// SCEV expression could be constructed.
+/// SCEV expression could be constructed. A VPPhi recurrence heading a loop
+/// nested in \p L is lowered to an AddRec of that loop, which is the value of
+/// the phi only at uses inside that loop.
 LLVM_ABI_FOR_TEST const SCEV *
 getSCEVExprForVPValue(const VPValue *V, PredicatedScalarEvolution &PSE,
                       const Loop *L = nullptr);
