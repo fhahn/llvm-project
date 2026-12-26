@@ -132,8 +132,7 @@ class ParsedAttr final
   }
 
 private:
-  IdentifierInfo *MacroII = nullptr;
-  SourceLocation MacroExpansionLoc;
+  SourceRange GNUAttributeRange;
   SourceLocation EllipsisLoc;
 
   /// The number of expression arguments this attribute has.
@@ -473,26 +472,11 @@ public:
     return getPropertyDataBuffer().SetterId;
   }
 
-  /// Set the macro identifier info object that this parsed attribute was
-  /// declared in if it was declared in a macro. Also set the expansion location
-  /// of the macro.
-  void setMacroIdentifier(IdentifierInfo *MacroName, SourceLocation Loc) {
-    MacroII = MacroName;
-    MacroExpansionLoc = Loc;
-  }
-
-  /// Returns true if this attribute was declared in a macro.
-  bool hasMacroIdentifier() const { return MacroII != nullptr; }
-
-  /// Return the macro identifier if this attribute was declared in a macro.
-  /// nullptr is returned if it was not declared in a macro.
-  IdentifierInfo *getMacroIdentifier() const { return MacroII; }
-
-  SourceLocation getMacroExpansionLoc() const {
-    assert(hasMacroIdentifier() && "Can only get the macro expansion location "
-                                   "if this attribute has a macro identifier.");
-    return MacroExpansionLoc;
-  }
+  /// The range from '__attribute__' to the last ')' of the GNU attribute
+  /// specifier this attribute was written in. Invalid for other attributes and
+  /// for late-parsed ones.
+  SourceRange getGNUAttributeRange() const { return GNUAttributeRange; }
+  void setGNUAttributeRange(SourceRange Range) { GNUAttributeRange = Range; }
 
   /// Check if the attribute has exactly as many args as Num. May output an
   /// error. Returns false if a diagnostic is produced.

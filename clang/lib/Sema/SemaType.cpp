@@ -9474,6 +9474,37 @@ bool Sema::ProcessLateParsedTypeAttr(LateParsedTypeAttrInfo &LA, QualType &QT) {
   return true;
 }
 
+/// Check if the a start and end source location expand to the same macro.
+static bool FindLocsWithCommonFileID(Preprocessor &PP, SourceLocation StartLoc,
+                                     SourceLocation EndLoc) {
+  if (!StartLoc.isMacroID() || !EndLoc.isMacroID())
+    return false;
+
+  SourceManager &SM = PP.getSourceManager();
+  if (SM.getFileID(StartLoc) != SM.getFileID(EndLoc))
+    return false;
+
+  bool AttrStartIsInMacro =
+      Lexer::isAtStartOfMacroExpansion(StartLoc, SM, PP.getLangOpts());
+  bool AttrEndIsInMacro =
+      Lexer::isAtEndOfMacroExpansion(EndLoc, SM, PP.getLangOpts());
+  return AttrStartIsInMacro && AttrEndIsInMacro;
+}
+
+/// If the GNU attribute specifier of \p Attr is the whole expansion of a macro
+/// that is not predefined, return the macro as written, otherwise nullptr.
+static const IdentifierInfo *getMacroIdentifier(Preprocessor &PP,
+                                                const ParsedAttr &Attr) {
+  SourceManager &SM = PP.getSourceManager();
+  SourceRange Range = Attr.getGNUAttributeRange();
+  if (!FindLocsWithCommonFileID(PP, Range.getBegin(), Range.getEnd()) ||
+      SM.isWrittenInBuiltinFile(SM.getSpellingLoc(Range.getBegin())))
+    return nullptr;
+
+  return PP.getIdentifierInfo(Lexer::getSourceText(
+      SM.getExpansionRange(Range.getBegin()), SM, PP.getLangOpts()));
+}
+
 static void processTypeAttrs(TypeProcessingState &state, QualType &type,
                              TypeAttrLocation TAL,
                              const ParsedAttributesView &attrs,
@@ -9886,16 +9917,19 @@ static void processTypeAttrs(TypeProcessingState &state, QualType &type,
 
     // Handle attributes that are defined in a macro. We do not want this to be
     // applied to ObjC builtin attributes.
-    if (isa<AttributedType>(type) && attr.hasMacroIdentifier() &&
-        !type.getQualifiers().hasObjCLifetime() &&
+    if (isa<AttributedType>(type) && !type.getQualifiers().hasObjCLifetime() &&
         !type.getQualifiers().hasObjCGCAttr() &&
         attr.getKind() != ParsedAttr::AT_ObjCGC &&
         attr.getKind() != ParsedAttr::AT_ObjCOwnership) {
-      const IdentifierInfo *MacroII = attr.getMacroIdentifier();
-      type = state.getSema().Context.getMacroQualifiedType(type, MacroII);
-      state.setExpansionLocForMacroQualifiedType(
-          cast<MacroQualifiedType>(type.getTypePtr()),
-          attr.getMacroExpansionLoc());
+      Sema &S = state.getSema();
+      if (const IdentifierInfo *MacroII =
+              getMacroIdentifier(S.getPreprocessor(), attr)) {
+        type = S.Context.getMacroQualifiedType(type, MacroII);
+        state.setExpansionLocForMacroQualifiedType(
+            cast<MacroQualifiedType>(type.getTypePtr()),
+            S.getSourceManager().getExpansionLoc(
+                attr.getGNUAttributeRange().getBegin()));
+      }
     }
   }
 }
