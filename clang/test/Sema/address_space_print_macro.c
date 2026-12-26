@@ -65,3 +65,20 @@ void partial_macro_declaration(void) {
 
   int AS_ND *y2 = x2; // expected-error{{initializing 'AS_ND int *' with an expression of type 'ATTRS3 int * __attribute__((noderef))' changes address space of pointer}}
 }
+
+void not_whole_expansion(void) {
+#define CONST_ND const __attribute__((noderef))
+#define ATTR_BEGIN __attribute__((
+#define ATTR_END ))
+  int CONST_ND *x;
+  int ATTR_BEGIN noderef ATTR_END *y;
+
+  float f = x; // expected-error{{initializing 'float' with an expression of incompatible type 'int const * __attribute__((noderef))'}}
+  f = y; // expected-error{{assigning to 'float' from incompatible type 'int * __attribute__((noderef))'}}
+}
+
+void macro_with_argument(char *y) {
+#define AS_ARG(i) __attribute__((address_space(i)))
+  char AS_ARG(6) *x;
+  y = x; // expected-error{{assigning 'AS_ARG(6) char *' to 'char *' changes address space of pointer}}
+}
