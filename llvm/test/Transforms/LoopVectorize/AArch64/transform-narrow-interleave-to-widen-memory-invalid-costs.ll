@@ -4,6 +4,8 @@
 
 ; The cost model chooses gathers and scatters over interleave groups for the
 ; forced epilogue VF, which is used although the cost of the frems is invalid.
+; The groups are not narrowed, as the cost would be invalid as well. Considering
+; register pressure makes the two invalid costs differ.
 define void @test_8xhalf_gather_scatter_invalid_costs(ptr noalias %out, ptr noalias %in, i64 %n) {
 ; CHECK-LABEL: define void @test_8xhalf_gather_scatter_invalid_costs(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {

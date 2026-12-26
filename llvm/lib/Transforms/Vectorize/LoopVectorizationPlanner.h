@@ -936,6 +936,8 @@ class LoopVectorizationPlanner {
   /// Lazily fetch BranchProbabilityInfo, independent of BlockFrequencyInfo.
   std::function<const BranchProbabilityInfo &()> GetBPI;
 
+  /// The VPlans built so far, in no particular order. There is at most one for
+  /// each VF. Must only be added via addVPlan.
   SmallVector<VPlanPtr, 4> VPlans;
 
   /// Profitable vector factors.
@@ -996,8 +998,7 @@ public:
   /// interleaving should be avoided up-front, no plans are generated.
   void plan(ElementCount UserVF, unsigned UserIC);
 
-  /// Return the VPlan for \p VF. At the moment, there is always a single VPlan
-  /// for each VF.
+  /// Return the VPlan for \p VF, which must exist.
   VPlan &getPlanFor(ElementCount VF) const;
 
   /// Compute and return the most profitable vectorization factor and the
@@ -1115,6 +1116,13 @@ private:
   void addConstructionPasses(VPlanPassManager &PM, VFRange &Range,
                              VPRecipeBuilder &RecipeBuilder,
                              VPCostContext &CostCtx);
+
+  /// Add \p NewPlan to VPlans. If there already is a VPlan for one of its VFs,
+  /// only the more profitable one keeps the VF. If isMoreProfitable prefers
+  /// neither, the one processing fewer iterations at once keeps it. If this
+  /// does not decide, e.g. for VF 1 or if both costs are invalid, the existing
+  /// one keeps the VF. VPlans without VFs are dropped.
+  void addVPlan(VPlanPtr NewPlan);
 
   /// Build VPlans for power-of-2 VF's between \p MinVF and \p MaxVF inclusive,
   /// based on \p VPlan1 and according to the information gathered by Legal

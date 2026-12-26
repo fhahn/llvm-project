@@ -3,12 +3,14 @@
 ; RUN:     -vplan-print-before=hoistPredicatedLoads %s 2>&1 | FileCheck %s
 ; RUN: opt -passes=loop-vectorize -vectorizer-maximize-bandwidth -mtriple=x86_64-- -disable-output \
 ; RUN:     -vplan-print-before=hoistPredicatedLoads %s 2>&1 | FileCheck --check-prefix=MAX-BW %s
+; RUN: opt -passes=loop-vectorize -force-vector-width=4 -force-target-instruction-cost=0 \
+; RUN:     -mtriple=x86_64-- -S %s | FileCheck --check-prefix=SAME-COST %s
 
 ; Print before hoistPredicatedLoads, which runs on all VPlans after interleave
-; groups have been formed.
+; groups have been formed, including multiple ones for a VF.
 
 ; The cost model chooses gathers and scatters for both interleave groups. The
-; loads are masked, but the stores are not.
+; loads are masked, so no second VPlan with the store group formed is built.
 define void @load_group_with_masked_members(ptr noalias %dst, ptr noalias %src, ptr noalias %c) #0 {
 ; CHECK-LABEL: VPlan for loop in 'load_group_with_masked_members' before VPlanTransforms::hoistPredicatedLoads@3
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
@@ -67,7 +69,7 @@ exit:
 }
 
 ; The cost model chooses gathers and scatters for both interleave groups. Their
-; members have different types.
+; members have different types, so no second VPlan is built.
 define void @groups_with_different_member_types(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-LABEL: VPlan for loop in 'groups_with_different_member_types' before VPlanTransforms::hoistPredicatedLoads@3
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
@@ -111,7 +113,8 @@ exit:
 }
 
 ; The cost model chooses gathers and scatters for both interleave groups. The
-; last member of the load group is not used and there is no recipe for it.
+; last member of the load group is not used and there is no recipe for it, so no
+; second VPlan is built.
 define void @load_group_with_unused_member(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-LABEL: VPlan for loop in 'load_group_with_unused_member' before VPlanTransforms::hoistPredicatedLoads@3
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
@@ -154,8 +157,8 @@ exit:
   ret void
 }
 
-; The cost model chooses gathers for the interleave group in a loop with an early
-; exit.
+; The cost model chooses gathers for the interleave group. No second VPlan is
+; built, as groups are not narrowed in loops with early exits.
 define i64 @load_group_with_early_exit(ptr align 8 dereferenceable(32768) %src) #0 {
 ; CHECK-LABEL: VPlan for loop in 'load_group_with_early_exit' before VPlanTransforms::hoistPredicatedLoads@3
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
@@ -195,7 +198,8 @@ exit:
 }
 
 ; The cost model chooses gathers and scatters for both interleave groups and
-; scalarizes the conditional store.
+; scalarizes the conditional store. A second VPlan with the groups formed is
+; built.
 define void @groups_with_predicated_store(ptr noalias %dst, ptr noalias %src, ptr noalias %c) #1 {
 ; CHECK-LABEL: VPlan for loop in 'groups_with_predicated_store' before VPlanTransforms::hoistPredicatedLoads@3
 ; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
@@ -208,7 +212,18 @@ define void @groups_with_predicated_store(ptr noalias %dst, ptr noalias %src, pt
 ; CHECK:         WIDEN store ir<%gep.dst.2>, ir<%l.2>, align 8
 ; CHECK:         WIDEN store ir<%gep.dst.3>, ir<%l.3>, align 8
 ; CHECK:         REPLICATE store ir<0>, ir<%gep.c>, ir<%cmp> (!vplan.execution.frequency
+; CHECK-LABEL: VPlan for loop in 'groups_with_predicated_store' before VPlanTransforms::hoistPredicatedLoads@4
+; CHECK-NEXT:  VPlan 'Initial VPlan for VF={4},UF>=1' {
+; CHECK:         INTERLEAVE-GROUP with factor 4, ir<%gep.src.0>
+; CHECK:         INTERLEAVE-GROUP with factor 4, ir<%gep.dst.0>
+; CHECK:         REPLICATE store ir<0>, ir<%gep.c>, ir<%cmp> (!vplan.execution.frequency
 ; CHECK-NOT:     VPlan for loop in 'groups_with_predicated_store'
+;
+; If both VPlans have the same cost and neither is narrowed, the first one is
+; kept.
+; SAME-COST-LABEL: define void @groups_with_predicated_store(
+; SAME-COST-NOT:     ret void
+; SAME-COST:         call void @llvm.masked.scatter
 ;
 entry:
   br label %loop.header
@@ -251,6 +266,7 @@ exit:
 
 ; The cost model chooses scatters for both interleave groups. The shape of the
 ; group with factor 4 allows narrowing for VF 4, the one with factor 8 for VF 8.
+; No second VPlan is built, as both must be narrowed for the same VF.
 define void @groups_with_factor_4_and_8(ptr noalias %dst.a, ptr noalias %dst.b, ptr noalias %src) #0 {
 ; MAX-BW-LABEL: VPlan for loop in 'groups_with_factor_4_and_8' before VPlanTransforms::hoistPredicatedLoads@3
 ; MAX-BW-NEXT:  VPlan 'Initial VPlan for VF={4,8},UF>=1' {

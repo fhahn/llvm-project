@@ -74,6 +74,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
@@ -6255,6 +6256,44 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
   return VPlan0;
 }
 
+void LoopVectorizationPlanner::addVPlan(VPlanPtr NewPlan) {
+  SmallVector<ElementCount> SharedVFs =
+      filter_to_vector(NewPlan->vectorFactors(),
+                       [this](ElementCount VF) { return hasPlanWithVF(VF); });
+  if (!SharedVFs.empty()) {
+    assert(OrigLoop->isInnermost() &&
+           "there are no costs to compare VPlans for outer loops");
+    InstructionCost ScalarCost = CM->expectedCost(ElementCount::getFixed(1));
+    for (auto [VF, NewCost] :
+         zip_equal(SharedVFs, computeCosts(*NewPlan, SharedVFs))) {
+      VPlan &OldPlan = getPlanFor(VF);
+      InstructionCost OldCost = computeCosts(OldPlan, VF).front();
+      VectorizationFactor NewFactor(VF, NewCost, ScalarCost);
+      VectorizationFactor OldFactor(VF, OldCost, ScalarCost);
+      bool HasTail = NewPlan->hasScalarTail();
+      bool KeepNew =
+          isMoreProfitable(NewFactor, *NewPlan, OldFactor, OldPlan, HasTail);
+      // On a tie, prefer processing fewer iterations at once, which may leave
+      // fewer iterations to the scalar loop.
+      if (!KeepNew && NewCost.isValid() &&
+          !isMoreProfitable(OldFactor, OldPlan, NewFactor, *NewPlan, HasTail))
+        KeepNew = ElementCount::isKnownLT(NewPlan->getEffectiveVF(VF),
+                                          OldPlan.getEffectiveVF(VF));
+      LLVM_DEBUG(dbgs() << "LV: Keeping " << (KeepNew ? "new" : "existing")
+                        << " VPlan for VF " << VF << ", cost of new VPlan: "
+                        << NewCost << ", existing VPlan: " << OldCost << ".\n");
+      // Only keep VF in the more profitable VPlan.
+      if (KeepNew)
+        OldPlan.removeVF(VF);
+      else
+        NewPlan->removeVF(VF);
+    }
+  }
+  VPlans.push_back(std::move(NewPlan));
+  erase_if(VPlans,
+           [](const VPlanPtr &P) { return P->vectorFactors().empty(); });
+}
+
 void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
                                            ElementCount MaxVF) {
   if (ElementCount::isKnownGT(MinVF, MaxVF))
@@ -6303,7 +6342,7 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
                       return ElementCount::isKnownLT(VF, SubRange.End);
                     }) &&
              "SubRange was clamped after adding VFs");
-      VPlans.push_back(std::move(Plan));
+      addVPlan(std::move(Plan));
     }
   }
   assert(CostCtx.SkipCostComputation.empty() && !CostCtx.NumPredStores &&
@@ -6712,6 +6751,11 @@ void LoopVectorizationPlanner::addConstructionPasses(
   // group's single address use.
   PM.addPass(VPLAN_PASS(VPlanTransforms::createInterleaveGroups, Plan, Range,
                         CM->InterleaveInfo, CM->isEpilogueAllowed(), CostCtx));
+  // Also build a VPlan with the remaining groups formed, if their shapes allow
+  // narrowing. It is kept for the VFs it is more profitable for, narrowed or
+  // not.
+  PM.addPass(VPLAN_PASS(VPlanTransforms::createNarrowableInterleaveGroups, Plan,
+                        Range, CM->InterleaveInfo, TTI));
 
   PM.addPass(
       VPLAN_PASS(VPlanTransforms::makeScalarizationDecisions, Plan, Range));

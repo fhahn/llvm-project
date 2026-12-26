@@ -3036,19 +3036,12 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
   }
 }
 
-void VPlanTransforms::createInterleaveGroups(VPlan &Plan, VFRange &Range,
-                                             const InterleavedAccessInfo &IAI,
-                                             bool EpilogueAllowed,
-                                             const VPCostContext &CostCtx) {
-  SmallVector<const InterleaveGroup<Instruction> *> InterleaveGroups;
-  for (const InterleaveGroup<Instruction> *IG : IAI.getInterleaveGroups())
-    if (LoopVectorizationPlanner::getDecisionAndClampRange(
-            [&](ElementCount VF) { return CostCtx.willBeInterleaved(IG, VF); },
-            Range))
-      InterleaveGroups.push_back(IG);
-  if (InterleaveGroups.empty())
-    return;
-
+/// Form \p InterleaveGroups in \p Plan. Gaps at the end of load groups only
+/// need a mask if \p EpilogueAllowed is false.
+static void formInterleaveGroups(
+    VPlan &Plan,
+    ArrayRef<const InterleaveGroup<Instruction> *> InterleaveGroups,
+    bool EpilogueAllowed) {
   DenseMap<Instruction *, VPWidenMemoryRecipe *> IRMemberToRecipe;
   for (VPBasicBlock *VPBB :
        VPBlockUtils::blocksOnly<VPBasicBlock>(vp_depth_first_shallow(
@@ -3165,6 +3158,20 @@ void VPlanTransforms::createInterleaveGroups(VPlan &Plan, VFRange &Range,
           MemberR->getAsRecipe()->eraseFromParent();
       }
   }
+}
+
+void VPlanTransforms::createInterleaveGroups(VPlan &Plan, VFRange &Range,
+                                             const InterleavedAccessInfo &IAI,
+                                             bool EpilogueAllowed,
+                                             const VPCostContext &CostCtx) {
+  SmallVector<const InterleaveGroup<Instruction> *> InterleaveGroups;
+  for (const InterleaveGroup<Instruction> *IG : IAI.getInterleaveGroups())
+    if (LoopVectorizationPlanner::getDecisionAndClampRange(
+            [&](ElementCount VF) { return CostCtx.willBeInterleaved(IG, VF); },
+            Range))
+      InterleaveGroups.push_back(IG);
+  if (!InterleaveGroups.empty())
+    formInterleaveGroups(Plan, InterleaveGroups, EpilogueAllowed);
 }
 
 /// Matches an exit condition formed by comparing a value loaded from memory
@@ -5026,6 +5033,56 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
   assert(none_of(*VectorLoop->getEntryBasicBlock(),
                  IsaPred<VPVectorPointerRecipe>) &&
          "All VPVectorPointerRecipes should have been removed");
+  return NewPlan;
+}
+
+std::unique_ptr<VPlan> VPlanTransforms::createNarrowableInterleaveGroups(
+    VPlan &Plan, const VFRange &Range, const InterleavedAccessInfo &IAI,
+    const TargetTransformInfo &TTI) {
+  if (!IAI.hasGroups())
+    return nullptr;
+
+  // narrowInterleaveGroups only supports loops with a single exit condition.
+  VPRegionBlock *VectorLoop = Plan.getVectorLoopRegion();
+  if (!match(&VectorLoop->getExitingBasicBlock()->back(), m_BranchOnCount()))
+    return nullptr;
+
+  // Collect the values loaded or stored by the members of each group not formed
+  // yet.
+  MapVector<const InterleaveGroup<Instruction> *, SmallVector<VPValue *>>
+      MembersOfGroup;
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
+           vp_depth_first_shallow(VectorLoop->getEntryBasicBlock()))) {
+    for (VPWidenMemoryRecipe *MemR :
+         make_isa_range<VPWidenMemoryRecipe>(make_pointer_range(*VPBB))) {
+      const auto *IG = IAI.getInterleaveGroup(&MemR->getIngredient());
+      if (!IG)
+        continue;
+      if (MemR->isMasked())
+        return nullptr;
+      VPRecipeBase *R = MemR->getAsRecipe();
+      auto *StoreR = dyn_cast<VPWidenStoreRecipe>(R);
+      MembersOfGroup[IG].push_back(StoreR ? StoreR->getStoredValue()
+                                          : R->getVPSingleValue());
+    }
+  }
+  if (MembersOfGroup.empty())
+    return nullptr;
+
+  // narrowInterleaveGroups only narrows all groups of a VPlan for the same VF.
+  auto AreAllNarrowable = [&](ElementCount VF) {
+    return all_of(MembersOfGroup, [&](const auto &P) {
+      const auto &[IG, Members] = P;
+      return isConsecutiveInterleaveGroup(IG, Members, VF, TTI);
+    });
+  };
+  if (none_of(Range, AreAllNarrowable))
+    return nullptr;
+
+  std::unique_ptr<VPlan> NewPlan(Plan.duplicate());
+  // Full groups do not need a mask for gaps.
+  formInterleaveGroups(*NewPlan, to_vector(make_first_range(MembersOfGroup)),
+                       /*EpilogueAllowed=*/true);
   return NewPlan;
 }
 

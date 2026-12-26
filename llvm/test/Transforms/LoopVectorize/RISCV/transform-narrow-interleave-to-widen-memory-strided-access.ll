@@ -3,70 +3,25 @@
 
 ; The cost model chooses strided accesses over interleave groups, which can be
 ; narrowed to wide loads and stores.
-; TODO: Narrow the groups to wide loads and stores.
 define void @load_store_interleave_group_i16_factor_8(ptr noalias %out, ptr noalias %in, i64 %n) vscale_range(2, 1024) {
 ; CHECK-LABEL: define void @load_store_interleave_group_i16_factor_8(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
-; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 3
+; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP0]], i64 16)
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], [[TMP1]]
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[N_MOD_VF:%.*]] = urem i64 [[N]], [[TMP1]]
+; CHECK-NEXT:    [[N_MOD_VF:%.*]] = urem i64 [[N]], [[TMP0]]
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[N_MOD_VF]]
-; CHECK-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 2
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 4
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 4
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 6
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 6
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 8
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 8
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 10
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 10
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 12
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 12
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 14
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 14
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP17:%.*]] = shl nuw i64 [[INDEX]], 4
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr nuw i8, ptr [[IN]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP19:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP18]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr nuw i8, ptr [[OUT]], i64 [[TMP17]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP19]], ptr align 2 [[TMP20]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr nuw i8, ptr [[TMP3]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP22:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP21]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr nuw i8, ptr [[TMP4]], i64 [[TMP17]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP22]], ptr align 2 [[TMP23]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr nuw i8, ptr [[TMP5]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP25:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP24]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr nuw i8, ptr [[TMP6]], i64 [[TMP17]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP25]], ptr align 2 [[TMP26]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr nuw i8, ptr [[TMP7]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP28:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP27]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr nuw i8, ptr [[TMP8]], i64 [[TMP17]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP28]], ptr align 2 [[TMP29]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr nuw i8, ptr [[TMP9]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP31:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP30]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP32:%.*]] = getelementptr nuw i8, ptr [[TMP10]], i64 [[TMP17]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP31]], ptr align 2 [[TMP32]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr nuw i8, ptr [[TMP11]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP34:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP33]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr nuw i8, ptr [[TMP12]], i64 [[TMP17]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP34]], ptr align 2 [[TMP35]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP36:%.*]] = getelementptr nuw i8, ptr [[TMP13]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP37:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP36]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP38:%.*]] = getelementptr nuw i8, ptr [[TMP14]], i64 [[TMP17]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP37]], ptr align 2 [[TMP38]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr nuw i8, ptr [[TMP15]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP40:%.*]] = call <vscale x 8 x i16> @llvm.experimental.vp.strided.load.nxv8i16.p0.i64(ptr align 2 [[TMP39]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr nuw i8, ptr [[TMP16]], i64 [[TMP17]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[TMP40]], ptr align 2 [[TMP41]], i64 16, <vscale x 8 x i1> splat (i1 true), i32 [[TMP2]])
-; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw [8 x i16], ptr [[IN]], i64 [[INDEX]], i64 0
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 8 x i16>, ptr [[TMP2]], align 2
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw [8 x i16], ptr [[OUT]], i64 [[INDEX]], i64 0
+; CHECK-NEXT:    store <vscale x 8 x i16> [[WIDE_LOAD]], ptr [[TMP3]], align 2
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP0]]
 ; CHECK-NEXT:    [[TMP42:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP42]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:

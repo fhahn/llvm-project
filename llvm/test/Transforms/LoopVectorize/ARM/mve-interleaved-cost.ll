@@ -760,6 +760,9 @@ entry:
 ; VF_4-NEXT: Cost of 8 for VF 4: WIDEN store ir<%tmp1>, ir<%tmp5>
 ; VF_4-NEXT: Cost of 8 for VF 4: WIDEN store ir<%tmp2>, ir<%tmp6>
 ; VF_4-NEXT: Cost of 8 for VF 4: WIDEN store ir<%tmp3>, ir<%tmp7>
+; VF_4:     Keeping new VPlan for VF 4, cost of new VPlan: 7, existing VPlan: 143.
+; VF_4:     Cost of 2 for VF 4: WIDEN ir<%tmp4> = load ir<%tmp0>
+; VF_4-NEXT: Cost of 2 for VF 4: WIDEN store ir<%tmp0>, ir<%tmp4>
 ; VF_8-LABEL:  Checking a loop in 'i32_factor_4'
 ; VF_8:     Cost of 16 for VF 8: REPLICATE ir<%tmp4> = load ir<%tmp0>
 ; VF_8-NEXT: Cost of 16 for VF 8: REPLICATE ir<%tmp5> = load ir<%tmp1>
@@ -919,6 +922,9 @@ entry:
 ; VF_4-NEXT: Cost of 8 for VF 4: WIDEN store ir<%tmp1>, ir<%tmp5>
 ; VF_4-NEXT: Cost of 8 for VF 4: WIDEN store ir<%tmp2>, ir<%tmp6>
 ; VF_4-NEXT: Cost of 8 for VF 4: WIDEN store ir<%tmp3>, ir<%tmp7>
+; VF_4:     Keeping new VPlan for VF 4, cost of new VPlan: 7, existing VPlan: 143.
+; VF_4:     Cost of 2 for VF 4: WIDEN ir<%tmp4> = load ir<%tmp0>
+; VF_4-NEXT: Cost of 2 for VF 4: WIDEN store ir<%tmp0>, ir<%tmp4>
 ; VF_8-LABEL:  Checking a loop in 'f32_factor_4'
 ; VF_8:     Cost of 80 for VF 8: INTERLEAVE-GROUP with factor 4, ir<%tmp0>
 ; VF_8:     Cost of 80 for VF 8: INTERLEAVE-GROUP with factor 4, ir<%tmp0>

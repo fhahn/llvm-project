@@ -577,6 +577,16 @@ struct VPlanTransforms {
   static std::unique_ptr<VPlan>
   narrowInterleaveGroups(VPlan &Plan, const TargetTransformInfo &TTI);
 
+  /// If the shapes of all interleave groups in \p IAI not formed in \p Plan yet
+  /// allow narrowing them for a common VF in \p Range, return a copy of \p Plan
+  /// with those groups formed, for all VFs in \p Range. Otherwise return
+  /// nullptr. Only the shapes are checked and groups already formed are not
+  /// checked at all, so narrowInterleaveGroups may still not narrow the copy.
+  static std::unique_ptr<VPlan>
+  createNarrowableInterleaveGroups(VPlan &Plan, const VFRange &Range,
+                                   const InterleavedAccessInfo &IAI,
+                                   const TargetTransformInfo &TTI);
+
   /// Adapts the vector loop region for tail folding by introducing a header
   /// mask and conditionally executing the content of the region:
   ///

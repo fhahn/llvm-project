@@ -6,40 +6,27 @@ target triple = "thumbv8.1m.main-none-eabi"
 
 ; The cost model chooses gathers and scatters over interleave groups, which can
 ; be narrowed to wide loads and stores.
-; Not vectorized, as gathers and scatters are too expensive.
-; TODO: Narrow the groups to wide loads and stores.
 define void @test_4xfloat_gather_scatter(ptr noalias %out, ptr noalias %in, i64 %n) #0 {
 ; CHECK-LABEL: define void @test_4xfloat_gather_scatter(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[GEP_IN_0:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[IN]], i64 [[IV]], i64 0
-; CHECK-NEXT:    [[L_0:%.*]] = load float, ptr [[GEP_IN_0]], align 4
-; CHECK-NEXT:    [[GEP_IN_1:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[IN]], i64 [[IV]], i64 1
-; CHECK-NEXT:    [[L_1:%.*]] = load float, ptr [[GEP_IN_1]], align 4
-; CHECK-NEXT:    [[GEP_IN_2:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[IN]], i64 [[IV]], i64 2
-; CHECK-NEXT:    [[L_2:%.*]] = load float, ptr [[GEP_IN_2]], align 4
-; CHECK-NEXT:    [[GEP_IN_3:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[IN]], i64 [[IV]], i64 3
-; CHECK-NEXT:    [[L_3:%.*]] = load float, ptr [[GEP_IN_3]], align 4
-; CHECK-NEXT:    [[V_0:%.*]] = fadd float [[L_0]], 3.000000e+00
-; CHECK-NEXT:    [[V_1:%.*]] = fadd float [[L_1]], 3.000000e+00
-; CHECK-NEXT:    [[V_2:%.*]] = fadd float [[L_2]], 3.000000e+00
-; CHECK-NEXT:    [[V_3:%.*]] = fadd float [[L_3]], 3.000000e+00
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x float>, ptr [[GEP_IN_0]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd <4 x float> [[WIDE_LOAD]], splat (float 3.000000e+00)
 ; CHECK-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[OUT]], i64 [[IV]], i64 0
-; CHECK-NEXT:    store float [[V_0]], ptr [[GEP_OUT_0]], align 4
-; CHECK-NEXT:    [[GEP_OUT_1:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[OUT]], i64 [[IV]], i64 1
-; CHECK-NEXT:    store float [[V_1]], ptr [[GEP_OUT_1]], align 4
-; CHECK-NEXT:    [[GEP_OUT_2:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[OUT]], i64 [[IV]], i64 2
-; CHECK-NEXT:    store float [[V_2]], ptr [[GEP_OUT_2]], align 4
-; CHECK-NEXT:    [[GEP_OUT_3:%.*]] = getelementptr inbounds nuw [4 x float], ptr [[OUT]], i64 [[IV]], i64 3
-; CHECK-NEXT:    store float [[V_3]], ptr [[GEP_OUT_3]], align 4
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    store <4 x float> [[TMP1]], ptr [[GEP_OUT_0]], align 4
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret void
+; CHECK-NEXT:    br [[EXIT1:label %.*]]
+; CHECK:       [[SCALAR_PH]]:
 ;
 entry:
   br label %loop
@@ -151,37 +138,39 @@ exit:
   ret void
 }
 
-; The cost model interleaves the loads and chooses scatters for the stores. Not
-; vectorized, as scatters are too expensive.
-; TODO: Also interleave the stores, which is cheaper.
+; The cost model interleaves the loads and chooses scatters for the stores.
+; Interleaving the stores as well is cheaper, although the groups cannot be
+; narrowed.
 define void @test_2xi32_interleaved_4xfloat_scatter(ptr noalias %out, ptr noalias %in, i64 %n) #0 {
 ; CHECK-LABEL: define void @test_2xi32_interleaved_4xfloat_scatter(
 ; CHECK-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[IN:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[EXIT:.*]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[GEP_IN_0:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[IN]], i64 [[IV]]
-; CHECK-NEXT:    [[L_0:%.*]] = load i32, ptr [[GEP_IN_0]], align 4
-; CHECK-NEXT:    [[GEP_IN_1:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP_IN_0]], i64 4
-; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[GEP_IN_1]], align 4
-; CHECK-NEXT:    [[CONV_0:%.*]] = uitofp i32 [[L_0]] to float
-; CHECK-NEXT:    [[CONV_1:%.*]] = uitofp i32 [[L_1]] to float
-; CHECK-NEXT:    [[CONV_2:%.*]] = uitofp i32 [[L_0]] to float
-; CHECK-NEXT:    [[CONV_3:%.*]] = uitofp i32 [[L_1]] to float
+; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <8 x i32>, ptr [[GEP_IN_0]], align 4
+; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
+; CHECK-NEXT:    [[STRIDED_VEC1:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
+; CHECK-NEXT:    [[TMP2:%.*]] = uitofp <4 x i32> [[STRIDED_VEC]] to <4 x float>
+; CHECK-NEXT:    [[TMP3:%.*]] = uitofp <4 x i32> [[STRIDED_VEC1]] to <4 x float>
 ; CHECK-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr inbounds nuw { float, float, float, float }, ptr [[OUT]], i64 [[IV]]
-; CHECK-NEXT:    store float [[CONV_0]], ptr [[GEP_OUT_0]], align 4
-; CHECK-NEXT:    [[GEP_OUT_1:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP_OUT_0]], i64 4
-; CHECK-NEXT:    store float [[CONV_1]], ptr [[GEP_OUT_1]], align 4
-; CHECK-NEXT:    [[GEP_OUT_2:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP_OUT_0]], i64 8
-; CHECK-NEXT:    store float [[CONV_2]], ptr [[GEP_OUT_2]], align 4
-; CHECK-NEXT:    [[GEP_OUT_3:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP_OUT_0]], i64 12
-; CHECK-NEXT:    store float [[CONV_3]], ptr [[GEP_OUT_3]], align 4
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x float> [[TMP2]], <4 x float> [[TMP3]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <8 x float> [[TMP5]], <8 x float> [[TMP5]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = shufflevector <16 x float> [[TMP6]], <16 x float> poison, <16 x i32> <i32 0, i32 4, i32 8, i32 12, i32 1, i32 5, i32 9, i32 13, i32 2, i32 6, i32 10, i32 14, i32 3, i32 7, i32 11, i32 15>
+; CHECK-NEXT:    store <16 x float> [[INTERLEAVED_VEC]], ptr [[GEP_OUT_0]], align 4
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[IV]], 4
+; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[LOOP]], !llvm.loop [[LOOP4:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], [[EXIT1:label %.*]], label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret void
 ;
 entry:
   br label %loop
