@@ -4698,12 +4698,19 @@ canNarrowOps(ArrayRef<VPValue *> Ops, bool IsScalable,
 
   // The first member is narrowed in place using the other members' operands.
   // Bail out if a value is the first member of one list and also part of a
-  // different list.
+  // different list. A narrowed freeze freezes each lane independently, unless
+  // all members are the same freeze. Also bail out if a freeze is part of
+  // different lists, or is used by some, but not all, members of a list.
+  bool IsFreeze = vputils::getOpcode(WideMember0) == Instruction::Freeze;
+  bool FreezesPerLane = IsFreeze && !all_equal(Ops);
   for (VPValue *V : Ops) {
     if (V->isDefinedOutsideLoopRegions())
       continue;
+    if (FreezesPerLane && count(Ops, V) != 1)
+      return false;
     auto [It, Inserted] = FirstMembersOf.try_emplace(V, Ops);
-    if (!Inserted && (It->second.front() == V || V == WideMember0) &&
+    if (!Inserted &&
+        (IsFreeze || It->second.front() == V || V == WideMember0) &&
         !equal(It->second, Ops))
       return false;
   }
@@ -4783,8 +4790,9 @@ static bool isAlreadyNarrow(VPValue *VPV) {
 
 // Convert the wide recipes defining the VPValues in \p Members feeding an
 // interleave group to a single narrow variant. The first member is reused as
-// the narrowed recipe. BuildVectors for live-in operands are inserted into \p
-// Preheader.
+// the narrowed recipe, except for a freeze used by all members, which is
+// replaced by a single-scalar freeze. BuildVectors for live-in operands are
+// inserted into \p Preheader.
 static VPValue *narrowInterleaveGroupOp(ArrayRef<VPValue *> Members,
                                         SmallPtrSetImpl<VPValue *> &NarrowedOps,
                                         VPBasicBlock *Preheader) {
@@ -4820,7 +4828,18 @@ static VPValue *narrowInterleaveGroupOp(ArrayRef<VPValue *> Members,
       WideMember0->setOperand(
           Idx, narrowInterleaveGroupOp(OpsI, NarrowedOps, Preheader));
     }
-    return V;
+    if (vputils::getOpcode(WideMember0) != Instruction::Freeze ||
+        !all_equal(Members))
+      return V;
+
+    // Freeze once, so that all lanes and all other users see the same value.
+    auto *Freeze = VPBuilder::createSingleScalarOp(
+        Instruction::Freeze, WideMember0->getOperand(0), /*Mask=*/nullptr,
+        *WideMember0, getMetadataOf(WideMember0), WideMember0->getDebugLoc(),
+        WideMember0->getScalarType(), WideMember0->getUnderlyingInstr());
+    Freeze->insertBefore(WideMember0);
+    WideMember0->replaceAllUsesWith(Freeze);
+    return Freeze;
   }
 
   if (auto *LoadGroup = dyn_cast<VPInterleaveRecipe>(R)) {
