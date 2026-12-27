@@ -314,7 +314,7 @@ private:
   bool addSplitConstraints(InterferenceCache::Cursor, BlockFrequency &,
                            BlockFrequency MaxCost);
   bool addThroughConstraints(InterferenceCache::Cursor, ArrayRef<unsigned>);
-  bool growRegion(GlobalSplitCandidate &Cand);
+  bool growRegion(GlobalSplitCandidate &Cand, BlockFrequency MaxCost);
   BlockFrequency calcGlobalSplitCost(GlobalSplitCandidate &,
                                      const AllocationOrder &Order);
   bool calcCompactRegion(GlobalSplitCandidate &);

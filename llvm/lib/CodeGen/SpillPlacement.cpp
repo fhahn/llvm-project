@@ -76,6 +76,10 @@ struct SpillPlacement::Node {
   /// BiasP - Sum of blocks that prefer a register.
   BlockFrequency BiasP;
 
+  /// SpillFreq - Sum of blocks that prefer a spill or must spill. Unlike BiasN,
+  /// it is not saturated by MustSpill and excludes the bias of large bundles.
+  BlockFrequency SpillFreq;
+
   /// Value - Output value of this node computed from the Bias and links.
   /// This is always on of the values {-1, 0, 1}. A positive number means the
   /// variable should go in a register through this bundle.
@@ -109,6 +113,7 @@ struct SpillPlacement::Node {
   void clear(BlockFrequency Threshold) {
     BiasN = BlockFrequency(0);
     BiasP = BlockFrequency(0);
+    SpillFreq = BlockFrequency(0);
     Value = 0;
     SumLinkWeights = Threshold;
     Links.clear();
@@ -129,8 +134,10 @@ struct SpillPlacement::Node {
     Links.push_back(std::make_pair(w, b));
   }
 
-  /// addBias - Bias this node.
-  void addBias(BlockFrequency freq, BorderConstraint direction) {
+  /// addBias - Bias this node. Return the increase of the minimum cost: any
+  /// Value violates either the blocks in BiasP or the ones in SpillFreq.
+  BlockFrequency addBias(BlockFrequency freq, BorderConstraint direction) {
+    BlockFrequency OldCost = std::min(BiasP, SpillFreq);
     switch (direction) {
     default:
       break;
@@ -139,11 +146,14 @@ struct SpillPlacement::Node {
       break;
     case PrefSpill:
       BiasN += freq;
+      SpillFreq += freq;
       break;
     case MustSpill:
       BiasN = BlockFrequency::max();
+      SpillFreq += freq;
       break;
     }
+    return std::min(BiasP, SpillFreq) - OldCost;
   }
 
   /// update - Recompute Value from Bias and Links. Return true when node
@@ -296,14 +306,14 @@ void SpillPlacement::addConstraints(ArrayRef<BlockConstraint> LiveBlocks) {
     if (LB.Entry != DontCare) {
       unsigned ib = bundles->getBundle(LB.Number, false);
       activate(ib);
-      nodes[ib].addBias(Freq, LB.Entry);
+      MinSpillCost += nodes[ib].addBias(Freq, LB.Entry);
     }
 
     // Live-out from block?
     if (LB.Exit != DontCare) {
       unsigned ob = bundles->getBundle(LB.Number, true);
       activate(ob);
-      nodes[ob].addBias(Freq, LB.Exit);
+      MinSpillCost += nodes[ob].addBias(Freq, LB.Exit);
     }
   }
 }
@@ -384,6 +394,7 @@ void SpillPlacement::iterate() {
 void SpillPlacement::prepare(BitVector &RegBundles) {
   RecentPositive.clear();
   TodoList.clear();
+  MinSpillCost = BlockFrequency(0);
   // Reuse RegBundles as our ActiveNodes vector.
   ActiveNodes = &RegBundles;
   ActiveNodes->clear();

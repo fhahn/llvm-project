@@ -901,7 +901,10 @@ bool RAGreedy::addThroughConstraints(InterferenceCache::Cursor Intf,
   return true;
 }
 
-bool RAGreedy::growRegion(GlobalSplitCandidate &Cand) {
+/// growRegion - Add the through blocks connected to bundles that prefer a
+/// register to SpillPlacer. Return false if that fails, or if the cost of the
+/// region will be at least MaxCost, not including the static cost.
+bool RAGreedy::growRegion(GlobalSplitCandidate &Cand, BlockFrequency MaxCost) {
   // Keep track of through blocks that have not been added to SpillPlacer.
   BitVector Todo = SA->getThroughBlocks();
   SmallVectorImpl<unsigned> &ActiveBlocks = Cand.ActiveBlocks;
@@ -940,7 +943,8 @@ bool RAGreedy::growRegion(GlobalSplitCandidate &Cand) {
     // through blocks prefer spilling when forming compact regions.
     auto NewBlocks = ArrayRef(ActiveBlocks).slice(AddedTo);
     if (Cand.PhysReg) {
-      if (!addThroughConstraints(Cand.Intf, NewBlocks))
+      if (!addThroughConstraints(Cand.Intf, NewBlocks) ||
+          SpillPlacer->getMinSpillCost() >= MaxCost)
         return false;
     } else {
       // Providing that the variable being spilled does not look like a loop
@@ -1001,7 +1005,7 @@ bool RAGreedy::calcCompactRegion(GlobalSplitCandidate &Cand) {
     return false;
   }
 
-  if (!growRegion(Cand)) {
+  if (!growRegion(Cand, BlockFrequency::max())) {
     LLVM_DEBUG(dbgs() << ", cannot spill all interferences.\n");
     return false;
   }
@@ -1341,8 +1345,16 @@ unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
     }
   }
 
-  if (!growRegion(Cand)) {
-    LLVM_DEBUG(dbgs() << ", cannot spill all interferences.\n");
+  // Keep the candidate, even if it is rejected below: with the same
+  // interference in the blocks visited until then, the next one is rejected as
+  // well.
+  unsigned CandIdx = NumCands++;
+
+  BlockFrequency MaxCost = BestCost - Cost;
+  if (!growRegion(Cand, MaxCost)) {
+    LLVM_DEBUG(dbgs() << (SpillPlacer->getMinSpillCost() >= MaxCost
+                              ? ", too expensive.\n"
+                              : ", cannot spill all interferences.\n"));
     return BestCand;
   }
 
@@ -1362,10 +1374,9 @@ unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
     dbgs() << ".\n";
   });
   if (Cost < BestCost) {
-    BestCand = NumCands;
+    BestCand = CandIdx;
     BestCost = Cost;
   }
-  ++NumCands;
 
   return BestCand;
 }

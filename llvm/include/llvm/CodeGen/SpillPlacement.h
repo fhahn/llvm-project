@@ -64,6 +64,9 @@ class SpillPlacement {
   // Block frequencies are computed once. Indexed by block number.
   SmallVector<BlockFrequency, 8> BlockFrequencies;
 
+  /// Lower bound for the spill cost, see getMinSpillCost().
+  BlockFrequency MinSpillCost;
+
   /// Decision threshold. A node gets the output value 0 if the weighted sum of
   /// its inputs falls in the open interval (-Threshold;Threshold).
   BlockFrequency Threshold;
@@ -137,6 +140,11 @@ public:
   /// getRecentPositive - Return an array of bundles that became positive during
   /// the previous call to scanActiveBundles or iterate.
   ArrayRef<unsigned> getRecentPositive() { return RecentPositive; }
+
+  /// getMinSpillCost - Return a lower bound for the cost of violating the
+  /// constraints from addConstraints(), for any result of finish(). It never
+  /// decreases when adding constraints or links. Not valid with addPrefSpill().
+  BlockFrequency getMinSpillCost() const { return MinSpillCost; }
 
   /// finish - Compute the optimal spill code placement given the
   /// constraints. No MustSpill constraints will be violated, and the smallest
