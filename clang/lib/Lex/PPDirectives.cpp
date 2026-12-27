@@ -748,6 +748,17 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
       CurLexer->ParsingPreprocessorDirective = false;
       // Restore comment saving mode.
       CurLexer->resetExtendedTokenMode();
+
+      // Skip the rest of the line, unless it contains a character that can
+      // start a comment, a raw string or a line splice (\ or ??/), as only
+      // those continue on the next line. NUL and ^Z can be the code completion
+      // point or the end of the file.
+      unsigned Offset = CurLexer->getCurrentBufferOffset();
+      StringRef Rest = CurLexer->getBuffer().drop_front(Offset);
+      size_t Len = Rest.find_first_of(
+          llvm::StringLiteral::withInnerNUL("\n\r/\"\\\x1A\0"));
+      if (Len != StringRef::npos && isVerticalWhitespace(Rest[Len]))
+        CurLexer->seek(Offset + Len, /*IsAtStartOfLine=*/false);
       continue;
     }
 
