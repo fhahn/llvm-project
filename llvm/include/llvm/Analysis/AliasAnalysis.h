@@ -409,14 +409,13 @@ public:
 
   /// A trivial helper function to check to see if the specified pointers are
   /// must-alias.
-  bool isMustAlias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
-    return alias(LocA, LocB) == AliasResult::MustAlias;
-  }
+  LLVM_ABI bool isMustAlias(const MemoryLocation &LocA,
+                            const MemoryLocation &LocB);
 
   /// A convenience wrapper around the \c isMustAlias helper interface.
   bool isMustAlias(const Value *V1, const Value *V2) {
-    return alias(V1, LocationSize::precise(1), V2, LocationSize::precise(1)) ==
-           AliasResult::MustAlias;
+    return isMustAlias(MemoryLocation(V1, LocationSize::precise(1)),
+                       MemoryLocation(V2, LocationSize::precise(1)));
   }
 
   /// Checks whether the given location points to constant memory, or if
@@ -634,6 +633,11 @@ public:
   AliasResult alias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
     return AA.alias(LocA, LocB, AAQI);
   }
+  /// Cheaper version of \c alias for users that only need MustAlias and
+  /// PartialAlias. May return MayAlias instead of NoAlias, and in rare cases
+  /// instead of MustAlias or PartialAlias.
+  LLVM_ABI AliasResult aliasMustOrPartial(const MemoryLocation &LocA,
+                                          const MemoryLocation &LocB);
   bool pointsToConstantMemory(const MemoryLocation &Loc, bool OrLocal = false) {
     return isNoModRef(AA.getModRefInfoMask(Loc, AAQI, OrLocal));
   }
@@ -661,12 +665,11 @@ public:
     return AA.getMemoryEffects(Call, AAQI);
   }
   bool isMustAlias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
-    return alias(LocA, LocB) == AliasResult::MustAlias;
+    return aliasMustOrPartial(LocA, LocB) == AliasResult::MustAlias;
   }
   bool isMustAlias(const Value *V1, const Value *V2) {
-    return alias(MemoryLocation(V1, LocationSize::precise(1)),
-                 MemoryLocation(V2, LocationSize::precise(1))) ==
-           AliasResult::MustAlias;
+    return isMustAlias(MemoryLocation(V1, LocationSize::precise(1)),
+                       MemoryLocation(V2, LocationSize::precise(1)));
   }
   bool isNoAlias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
     return alias(LocA, LocB) == AliasResult::NoAlias;

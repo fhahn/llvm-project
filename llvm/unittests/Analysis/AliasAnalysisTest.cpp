@@ -347,6 +347,39 @@ TEST_F(AliasAnalysisTest, PartialAliasOffset) {
   EXPECT_EQ(4, AR.getOffset());
 }
 
+// Check that aliasMustOrPartial returns MustAlias and PartialAlias, but may
+// return MayAlias instead of NoAlias.
+TEST_F(AliasAnalysisTest, AliasMustOrPartial) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(R"(
+    define void @f(ptr %p, ptr noalias %q) {
+      %gep = getelementptr i8, ptr %p, i64 4
+      %l.p = load i64, ptr %p
+      %l.gep = load i8, ptr %gep
+      %l.q = load i8, ptr %q
+      ret void
+    }
+  )",
+                                                  Err, C);
+  ASSERT_TRUE(M) << Err.getMessage().str();
+
+  Function *F = M->getFunction("f");
+  const auto LocP = MemoryLocation::get(getInstructionByName(*F, "l.p"));
+  const auto LocGEP = MemoryLocation::get(getInstructionByName(*F, "l.gep"));
+  const auto LocQ = MemoryLocation::get(getInstructionByName(*F, "l.q"));
+
+  BatchAAResults BatchAA(getAAResults(*F));
+  EXPECT_EQ(AliasResult::MustAlias, BatchAA.aliasMustOrPartial(LocP, LocP));
+
+  AliasResult AR = BatchAA.aliasMustOrPartial(LocP, LocGEP);
+  EXPECT_EQ(AliasResult::PartialAlias, AR);
+  EXPECT_EQ(4, AR.getOffset());
+
+  EXPECT_EQ(AliasResult::MayAlias, BatchAA.aliasMustOrPartial(LocP, LocQ));
+  EXPECT_EQ(AliasResult::NoAlias, BatchAA.alias(LocP, LocQ));
+}
+
 // Check that swapping the order of parameters to `AA.alias()` changes offset
 // sign and that the sign is such that FirstLoc + Offset == SecondLoc.
 TEST_F(AliasAnalysisTest, PartialAliasOffsetSign) {
