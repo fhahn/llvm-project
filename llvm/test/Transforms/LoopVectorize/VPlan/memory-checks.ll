@@ -211,7 +211,7 @@ define void @bound_is_addrec_of_sibling_loop(ptr %a, ptr %b, i64 %n, i64 %d, i1 
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.memcheck
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.memcheck:
-; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = freeze ir<%d>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP5:%[0-9]+]]> = freeze ir<%d>
 ; CHECK-NEXT:    EMIT-SCALAR vp<[[VP6:%[0-9]+]]> = call i64 @llvm.umax(vp<[[VP5]]>, ir<1>)
 ; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = udiv ir<%n>, vp<[[VP6]]>
 ; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = mul vp<[[VP7]]>, ir<4>
@@ -499,12 +499,12 @@ define void @diff_check_needs_freeze(ptr %src.1, ptr %src.2, ptr %dst, i1 %c, i6
 ; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = sub vp<[[VP5]]>, vp<[[VP4]]>
 ; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = sub vp<[[VP7]]>, ir<1>
 ; CHECK-NEXT:    EMIT vp<%diff.check> = icmp ult vp<[[VP8]]>, ir<15>
-; CHECK-NEXT:    EMIT vp<%diff.check.fr> = freeze vp<%diff.check>
+; CHECK-NEXT:    EMIT-SCALAR vp<%diff.check.fr> = freeze vp<%diff.check>
 ; CHECK-NEXT:    EMIT vp<%conflict.rdx> = or ir<false>, vp<%diff.check.fr>
 ; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = sub vp<[[VP5]]>, vp<[[VP3]]>
 ; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = sub vp<[[VP9]]>, ir<1>
 ; CHECK-NEXT:    EMIT vp<%diff.check>.1 = icmp ult vp<[[VP10]]>, ir<15>
-; CHECK-NEXT:    EMIT vp<%diff.check.fr>.1 = freeze vp<%diff.check>.1
+; CHECK-NEXT:    EMIT-SCALAR vp<%diff.check.fr>.1 = freeze vp<%diff.check>.1
 ; CHECK-NEXT:    EMIT vp<%conflict.rdx>.1 = or vp<%conflict.rdx>, vp<%diff.check.fr>.1
 ; CHECK-NEXT:    EMIT branch-on-cond vp<%conflict.rdx>.1
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph

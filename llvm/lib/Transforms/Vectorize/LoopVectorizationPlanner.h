@@ -352,7 +352,7 @@ public:
                     FastMathFlags());
     auto *OrReduce = createNaryOp(VPInstruction::ComputeReductionResult,
                                   {ChainOp}, Flags, DL);
-    auto *Freeze = createNaryOp(Instruction::Freeze, {OrReduce}, DL);
+    auto *Freeze = createScalarFreeze(OrReduce, DL);
     return createSelect(Freeze, TrueVal, FalseVal, DL, "rdx.select");
   }
 
@@ -478,6 +478,8 @@ public:
     return createScalarCast(CastOp, Op, ResultTy, DL);
   }
 
+  /// Create a freeze of \p Op. The lanes of a vector are frozen independently,
+  /// use createScalarFreeze if \p Op is a scalar.
   VPInstruction *createFreeze(VPValue *Op, DebugLoc DL = DebugLoc::getUnknown(),
                               const Twine &Name = "") {
     return createNaryOp(Instruction::Freeze, Op, DL, Name);
@@ -485,9 +487,10 @@ public:
 
   /// Create a freeze of \p Op that only generates a single scalar.
   VPInstruction *createScalarFreeze(VPValue *Op,
-                                    DebugLoc DL = DebugLoc::getUnknown()) {
+                                    DebugLoc DL = DebugLoc::getUnknown(),
+                                    const Twine &Name = "") {
     return tryInsertInstruction(new VPInstruction(
-        Instruction::Freeze, Op, /*Flags=*/{}, /*MD=*/{}, DL, /*Name=*/"",
+        Instruction::Freeze, Op, /*Flags=*/{}, /*MD=*/{}, DL, Name,
         /*ResultTy=*/nullptr, /*Attrs=*/{}, /*GeneratesSingleScalar=*/true));
   }
 

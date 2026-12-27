@@ -462,12 +462,12 @@ vputils::getOpcodeOrIntrinsicID(const VPValue *V) {
 }
 
 /// Returns true if \p Opcode preserves uniformity, i.e., if all operands are
-/// uniform, the result will also be uniform.
+/// uniform, the result will also be uniform. This excludes Freeze, as freezing
+/// a vector picks a value per lane.
 static bool preservesUniformity(unsigned Opcode) {
   if (Instruction::isBinaryOp(Opcode) || Instruction::isCast(Opcode))
     return true;
   switch (Opcode) {
-  case Instruction::Freeze:
   case Instruction::GetElementPtr:
   case Instruction::ICmp:
   case Instruction::FCmp:
@@ -547,9 +547,11 @@ static bool isUniformAcrossVFsAndUFsImpl(
   const VPlan *Plan = VPBB ? VPBB->getPlan() : nullptr;
   if (VPBB &&
       (VPBB == Plan->getVectorPreheader() || VPBB == Plan->getEntry())) {
+    // The lanes or parts of these differ, even if their operands are uniform.
     if (match(R,
               m_VPInstruction<VPInstruction::CanonicalIVIncrementForPart>()) ||
-        match(R, m_ExtractVectorForPart(m_VPValue(), m_VPValue())))
+        match(R, m_ExtractVectorForPart(m_VPValue(), m_VPValue())) ||
+        match(R, m_BuildVector()))
       return false;
     AddToWorklist(R->operands());
     return true;
@@ -1143,7 +1145,7 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
       bool GuaranteedNotPoison =
           ScalarEvolution::isGuaranteedNotToBePoison(RHSExpr);
       if (!GuaranteedNotPoison)
-        RHS = Builder.createFreeze(RHS, DL);
+        RHS = Builder.createScalarFreeze(RHS, DL);
       if (!SE.isKnownNonZero(RHSExpr) || !GuaranteedNotPoison)
         RHS = Builder.createScalarIntrinsic(
             Intrinsic::umax, {RHS, Builder.getPlan().getConstantInt(Ty, 1)}, Ty,
@@ -1241,7 +1243,7 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
       VPValue *OpV = expand(SCEVOp);
       SafeUDivMode = PrevSafeMode;
       if (MayShortCircuit)
-        OpV = Builder.createFreeze(OpV, DL);
+        OpV = Builder.createScalarFreeze(OpV, DL);
       Ops.push_back(OpV);
     }
     VPValue *Result = Ops.front();

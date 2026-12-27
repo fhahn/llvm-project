@@ -667,16 +667,15 @@ define void @freeze_operand_simplified_after_narrowing(ptr noalias %A, ptr noali
 ; VF4IC1-NEXT:    [[EXT:%.*]] = zext i32 [[X]] to i64
 ; VF4IC1-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF4IC1:       [[VECTOR_PH]]:
-; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i64 0
+; VF4IC1-NEXT:    [[TMP1:%.*]] = freeze i32 [[X]]
+; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[TMP1]], i64 0
 ; VF4IC1-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
-; VF4IC1-NEXT:    [[TMP0:%.*]] = freeze <4 x i32> [[BROADCAST_SPLAT]]
-; VF4IC1-NEXT:    [[TMP1:%.*]] = extractelement <4 x i32> [[TMP0]], i64 0
 ; VF4IC1-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[B]], i32 [[TMP1]]
 ; VF4IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF4IC1:       [[VECTOR_BODY]]:
 ; VF4IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF4IC1-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
-; VF4IC1-NEXT:    store <4 x i32> [[TMP0]], ptr [[TMP3]], align 4
+; VF4IC1-NEXT:    store <4 x i32> [[BROADCAST_SPLAT]], ptr [[TMP3]], align 4
 ; VF4IC1-NEXT:    store i32 1, ptr [[TMP2]], align 4
 ; VF4IC1-NEXT:    store i32 1, ptr [[TMP2]], align 4
 ; VF4IC1-NEXT:    store i32 1, ptr [[TMP2]], align 4
@@ -695,18 +694,17 @@ define void @freeze_operand_simplified_after_narrowing(ptr noalias %A, ptr noali
 ; VF2IC2-NEXT:    [[EXT:%.*]] = zext i32 [[X]] to i64
 ; VF2IC2-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF2IC2:       [[VECTOR_PH]]:
-; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i32> poison, i32 [[X]], i64 0
+; VF2IC2-NEXT:    [[TMP1:%.*]] = freeze i32 [[X]]
+; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i32> poison, i32 [[TMP1]], i64 0
 ; VF2IC2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i32> [[BROADCAST_SPLATINSERT]], <2 x i32> poison, <2 x i32> zeroinitializer
-; VF2IC2-NEXT:    [[TMP0:%.*]] = freeze <2 x i32> [[BROADCAST_SPLAT]]
-; VF2IC2-NEXT:    [[TMP1:%.*]] = extractelement <2 x i32> [[TMP0]], i64 0
 ; VF2IC2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[B]], i32 [[TMP1]]
 ; VF2IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF2IC2:       [[VECTOR_BODY]]:
 ; VF2IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF2IC2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
 ; VF2IC2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 8
-; VF2IC2-NEXT:    store <2 x i32> [[TMP0]], ptr [[TMP3]], align 4
-; VF2IC2-NEXT:    store <2 x i32> [[TMP0]], ptr [[TMP4]], align 4
+; VF2IC2-NEXT:    store <2 x i32> [[BROADCAST_SPLAT]], ptr [[TMP3]], align 4
+; VF2IC2-NEXT:    store <2 x i32> [[BROADCAST_SPLAT]], ptr [[TMP4]], align 4
 ; VF2IC2-NEXT:    store i32 1, ptr [[TMP2]], align 4
 ; VF2IC2-NEXT:    store i32 1, ptr [[TMP2]], align 4
 ; VF2IC2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4

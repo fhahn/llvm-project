@@ -576,7 +576,10 @@ define i64 @store_group_storing_freeze_used_outside_loop(ptr noalias %A, i64 %x,
 ; VF2-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <2 x i64> poison, i64 [[X]], i64 0
 ; VF2-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT1]], <2 x i64> poison, <2 x i32> zeroinitializer
 ; VF2-NEXT:    [[TMP0:%.*]] = call <2 x i64> @llvm.smax.v2i64(<2 x i64> [[BROADCAST_SPLAT2]], <2 x i64> [[BROADCAST_SPLAT]])
-; VF2-NEXT:    [[TMP1:%.*]] = freeze <2 x i64> [[TMP0]]
+; VF2-NEXT:    [[TMP7:%.*]] = extractelement <2 x i64> [[TMP0]], i64 0
+; VF2-NEXT:    [[TMP6:%.*]] = freeze i64 [[TMP7]]
+; VF2-NEXT:    [[BROADCAST_SPLATINSERT4:%.*]] = insertelement <2 x i64> poison, i64 [[TMP6]], i64 0
+; VF2-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT4]], <2 x i64> poison, <2 x i32> zeroinitializer
 ; VF2-NEXT:    [[TMP2:%.*]] = add <2 x i64> [[TMP1]], splat (i64 1)
 ; VF2-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[TMP2]], i64 0
 ; VF2-NEXT:    [[BROADCAST_SPLATINSERT3:%.*]] = insertelement <2 x i64> poison, i64 [[TMP3]], i64 0
@@ -590,7 +593,6 @@ define i64 @store_group_storing_freeze_used_outside_loop(ptr noalias %A, i64 %x,
 ; VF2-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1024
 ; VF2-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP11:![0-9]+]]
 ; VF2:       [[MIDDLE_BLOCK]]:
-; VF2-NEXT:    [[TMP6:%.*]] = extractelement <2 x i64> [[TMP1]], i64 1
 ; VF2-NEXT:    br label %[[EXIT:.*]]
 ; VF2:       [[EXIT]]:
 ; VF2-NEXT:    ret i64 [[TMP6]]
@@ -628,13 +630,11 @@ define i64 @store_group_storing_replicated_freeze_used_outside_loop(ptr noalias 
 ; VF2-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <2 x i64> poison, i64 [[X]], i64 0
 ; VF2-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT1]], <2 x i64> poison, <2 x i32> zeroinitializer
 ; VF2-NEXT:    [[TMP0:%.*]] = call <2 x i64> @llvm.smax.v2i64(<2 x i64> [[BROADCAST_SPLAT2]], <2 x i64> [[BROADCAST_SPLAT]])
-; VF2-NEXT:    [[PREDPHI:%.*]] = select i1 [[C]], <2 x i64> [[TMP0]], <2 x i64> [[BROADCAST_SPLAT]]
-; VF2-NEXT:    [[TMP1:%.*]] = extractelement <2 x i64> [[PREDPHI]], i64 0
-; VF2-NEXT:    [[TMP2:%.*]] = freeze i64 [[TMP1]]
-; VF2-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[PREDPHI]], i64 1
+; VF2-NEXT:    [[TMP1:%.*]] = extractelement <2 x i64> [[TMP0]], i64 0
+; VF2-NEXT:    [[TMP3:%.*]] = select i1 [[C]], i64 [[TMP1]], i64 [[Y]]
 ; VF2-NEXT:    [[TMP4:%.*]] = freeze i64 [[TMP3]]
-; VF2-NEXT:    [[TMP5:%.*]] = insertelement <2 x i64> poison, i64 [[TMP2]], i64 0
-; VF2-NEXT:    [[TMP6:%.*]] = insertelement <2 x i64> [[TMP5]], i64 [[TMP4]], i64 1
+; VF2-NEXT:    [[BROADCAST_SPLATINSERT4:%.*]] = insertelement <2 x i64> poison, i64 [[TMP4]], i64 0
+; VF2-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT4]], <2 x i64> poison, <2 x i32> zeroinitializer
 ; VF2-NEXT:    [[TMP7:%.*]] = add <2 x i64> [[TMP6]], splat (i64 1)
 ; VF2-NEXT:    [[TMP8:%.*]] = extractelement <2 x i64> [[TMP7]], i64 0
 ; VF2-NEXT:    [[BROADCAST_SPLATINSERT3:%.*]] = insertelement <2 x i64> poison, i64 [[TMP8]], i64 0

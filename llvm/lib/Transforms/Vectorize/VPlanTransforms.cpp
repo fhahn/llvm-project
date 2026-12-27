@@ -1434,6 +1434,27 @@ struct VPCombineInserter {
 using VPCombineBuilder = VPBuilderBase<VPCombineInserter>;
 } // namespace
 
+/// If \p Def is a wide or replicating freeze of a value that is the same for
+/// all lanes, return a new recipe freezing it once, so that all users see the
+/// same frozen value. The new recipe is not inserted. Return nullptr otherwise.
+static VPSingleDefRecipe *narrowFreezeToSingleScalar(VPSingleDefRecipe *Def) {
+  if (!isa<VPWidenRecipe, VPReplicateRecipe>(Def) ||
+      vputils::getOpcode(Def) != Instruction::Freeze ||
+      !Def->getUnderlyingValue())
+    return nullptr;
+  if (auto *RepR = dyn_cast<VPReplicateRecipe>(Def);
+      RepR && RepR->isSingleScalar())
+    return nullptr;
+
+  VPValue *Op = Def->getOperand(0);
+  if (!vputils::isSingleScalar(Op) && !vputils::isUniformAcrossVFsAndUFs(Op))
+    return nullptr;
+  return VPBuilder::createSingleScalarOp(
+      Instruction::Freeze, Op, /*Mask=*/nullptr,
+      *cast<VPRecipeWithIRFlags>(Def), getMetadataOf(Def), Def->getDebugLoc(),
+      Def->getScalarType(), Def->getUnderlyingInstr());
+}
+
 /// Combine \p Def into a simpler recipe. May modify or create new recipes via
 /// \p Builder.
 static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
@@ -1457,6 +1478,11 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
         RepR->getDebugLoc());
     Builder.insert(Unmasked);
     return Unmasked;
+  }
+
+  if (VPSingleDefRecipe *Freeze = narrowFreezeToSingleScalar(Def)) {
+    Builder.insert(Freeze);
+    return Freeze;
   }
 
   // Avoid replacing VPInstructions with underlying values with new
@@ -1929,11 +1955,9 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
       };
 
       // Skip narrowing if it adds a broadcast of the result without removing a
-      // broadcast of an operand. Always narrow loads and freezes. A scalar load
-      // plus a broadcast is cheaper than a gather. Narrow freezes so that all
-      // users see the same value.
+      // broadcast of an operand. Always narrow loads, as a scalar load plus a
+      // broadcast is cheaper than a gather.
       if (!isa<VPWidenLoadRecipe>(RepOrWidenR) &&
-          vputils::getOpcode(RepOrWidenR) != Instruction::Freeze &&
           any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
           none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
             if (any_of(
@@ -2575,6 +2599,15 @@ static void licm(VPlan &Plan, const VPDominatorTree &VPDT) {
                                   LoopRegion->getExitingBasicBlock()))
         continue;
       R.moveBefore(Preheader->end());
+
+      // Users may use different lanes of a hoisted freeze.
+      auto *Def = dyn_cast<VPSingleDefRecipe>(&R);
+      if (VPSingleDefRecipe *Freeze =
+              Def ? narrowFreezeToSingleScalar(Def) : nullptr) {
+        Freeze->insertBefore(Def);
+        Def->replaceAllUsesWith(Freeze);
+        Def->eraseFromParent();
+      }
     }
   }
 
@@ -6898,7 +6931,7 @@ bool VPlanTransforms::widenCompressingPatterns(VPlan &Plan,
                              {}, DL, "handled.lanes");
     VPValue *Step = VPSCEVExpander(Builder, SE, DL).expand(StepSCEV);
     if (!isa<VPConstantInt>(Step))
-      Step = Builder.createFreeze(Step);
+      Step = Builder.createScalarFreeze(Step);
 
     VPValue *Offset = Builder.createOverflowingOp(
         Instruction::Mul, {Step, HandledLanes}, {false, false}, DL);

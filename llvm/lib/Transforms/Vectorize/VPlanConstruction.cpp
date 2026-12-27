@@ -1596,8 +1596,8 @@ static VPValue *createRuntimeChecks(VPlan &Plan, VPBuilder &Builder,
       VPValue *Start = Expander.expand(Low);
       VPValue *End = Expander.expand(High);
       if (CG->NeedsFreeze) {
-        Start = Builder.createFreeze(Start, DL);
-        End = Builder.createFreeze(End, DL);
+        Start = Builder.createScalarFreeze(Start, DL);
+        End = Builder.createScalarFreeze(End, DL);
       }
       GroupToBounds[CG] = {Start, End, Stride};
     }
@@ -1671,7 +1671,7 @@ static VPValue *createDiffRuntimeChecks(VPlan &Plan, VPBuilder &Builder,
     VPValue *IsConflict = Builder.createICmp(
         CmpInst::ICMP_ULT, DiffMinusOne, ThresholdMinusOne, DL, "diff.check");
     if (NeedsFreeze)
-      IsConflict = Builder.createFreeze(IsConflict, DL, "diff.check.fr");
+      IsConflict = Builder.createScalarFreeze(IsConflict, DL, "diff.check.fr");
     Cond = Builder.createOr(Cond, IsConflict, DL, "conflict.rdx");
   }
   return Cond;

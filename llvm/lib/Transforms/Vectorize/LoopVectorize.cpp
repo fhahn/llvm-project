@@ -7070,7 +7070,7 @@ static MainPlanResumeMarkers preparePlanForMainVectorLoop(VPlan &MainPlan) {
       continue;
     if (isGuaranteedNotToBeUndefOrPoison(OrigStart->getLiveInIRValue()))
       continue;
-    VPInstruction *Freeze = Builder.createFreeze(OrigStart, {}, "fr");
+    VPInstruction *Freeze = Builder.createScalarFreeze(OrigStart, {}, "fr");
     VPI.setOperand(2, Freeze);
     OrigStart->replaceUsesWithIf(Freeze, IsaPred<VPPhi>);
   }
