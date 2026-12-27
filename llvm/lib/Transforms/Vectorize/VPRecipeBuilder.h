@@ -28,8 +28,6 @@ class VPRecipeBuilder {
   /// The profitablity analysis.
   LoopVectorizationCostModel &CM;
 
-  VPBuilder &Builder;
-
   /// Check if \p I can be widened at the start of \p Range and possibly
   /// decrease the range such that the returned value holds for the entire \p
   /// Range. The function should not be called for memory instructions or calls.
@@ -42,8 +40,8 @@ class VPRecipeBuilder {
 
 public:
   VPRecipeBuilder(LoopVectorizationLegality *Legal,
-                  LoopVectorizationCostModel &CM, VPBuilder &Builder)
-      : Legal(Legal), CM(CM), Builder(Builder) {}
+                  LoopVectorizationCostModel &CM)
+      : Legal(Legal), CM(CM) {}
 
   /// Returns true if \p I needs to be predicated (i.e. cannot be executed
   /// unconditionally for all lanes) in the loop being vectorized.

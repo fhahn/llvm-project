@@ -5789,7 +5789,7 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
 
   VPValue *Ptr = VPI->getOpcode() == Instruction::Load ? VPI->getOperand(0)
                                                        : VPI->getOperand(1);
-  Builder.setInsertPoint(VPI);
+  VPBuilder Builder(VPI);
   if (Consecutive) {
     Ptr = Builder.createConsecutiveVectorPointer(
         Ptr, vputils::getLoadStoreValueType(VPI), Reverse, VPI->getDebugLoc());
@@ -5910,8 +5910,7 @@ VPWidenMemIntrinsicRecipe *
 VPRecipeBuilder::widenCompressedLoadOrStore(VPInstruction *VPI) {
   assert(getCompressedPtrInfo(VPI) && "Expected a compressed load/store");
 
-  VPBuilder::InsertPointGuard Guard(Builder);
-  Builder.setInsertPoint(VPI);
+  VPBuilder Builder(VPI);
 
   VPValue *Mask = VPI->getMask();
   Type *AccessTy = vputils::getLoadStoreValueType(VPI);
@@ -6363,7 +6362,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
   // Construct wide recipes and apply predication for original scalar
   // VPInstructions in the loop.
   // ---------------------------------------------------------------------------
-  VPRecipeBuilder RecipeBuilder(Legal, *CM, Builder);
+  VPRecipeBuilder RecipeBuilder(Legal, *CM);
 
   if (!RUN_VPLAN_PASS(VPlanTransforms::widenCompressingPatterns, *Plan,
                       RecipeBuilder, *PSE.getSE()))
@@ -6416,8 +6415,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
       if (!VPI.getUnderlyingValue())
         continue;
 
-      Builder.setInsertPoint(&VPI);
-
+      VPBuilder Builder(&VPI);
       VPRecipeBase *Recipe =
           RecipeBuilder.tryToCreateWidenNonPhiRecipe(&VPI, Range);
       if (!Recipe)
@@ -6508,10 +6506,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
 void LoopVectorizationPlanner::addReductionResultComputation(
     VPlanPtr &Plan, ElementCount MinVF) {
   using namespace VPlanPatternMatch;
-  VPRegionBlock *VectorLoopRegion = Plan->getVectorLoopRegion();
   VPBasicBlock *MiddleVPBB = Plan->getMiddleBlock();
-  VPBasicBlock *LatchVPBB = VectorLoopRegion->getExitingBasicBlock();
-  Builder.setInsertPoint(&*std::prev(std::prev(LatchVPBB->end())));
   VPBasicBlock::iterator IP = MiddleVPBB->getFirstNonPhi();
   VPValue *HeaderMask = Plan->getVectorLoopRegion()->getHeaderMask();
   for (VPRecipeBase &R : make_early_inc_range(
@@ -6569,8 +6564,7 @@ void LoopVectorizationPlanner::addReductionResultComputation(
     // even for in-loop reductions, until the reduction resume value handling is
     // also modeled in VPlan.
     VPInstruction *FinalReductionResult;
-    VPBuilder::InsertPointGuard Guard(Builder);
-    Builder.setInsertPoint(IP);
+    VPBuilder Builder(IP);
     // For AnyOf reductions, find the select among PhiR's users and convert
     // the reduction phi to operate on bools before creating the final
     // reduction result.
