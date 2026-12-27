@@ -5356,6 +5356,11 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
           cloneBinOpForScalarIV(cast<VPWidenRecipe>(FindLastExpression),
                                 ReducedIV, IVOfExpressionToSink);
       SunkExpression = true;
+    } else if (VPRecipeBase *ExprR = FindLastExpression->getDefiningRecipe()) {
+      // Lanes may keep values the scalar loop overwrote, which must not be
+      // poison as they feed the min/max reduction.
+      SmallPtrSet<VPRecipeBase *, 8> Visited;
+      dropPoisonGeneratingFlagsInBackwardSlice(ExprR, Visited);
     }
 
     VPValue *NewRdxResult;
