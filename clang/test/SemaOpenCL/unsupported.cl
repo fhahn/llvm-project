@@ -21,3 +21,7 @@ void no_logxor(int n) {
                           expected-error {{type name requires a specifier or qualifier}} \
                           expected-error {{expected expression}}
 }
+
+#if 0
+a ^^ b
+#endif

@@ -4401,7 +4401,7 @@ LexStart:
       CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
       Kind = tok::caretcaret;
     } else {
-      if (LangOpts.OpenCL && Char == '^')
+      if (LangOpts.OpenCL && Char == '^' && !isLexingRawMode())
         Diag(CurPtr, diag::err_opencl_logical_exclusive_or);
       Kind = tok::caret;
     }
