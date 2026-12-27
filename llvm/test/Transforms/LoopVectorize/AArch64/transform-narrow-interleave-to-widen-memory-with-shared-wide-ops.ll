@@ -377,3 +377,179 @@ loop:
 exit:
   ret void
 }
+
+; Both members of the store group must use the same frozen value.
+define void @store_group_storing_same_freeze(ptr noalias %A, ptr noalias %B) {
+; VF2-LABEL: define void @store_group_storing_same_freeze(
+; VF2-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) {
+; VF2-NEXT:  [[ENTRY:.*:]]
+; VF2-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF2:       [[VECTOR_PH]]:
+; VF2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF2:       [[VECTOR_BODY]]:
+; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF2-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[INDEX]]
+; VF2-NEXT:    [[TMP1:%.*]] = load i64, ptr [[TMP0]], align 8
+; VF2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[TMP1]], i64 0
+; VF2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
+; VF2-NEXT:    [[TMP2:%.*]] = freeze <2 x i64> [[BROADCAST_SPLAT]]
+; VF2-NEXT:    [[TMP3:%.*]] = shl nuw nsw i64 [[INDEX]], 1
+; VF2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP3]]
+; VF2-NEXT:    store <2 x i64> [[TMP2]], ptr [[TMP4]], align 8
+; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
+; VF2-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; VF2-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; VF2:       [[MIDDLE_BLOCK]]:
+; VF2-NEXT:    br label %[[EXIT:.*]]
+; VF2:       [[EXIT]]:
+; VF2-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.B = getelementptr inbounds i64, ptr %B, i64 %iv
+  %l = load i64, ptr %gep.B, align 8
+  %fr = freeze i64 %l
+  %off.0 = shl nuw nsw i64 %iv, 1
+  %off.1 = add nuw nsw i64 %off.0, 1
+  %gep.A.0 = getelementptr inbounds i64, ptr %A, i64 %off.0
+  %gep.A.1 = getelementptr inbounds i64, ptr %A, i64 %off.1
+  store i64 %fr, ptr %gep.A.0, align 8
+  store i64 %fr, ptr %gep.A.1, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 100
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; All members of both store groups must use the same frozen value.
+define void @store_groups_sharing_freeze_in_all_members(ptr noalias %A, ptr noalias %B, ptr noalias %C) {
+; VF2-LABEL: define void @store_groups_sharing_freeze_in_all_members(
+; VF2-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) {
+; VF2-NEXT:  [[ENTRY:.*:]]
+; VF2-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF2:       [[VECTOR_PH]]:
+; VF2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF2:       [[VECTOR_BODY]]:
+; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF2-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[INDEX]]
+; VF2-NEXT:    [[TMP1:%.*]] = load double, ptr [[TMP0]], align 8
+; VF2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x double> poison, double [[TMP1]], i64 0
+; VF2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x double> [[BROADCAST_SPLATINSERT]], <2 x double> poison, <2 x i32> zeroinitializer
+; VF2-NEXT:    [[TMP2:%.*]] = bitcast <2 x double> [[BROADCAST_SPLAT]] to <2 x i64>
+; VF2-NEXT:    [[TMP3:%.*]] = freeze <2 x i64> [[TMP2]]
+; VF2-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 1
+; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP4]]
+; VF2-NEXT:    store <2 x i64> [[TMP3]], ptr [[TMP5]], align 8
+; VF2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i64, ptr [[C]], i64 [[TMP4]]
+; VF2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP6]], align 8
+; VF2-NEXT:    [[TMP7:%.*]] = mul <2 x i64> [[TMP3]], [[WIDE_LOAD]]
+; VF2-NEXT:    store <2 x i64> [[TMP7]], ptr [[TMP6]], align 8
+; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
+; VF2-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; VF2-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
+; VF2:       [[MIDDLE_BLOCK]]:
+; VF2-NEXT:    br label %[[EXIT:.*]]
+; VF2:       [[EXIT]]:
+; VF2-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.B = getelementptr inbounds i64, ptr %B, i64 %iv
+  %l = load double, ptr %gep.B, align 8
+  %cast = bitcast double %l to i64
+  %fr = freeze i64 %cast
+  %off.0 = shl nuw nsw i64 %iv, 1
+  %off.1 = add nuw nsw i64 %off.0, 1
+  %gep.A.0 = getelementptr inbounds i64, ptr %A, i64 %off.0
+  %gep.A.1 = getelementptr inbounds i64, ptr %A, i64 %off.1
+  store i64 %fr, ptr %gep.A.0, align 8
+  store i64 %fr, ptr %gep.A.1, align 8
+  %gep.C.0 = getelementptr inbounds i64, ptr %C, i64 %off.0
+  %gep.C.1 = getelementptr inbounds i64, ptr %C, i64 %off.1
+  %l.0 = load i64, ptr %gep.C.0, align 8
+  %l.1 = load i64, ptr %gep.C.1, align 8
+  %mul.0 = mul i64 %fr, %l.0
+  %mul.1 = mul i64 %fr, %l.1
+  store i64 %mul.0, ptr %gep.C.0, align 8
+  store i64 %mul.1, ptr %gep.C.1, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 100
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The second members of both store groups must use the same frozen value.
+define void @store_groups_sharing_freeze_in_second_member(ptr noalias %A, ptr noalias %B, ptr noalias %C, i64 %s.0, i64 %s.1, i64 %t.0) {
+; VF2-LABEL: define void @store_groups_sharing_freeze_in_second_member(
+; VF2-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], i64 [[S_0:%.*]], i64 [[S_1:%.*]], i64 [[T_0:%.*]]) {
+; VF2-NEXT:  [[ENTRY:.*:]]
+; VF2-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF2:       [[VECTOR_PH]]:
+; VF2-NEXT:    [[TMP0:%.*]] = insertelement <2 x i64> poison, i64 [[S_0]], i64 0
+; VF2-NEXT:    [[TMP3:%.*]] = insertelement <2 x i64> [[TMP0]], i64 [[S_1]], i64 1
+; VF2-NEXT:    [[TMP2:%.*]] = insertelement <2 x i64> poison, i64 [[T_0]], i64 0
+; VF2-NEXT:    [[BROADCAST_SPLAT4:%.*]] = insertelement <2 x i64> [[TMP2]], i64 [[S_1]], i64 1
+; VF2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF2:       [[VECTOR_BODY]]:
+; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; VF2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[INDEX]]
+; VF2-NEXT:    [[TMP6:%.*]] = load i64, ptr [[TMP4]], align 8
+; VF2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[TMP6]], i64 0
+; VF2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
+; VF2-NEXT:    [[TMP7:%.*]] = add <2 x i64> [[BROADCAST_SPLAT]], [[TMP3]]
+; VF2-NEXT:    [[TMP5:%.*]] = add <2 x i64> [[BROADCAST_SPLAT]], [[BROADCAST_SPLAT4]]
+; VF2-NEXT:    [[TMP9:%.*]] = freeze <2 x i64> [[TMP7]]
+; VF2-NEXT:    [[TMP14:%.*]] = freeze <2 x i64> [[TMP5]]
+; VF2-NEXT:    [[TMP10:%.*]] = shl nuw nsw i64 [[INDEX]], 1
+; VF2-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP10]]
+; VF2-NEXT:    store <2 x i64> [[TMP9]], ptr [[TMP11]], align 8
+; VF2-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i64, ptr [[C]], i64 [[TMP10]]
+; VF2-NEXT:    store <2 x i64> [[TMP14]], ptr [[TMP12]], align 8
+; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
+; VF2-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; VF2-NEXT:    br i1 [[TMP13]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; VF2:       [[MIDDLE_BLOCK]]:
+; VF2-NEXT:    br label %[[EXIT:.*]]
+; VF2:       [[EXIT]]:
+; VF2-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.B = getelementptr inbounds i64, ptr %B, i64 %iv
+  %l = load i64, ptr %gep.B, align 8
+  %add.0 = add i64 %l, %s.0
+  %add.1 = add i64 %l, %s.1
+  %add.2 = add i64 %l, %t.0
+  %fr.0 = freeze i64 %add.0
+  %fr.1 = freeze i64 %add.1
+  %fr.2 = freeze i64 %add.2
+  %off.0 = shl nuw nsw i64 %iv, 1
+  %off.1 = add nuw nsw i64 %off.0, 1
+  %gep.A.0 = getelementptr inbounds i64, ptr %A, i64 %off.0
+  %gep.A.1 = getelementptr inbounds i64, ptr %A, i64 %off.1
+  store i64 %fr.0, ptr %gep.A.0, align 8
+  store i64 %fr.1, ptr %gep.A.1, align 8
+  %gep.C.0 = getelementptr inbounds i64, ptr %C, i64 %off.0
+  %gep.C.1 = getelementptr inbounds i64, ptr %C, i64 %off.1
+  store i64 %fr.2, ptr %gep.C.0, align 8
+  store i64 %fr.1, ptr %gep.C.1, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 100
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
