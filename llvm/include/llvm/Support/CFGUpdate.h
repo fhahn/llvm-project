@@ -15,7 +15,7 @@
 #define LLVM_SUPPORT_CFGUPDATE_H
 
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
@@ -62,16 +62,18 @@ public:
 template <typename NodePtr>
 void LegalizeUpdates(ArrayRef<Update<NodePtr>> AllUpdates,
                      SmallVectorImpl<Update<NodePtr>> &Result,
-                     bool InverseGraph, bool ReverseResultOrder = false) {
+                     bool InverseGraph) {
   // Count the total number of inserions of each edge.
   // Each insertion adds 1 and deletion subtracts 1. The end number should be
   // one of {-1 (deletion), 0 (NOP), +1 (insertion)}. Otherwise, the sequence
   // of updates contains multiple updates of the same kind and we assert for
   // that case.
-  SmallDenseMap<std::pair<NodePtr, NodePtr>, int, 4> Operations;
-  Operations.reserve(AllUpdates.size());
-
-  for (const auto &U : AllUpdates) {
+  // Visit the updates in reverse to order edges by their last update, latest
+  // first.
+  // In the future, we should sort by something else to minimize the amount
+  // of work needed to perform the series of updates.
+  SmallMapVector<std::pair<NodePtr, NodePtr>, int, 4> Operations;
+  for (const auto &U : reverse(AllUpdates)) {
     NodePtr From = U.getFrom();
     NodePtr To = U.getTo();
     if (InverseGraph)
@@ -91,24 +93,6 @@ void LegalizeUpdates(ArrayRef<Update<NodePtr>> AllUpdates,
         NumInsertions > 0 ? UpdateKind::Insert : UpdateKind::Delete;
     Result.push_back({UK, Op.first.first, Op.first.second});
   }
-
-  // Make the order consistent by not relying on pointer values within the
-  // set. Reuse the old Operations map.
-  // In the future, we should sort by something else to minimize the amount
-  // of work needed to perform the series of updates.
-  for (size_t i = 0, e = AllUpdates.size(); i != e; ++i) {
-    const auto &U = AllUpdates[i];
-    if (!InverseGraph)
-      Operations[{U.getFrom(), U.getTo()}] = int(i);
-    else
-      Operations[{U.getTo(), U.getFrom()}] = int(i);
-  }
-
-  llvm::sort(Result, [&](const Update<NodePtr> &A, const Update<NodePtr> &B) {
-    const auto &OpA = Operations[{A.getFrom(), A.getTo()}];
-    const auto &OpB = Operations[{B.getFrom(), B.getTo()}];
-    return ReverseResultOrder ? OpA < OpB : OpA > OpB;
-  });
 }
 
 } // end namespace cfg
