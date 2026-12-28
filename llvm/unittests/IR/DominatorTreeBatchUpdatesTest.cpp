@@ -89,6 +89,30 @@ TEST(DominatorTreeBatchUpdates, LegalizePostDomUpdates) {
   EXPECT_TRUE(llvm::is_contained(Legalized, DomUpdate{Delete, B, A}));
 }
 
+TEST(DominatorTreeBatchUpdates, LegalizeUpdatesOrder) {
+  CFGHolder Holder;
+  CFGBuilder Builder(Holder.F, {{"A", "B"}}, {});
+
+  BasicBlock *A = Builder.getOrAddBlock("A");
+  BasicBlock *B = Builder.getOrAddBlock("B");
+  BasicBlock *C = Builder.getOrAddBlock("C");
+  BasicBlock *D = Builder.getOrAddBlock("D");
+
+  // Edges are ordered by their last update, latest first. B -> C is first
+  // updated before B -> D, but last updated after it.
+  std::vector<DomUpdate> Updates = {
+      {Insert, B, C}, {Insert, C, D}, {Insert, B, D}, {Delete, B, C},
+      {Insert, B, C}, {Delete, C, D}, {Delete, A, B}};
+  SmallVector<DomUpdate, 4> Legalized;
+  cfg::LegalizeUpdates<BasicBlock *>(Updates, Legalized, false);
+  EXPECT_EQ(Legalized, (SmallVector<DomUpdate, 4>{
+                           {Delete, A, B}, {Insert, B, C}, {Insert, B, D}}));
+
+  cfg::LegalizeUpdates<BasicBlock *>(Updates, Legalized, true);
+  EXPECT_EQ(Legalized, (SmallVector<DomUpdate, 4>{
+                           {Delete, B, A}, {Insert, C, B}, {Insert, D, B}}));
+}
+
 TEST(DominatorTreeBatchUpdates, SingleInsertion) {
   CFGHolder Holder;
   CFGBuilder Builder(Holder.F, {{"A", "B"}}, {{CFGInsert, {"B", "C"}}});
