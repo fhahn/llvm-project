@@ -1336,8 +1336,8 @@ that are local to a lexed buffer, which change as the buffer is lexed:
 
 - The `Lexer` uses `BufferPtr` to keep track of the current character being
   lexed.
-- The `Lexer` uses `IsAtStartOfLine` to keep track of whether the next
-  lexed token will start with its "start of line" bit set.
+- The `Lexer` uses `NextTokenFlags` to keep track of the flags to set on the
+  next lexed token, e.g. its "start of line" bit.
 - The `Lexer` keeps track of the current "`#if`" directives that are active
   (which can be nested).
 - The `Lexer` keeps track of an {ref}`MultipleIncludeOpt

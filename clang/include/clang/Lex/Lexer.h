@@ -134,15 +134,9 @@ class Lexer : public PreprocessorLexer {
   // to be lexed.
   const char *BufferPtr;
 
-  // IsAtStartOfLine - True if the next lexed token should get the "start of
-  // line" flag set on it.
-  bool IsAtStartOfLine = true;
-
-  bool IsAtPhysicalStartOfLine = true;
-
-  bool HasLeadingSpace = false;
-
-  bool HasLeadingEmptyMacro = false;
+  /// The Token::TokenFlags to set on the next lexed token.
+  unsigned short NextTokenFlags =
+      Token::StartOfLine | Token::PhysicalStartOfLine;
 
   /// True if this is the first time we're lexing the input file.
   bool IsFirstTimeLexingFile;

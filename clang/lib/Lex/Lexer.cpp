@@ -255,8 +255,8 @@ std::unique_ptr<Lexer> Lexer::Create_PragmaLexer(
 }
 
 void Lexer::seek(unsigned Offset, bool IsAtStartOfLine) {
-  this->IsAtPhysicalStartOfLine = IsAtStartOfLine;
-  this->IsAtStartOfLine = IsAtStartOfLine;
+  NextTokenFlags =
+      IsAtStartOfLine ? Token::StartOfLine | Token::PhysicalStartOfLine : 0;
   assert((BufferStart + Offset) <= BufferEnd);
   BufferPtr = BufferStart + Offset;
 }
@@ -1531,8 +1531,8 @@ void Lexer::SetByteOffset(unsigned Offset, bool StartOfLine) {
   // FIXME: What exactly does the StartOfLine bit mean?  There are two
   // possible meanings for the "start" of the line: the first token on the
   // unexpanded line, or the first token on the expanded line.
-  IsAtStartOfLine = StartOfLine;
-  IsAtPhysicalStartOfLine = StartOfLine;
+  NextTokenFlags =
+      StartOfLine ? Token::StartOfLine | Token::PhysicalStartOfLine : 0;
 }
 
 static bool isUnicodeWhitespace(uint32_t Codepoint) {
@@ -2590,10 +2590,8 @@ bool Lexer::SkipWhitespace(Token &Result, const char *CurPtr) {
   // If the client wants us to return whitespace, return it now.
   if (isKeepWhitespaceMode()) {
     FormTokenWithChars(Result, CurPtr, tok::unknown);
-    if (SawNewline) {
-      IsAtStartOfLine = true;
-      IsAtPhysicalStartOfLine = true;
-    }
+    if (SawNewline)
+      NextTokenFlags |= Token::StartOfLine | Token::PhysicalStartOfLine;
     // FIXME: The next token will not have LeadingSpace set.
     return true;
   }
@@ -3100,7 +3098,7 @@ bool Lexer::SkipBlockComment(Token &Result, const char *CurPtr) {
   // If we are returning comments as tokens, return this comment as a token.
   if (inKeepCommentMode()) {
     FormTokenWithChars(Result, CurPtr, tok::comment);
-    IsAtPhysicalStartOfLine = Result.isAtPhysicalStartOfLine();
+    NextTokenFlags |= Result.getFlags() & Token::PhysicalStartOfLine;
     return true;
   }
 
@@ -3262,9 +3260,7 @@ std::optional<Token> Lexer::peekNextPPToken() {
   // Save state that can be changed while lexing so that we can restore it.
   const char *TmpBufferPtr = BufferPtr;
   bool inPPDirectiveMode = ParsingPreprocessorDirective;
-  bool atStartOfLine = IsAtStartOfLine;
-  bool atPhysicalStartOfLine = IsAtPhysicalStartOfLine;
-  bool leadingSpace = HasLeadingSpace;
+  unsigned short TmpNextTokenFlags = NextTokenFlags;
   MultipleIncludeOpt MIOptState = MIOpt;
 
   Token Tok;
@@ -3273,9 +3269,7 @@ std::optional<Token> Lexer::peekNextPPToken() {
   // Restore state that may have changed.
   BufferPtr = TmpBufferPtr;
   ParsingPreprocessorDirective = inPPDirectiveMode;
-  HasLeadingSpace = leadingSpace;
-  IsAtStartOfLine = atStartOfLine;
-  IsAtPhysicalStartOfLine = atPhysicalStartOfLine;
+  NextTokenFlags = TmpNextTokenFlags;
   MIOpt = MIOptState;
   // Restore the lexer back to non-skipping mode.
   LexingRawMode = false;
@@ -3739,10 +3733,11 @@ bool Lexer::CheckUnicodeWhitespace(Token &Result, uint32_t C,
 }
 
 void Lexer::PropagateLineStartLeadingSpaceInfo(Token &Result) {
-  IsAtStartOfLine = Result.isAtStartOfLine();
-  HasLeadingSpace = Result.hasLeadingSpace();
-  HasLeadingEmptyMacro = Result.hasLeadingEmptyMacro();
-  // Note that this doesn't affect IsAtPhysicalStartOfLine.
+  // Note that this doesn't affect PhysicalStartOfLine.
+  NextTokenFlags &= Token::PhysicalStartOfLine;
+  NextTokenFlags |=
+      Result.getFlags() &
+      (Token::StartOfLine | Token::LeadingSpace | Token::LeadingEmptyMacro);
 }
 
 bool Lexer::Lex(Token &Result) {
@@ -3752,25 +3747,8 @@ bool Lexer::Lex(Token &Result) {
   Result.startToken();
 
   // Set up misc whitespace flags for LexTokenInternal.
-  if (IsAtStartOfLine) {
-    Result.setFlag(Token::StartOfLine);
-    IsAtStartOfLine = false;
-  }
-
-  if (IsAtPhysicalStartOfLine) {
-    Result.setFlag(Token::PhysicalStartOfLine);
-    IsAtPhysicalStartOfLine = false;
-  }
-
-  if (HasLeadingSpace) {
-    Result.setFlag(Token::LeadingSpace);
-    HasLeadingSpace = false;
-  }
-
-  if (HasLeadingEmptyMacro) {
-    Result.setFlag(Token::LeadingEmptyMacro);
-    HasLeadingEmptyMacro = false;
-  }
+  Result.setFlag((Token::TokenFlags)NextTokenFlags);
+  NextTokenFlags = 0;
 
   bool isRawLex = isLexingRawMode();
   (void) isRawLex;
@@ -3875,8 +3853,7 @@ LexStart:
         resetExtendedTokenMode();
 
       // Since we consumed a newline, we are back at the start of a line.
-      IsAtStartOfLine = true;
-      IsAtPhysicalStartOfLine = true;
+      NextTokenFlags |= Token::StartOfLine | Token::PhysicalStartOfLine;
       NewLinePtr = CurPtr - 1;
 
       Kind = tok::eod;
