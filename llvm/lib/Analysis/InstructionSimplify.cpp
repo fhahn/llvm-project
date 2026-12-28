@@ -5353,7 +5353,6 @@ static Value *simplifyGEPInst(Type *SrcTy, Value *Ptr,
     return Ptr;
 
   // Compute the (pointer) type returned by the GEP instruction.
-  Type *LastType = GetElementPtrInst::getIndexedType(SrcTy, Indices);
   Type *GEPTy = Ptr->getType();
   if (!GEPTy->isVectorTy()) {
     for (Value *Op : Indices) {
@@ -5397,8 +5396,10 @@ static Value *simplifyGEPInst(Type *SrcTy, Value *Ptr,
       // The following transforms are only safe if the ptrtoint cast
       // doesn't truncate the address of the pointers. The non-address bits
       // must be the same, as the underlying objects are the same.
-      if (Indices[0]->getType()->getScalarSizeInBits() >=
-          Q.DL.getAddressSizeInBits(AS)) {
+      // Check for a binary operator first, all transforms match one.
+      if (isa<BinaryOperator>(Indices[0]) &&
+          Indices[0]->getType()->getScalarSizeInBits() >=
+              Q.DL.getAddressSizeInBits(AS)) {
         auto CanSimplify = [GEPTy, &P, Ptr]() -> bool {
           // The GEP has the address of P but the provenance of Ptr, so it can
           // only be replaced with P if both have the same provenance. Don't
@@ -5442,7 +5443,9 @@ static Value *simplifyGEPInst(Type *SrcTy, Value *Ptr,
   Value *PtrOp;
   bool IsNeg = match(Indices.back(), m_Neg(m_PtrToInt(m_Value(PtrOp))));
   if ((IsNeg || match(Indices.back(), m_Not(m_PtrToInt(m_Value(PtrOp))))) &&
-      !IsScalableVec && Q.DL.getTypeAllocSize(LastType) == 1 &&
+      !IsScalableVec &&
+      Q.DL.getTypeAllocSize(
+          GetElementPtrInst::getIndexedType(SrcTy, Indices)) == 1 &&
       all_of(Indices.drop_back(1), match_fn(m_Zero()))) {
     unsigned IdxWidth =
         Q.DL.getIndexSizeInBits(Ptr->getType()->getPointerAddressSpace());
