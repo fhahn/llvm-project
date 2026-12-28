@@ -13,6 +13,10 @@ using namespace llvm;
 
 namespace {
 
+// Some std::vector implementations copy the elements when growing otherwise.
+static_assert(std::is_nothrow_move_constructible_v<SparseBitVector<>>);
+static_assert(std::is_nothrow_move_assignable_v<SparseBitVector<>>);
+
 TEST(SparseBitVectorTest, TrivialOperation) {
   SparseBitVector<> Vec;
   EXPECT_EQ(0U, Vec.count());
