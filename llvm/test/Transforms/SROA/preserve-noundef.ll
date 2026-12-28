@@ -11,6 +11,7 @@ target datalayout = "e-p:64:64-i64:64-n8:16:32:64"
 define i32 @int_load_uninitialized_field(i32 %x) {
 ; PROMOTE-LABEL: define i32 @int_load_uninitialized_field(
 ; PROMOTE-SAME: i32 [[X:%.*]]) {
+; PROMOTE-NEXT:    store i1 true, ptr poison, align 1
 ; PROMOTE-NEXT:    ret i32 undef
 ;
 ; SKIP-MEM2REG-LABEL: define i32 @int_load_uninitialized_field(
@@ -18,7 +19,7 @@ define i32 @int_load_uninitialized_field(i32 %x) {
 ; SKIP-MEM2REG-NEXT:    [[A_SROA_0:%.*]] = alloca i32, align 4
 ; SKIP-MEM2REG-NEXT:    [[A_SROA_1:%.*]] = alloca i32, align 4
 ; SKIP-MEM2REG-NEXT:    store i32 [[X]], ptr [[A_SROA_0]], align 4
-; SKIP-MEM2REG-NEXT:    [[A_SROA_1_4_LOAD:%.*]] = load i32, ptr [[A_SROA_1]], align 4
+; SKIP-MEM2REG-NEXT:    [[A_SROA_1_4_LOAD:%.*]] = load i32, ptr [[A_SROA_1]], align 4, !noundef [[META0:![0-9]+]]
 ; SKIP-MEM2REG-NEXT:    ret i32 [[A_SROA_1_4_LOAD]]
 ;
   %a = alloca { i32, i32 }, align 4
@@ -38,7 +39,7 @@ define i32 @int_load_of_float(float %x) {
 ; SKIP-MEM2REG-SAME: float [[X:%.*]]) {
 ; SKIP-MEM2REG-NEXT:    [[A:%.*]] = alloca float, align 4
 ; SKIP-MEM2REG-NEXT:    store float [[X]], ptr [[A]], align 4
-; SKIP-MEM2REG-NEXT:    [[A_0_LOAD:%.*]] = load float, ptr [[A]], align 4
+; SKIP-MEM2REG-NEXT:    [[A_0_LOAD:%.*]] = load float, ptr [[A]], align 4, !noundef [[META0]]
 ; SKIP-MEM2REG-NEXT:    [[TMP1:%.*]] = bitcast float [[A_0_LOAD]] to i32
 ; SKIP-MEM2REG-NEXT:    ret i32 [[TMP1]]
 ;
@@ -134,6 +135,7 @@ define float @int_load_high_half(i16 %x) {
 define <2 x float> @vector_load_uninitialized_field(<2 x float> %x) {
 ; PROMOTE-LABEL: define <2 x float> @vector_load_uninitialized_field(
 ; PROMOTE-SAME: <2 x float> [[X:%.*]]) {
+; PROMOTE-NEXT:    store i1 true, ptr poison, align 1
 ; PROMOTE-NEXT:    ret <2 x float> undef
 ;
 ; SKIP-MEM2REG-LABEL: define <2 x float> @vector_load_uninitialized_field(
@@ -141,7 +143,7 @@ define <2 x float> @vector_load_uninitialized_field(<2 x float> %x) {
 ; SKIP-MEM2REG-NEXT:    [[A_SROA_0:%.*]] = alloca <2 x float>, align 8
 ; SKIP-MEM2REG-NEXT:    [[A_SROA_1:%.*]] = alloca <2 x float>, align 8
 ; SKIP-MEM2REG-NEXT:    store <2 x float> [[X]], ptr [[A_SROA_0]], align 8
-; SKIP-MEM2REG-NEXT:    [[A_SROA_1_8_LOAD:%.*]] = load <2 x float>, ptr [[A_SROA_1]], align 8
+; SKIP-MEM2REG-NEXT:    [[A_SROA_1_8_LOAD:%.*]] = load <2 x float>, ptr [[A_SROA_1]], align 8, !noundef [[META0]]
 ; SKIP-MEM2REG-NEXT:    ret <2 x float> [[A_SROA_1_8_LOAD]]
 ;
   %a = alloca { <2 x float>, <2 x float> }, align 8
@@ -172,9 +174,9 @@ define i128 @split_int_load_of_vectors(<2 x float> %x, <2 x float> %y) {
 ; SKIP-MEM2REG-NEXT:    [[A_SROA_2:%.*]] = alloca <2 x float>, align 8
 ; SKIP-MEM2REG-NEXT:    store <2 x float> [[X]], ptr [[A_SROA_0]], align 8
 ; SKIP-MEM2REG-NEXT:    store <2 x float> [[Y]], ptr [[A_SROA_2]], align 8
-; SKIP-MEM2REG-NEXT:    [[A_SROA_0_0_LOAD:%.*]] = load <2 x float>, ptr [[A_SROA_0]], align 8
+; SKIP-MEM2REG-NEXT:    [[A_SROA_0_0_LOAD:%.*]] = load <2 x float>, ptr [[A_SROA_0]], align 8, !noundef [[META0]]
 ; SKIP-MEM2REG-NEXT:    [[TMP1:%.*]] = bitcast <2 x float> [[A_SROA_0_0_LOAD]] to i64
-; SKIP-MEM2REG-NEXT:    [[A_SROA_2_0_LOAD:%.*]] = load <2 x float>, ptr [[A_SROA_2]], align 8
+; SKIP-MEM2REG-NEXT:    [[A_SROA_2_0_LOAD:%.*]] = load <2 x float>, ptr [[A_SROA_2]], align 8, !noundef [[META0]]
 ; SKIP-MEM2REG-NEXT:    [[TMP2:%.*]] = bitcast <2 x float> [[A_SROA_2_0_LOAD]] to i64
 ; SKIP-MEM2REG-NEXT:    [[A_SROA_2_0_INSERT_EXT:%.*]] = zext i64 [[TMP2]] to i128
 ; SKIP-MEM2REG-NEXT:    [[A_SROA_2_0_INSERT_SHIFT:%.*]] = shl i128 [[A_SROA_2_0_INSERT_EXT]], 64
@@ -256,3 +258,6 @@ declare void @use.i16(i16)
 declare void @use.f32(float)
 
 !0 = !{}
+;.
+; SKIP-MEM2REG: [[META0]] = !{}
+;.
