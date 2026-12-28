@@ -72,3 +72,31 @@ loop:
 exit:
   ret void
 }
+
+; The insert position %l.0 of the interleave group only feeds an assume, but
+; member %l.1 is stored.
+; FIXME: VF 4 should be picked instead of VF 2.
+; CHECK-LABEL: LV: Checking a loop in 'interleave_group_insert_pos_only_used_by_assume'
+; CHECK:       LV: Selecting VF: 2.
+define void @interleave_group_insert_pos_only_used_by_assume(ptr noalias %a, ptr noalias %b) {
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.a.0 = getelementptr inbounds [3 x i32], ptr %a, i64 %iv, i64 0
+  %l.0 = load i32, ptr %gep.a.0, align 4
+  %gep.a.1 = getelementptr inbounds [3 x i32], ptr %a, i64 %iv, i64 1
+  %l.1 = load i32, ptr %gep.a.1, align 4
+  %c = icmp ule i32 %l.0, %l.1
+  call void @llvm.assume(i1 %c)
+  %ext = zext i32 %l.1 to i64
+  %gep.b = getelementptr inbounds i64, ptr %b, i64 %iv
+  store i64 %ext, ptr %gep.b, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1000
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

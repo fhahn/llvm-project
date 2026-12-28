@@ -162,6 +162,108 @@ exit:
   ret void
 }
 
+; Member 0 is the insert position, but only member 1 is needed.
+; FIXME: The cost of the group is missing for VF 2 and VF 4.
+define void @interleave_load_factor_2_ephemeral_member_0(ptr noalias %src, ptr noalias %dst) {
+; CHECK-LABEL: 'interleave_load_factor_2_ephemeral_member_0'
+; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP4:%[0-9]+]]>, ir<0>
+; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 2: 3 (Estimated cost per lane: 1.5)
+; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP4]]>, ir<0>
+; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 4: 3 (Estimated cost per lane: 0.75)
+; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 8: 21 (Estimated cost per lane: 2.63)
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src.0 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 0
+  %l.0 = load i32, ptr %gep.src.0
+  %c = icmp ne i32 %l.0, 0
+  call void @llvm.assume(i1 %c)
+  %gep.src.1 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 1
+  %l.1 = load i32, ptr %gep.src.1
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  store i32 %l.1, ptr %gep.dst
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1024
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; FIXME: The cost of the group is missing for VF 2 and VF 4.
+define void @interleave_load_factor_2_dead_insert_pos(ptr noalias %src, ptr noalias %dst) {
+; CHECK-LABEL: 'interleave_load_factor_2_dead_insert_pos'
+; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.src.1> = getelementptr inbounds ir<%src>, vp<[[VP4:%[0-9]+]]>, ir<1>
+; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 2: 3 (Estimated cost per lane: 1.5)
+; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.1> = getelementptr inbounds ir<%src>, vp<[[VP4]]>, ir<1>
+; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 4: 3 (Estimated cost per lane: 0.75)
+; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 8: 21 (Estimated cost per lane: 2.63)
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src.0 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 0
+  %l.0 = load i32, ptr %gep.src.0
+  %gep.src.1 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 1
+  %l.1 = load i32, ptr %gep.src.1
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  store i32 %l.1, ptr %gep.dst
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1024
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Member 0 is only used by an assume, member 1 only outside the loop, where its
+; value comes from the scalar epilogue.
+define i32 @interleave_load_factor_2_all_members_ignored(ptr noalias %src, ptr noalias %dst) {
+; CHECK-LABEL: 'interleave_load_factor_2_all_members_ignored'
+; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP4:%[0-9]+]]>, ir<0>
+; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 2: 4 (Estimated cost per lane: 2)
+; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP4]]>, ir<0>
+; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 4: 4 (Estimated cost per lane: 1)
+; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
+; CHECK:  Cost for VF 8: 5 (Estimated cost per lane: 0.625)
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %gep.src.0 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 0
+  %l.0 = load i32, ptr %gep.src.0
+  %c = icmp ne i32 %l.0, 0
+  call void @llvm.assume(i1 %c)
+  %gep.src.1 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 1
+  %l.1 = load i32, ptr %gep.src.1
+  %ec = icmp eq i64 %iv, 1024
+  br i1 %ec, label %exit, label %loop.latch
+
+loop.latch:
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  store i32 0, ptr %gep.dst
+  %iv.next = add nuw nsw i64 %iv, 1
+  br label %loop.header
+
+exit:
+  ret i32 %l.1
+}
+
 ; The invariant offset of the group addresses is hoisted out of the loop.
 define void @interleave_load_factor_2_invariant_offset(ptr noalias %src, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: 'interleave_load_factor_2_invariant_offset'
@@ -206,6 +308,40 @@ loop:
   store i32 %sub, ptr %gep.dst
   %iv.next = add nuw nsw i64 %iv, 1
   %ec = icmp eq i64 %iv.next, 1024
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; FIXME: The shuffles for member 1 should not be charged.
+define void @interleave_load_factor_2_ephemeral_member_1_reverse(ptr noalias %src, ptr noalias %dst) {
+; CHECK-LABEL: 'interleave_load_factor_2_ephemeral_member_1_reverse'
+; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP6:%[0-9]+]]>, ir<0>
+; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP6]]>
+; CHECK:  Cost for VF 2: 10 (Estimated cost per lane: 5)
+; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP6]]>, ir<0>
+; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP6]]>
+; CHECK:  Cost for VF 4: 10 (Estimated cost per lane: 2.5)
+; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.0 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 0
+; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP6]]>
+; CHECK:  Cost for VF 8: 24 (Estimated cost per lane: 3)
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 1023, %entry ], [ %iv.next, %loop ]
+  %gep.src.0 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 0
+  %l.0 = load i32, ptr %gep.src.0
+  %gep.src.1 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 1
+  %l.1 = load i32, ptr %gep.src.1
+  %c = icmp ne i32 %l.1, 0
+  call void @llvm.assume(i1 %c)
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  store i32 %l.0, ptr %gep.dst
+  %iv.next = add nsw i64 %iv, -1
+  %ec = icmp eq i64 %iv, 0
   br i1 %ec, label %exit, label %loop
 
 exit:

@@ -631,3 +631,43 @@ for.body:
 for.end:
   ret void
 }
+
+; All members are charged, as the mask for the gap is based on them.
+define void @i8_factor_3_tail_gap_ephemeral_member_1(ptr noalias %src, ptr noalias %dst) {
+; NO-OPT-LABEL: 'i8_factor_3_tail_gap_ephemeral_member_1'
+; OPT-LABEL: 'i8_factor_3_tail_gap_ephemeral_member_1'
+; FIXED-NO-OPT-LABEL: 'i8_factor_3_tail_gap_ephemeral_member_1'
+; FIXED-NO-OPT:  Cost of 6 for VF 2: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; FIXED-NO-OPT:  Cost of 12 for VF 4: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; FIXED-NO-OPT:  Cost of 24 for VF 8: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; FIXED-NO-OPT:  Cost of 48 for VF 16: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; FIXED-NO-OPT:  Cost of 96 for VF 32: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+;
+; FIXED-OPT-LABEL: 'i8_factor_3_tail_gap_ephemeral_member_1'
+; FIXED-OPT:  Cost of 6 for VF 2: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; FIXED-OPT:  Cost of 12 for VF 4: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; FIXED-OPT:  Cost of 24 for VF 8: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; FIXED-OPT:  Cost of 48 for VF 16: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; FIXED-OPT:  Cost of 96 for VF 32: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+;
+; MINSIZE-LABEL: 'i8_factor_3_tail_gap_ephemeral_member_1'
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src.0 = getelementptr inbounds [3 x i8], ptr %src, i64 %iv, i64 0
+  %l.0 = load i8, ptr %gep.src.0
+  %gep.src.1 = getelementptr inbounds [3 x i8], ptr %src, i64 %iv, i64 1
+  %l.1 = load i8, ptr %gep.src.1
+  %c = icmp ule i8 %l.0, %l.1
+  call void @llvm.assume(i1 %c)
+  %gep.dst = getelementptr inbounds i8, ptr %dst, i64 %iv
+  store i8 %l.0, ptr %gep.dst
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1024
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
