@@ -31,9 +31,7 @@ using namespace TargetOpcode;
 using namespace LegalizeActions;
 using namespace LegalityPredicates;
 
-X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
-                                   const X86TargetMachine &TM)
-    : Subtarget(STI) {
+X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI) : Subtarget(STI) {
 
   bool Is64Bit = Subtarget.is64Bit();
   bool HasCMOV = Subtarget.canUseCMOV();

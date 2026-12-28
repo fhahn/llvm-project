@@ -352,7 +352,6 @@ X86Subtarget::X86Subtarget(const Triple &TT, StringRef CPU, StringRef TuneCPU,
     setPICStyle(PICStyles::Style::GOT);
 
   CallLoweringInfo.reset(new X86CallLowering(*getTargetLowering()));
-  Legalizer.reset(new X86LegalizerInfo(*this, TM));
 
   auto *RBI = new X86RegisterBankInfo(*getRegisterInfo());
   RegBankInfo.reset(RBI);
@@ -371,6 +370,9 @@ InstructionSelector *X86Subtarget::getInstructionSelector() const {
 }
 
 const LegalizerInfo *X86Subtarget::getLegalizerInfo() const {
+  // The rules are expensive to build and only used by GlobalISel.
+  if (!Legalizer)
+    Legalizer.reset(new X86LegalizerInfo(*this));
   return Legalizer.get();
 }
 

@@ -19,7 +19,6 @@
 namespace llvm {
 
 class X86Subtarget;
-class X86TargetMachine;
 
 class X86LegalizerInfo : public LegalizerInfo {
 private:
@@ -28,7 +27,7 @@ private:
   const X86Subtarget &Subtarget;
 
 public:
-  X86LegalizerInfo(const X86Subtarget &STI, const X86TargetMachine &TM);
+  X86LegalizerInfo(const X86Subtarget &STI);
 
   bool legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
                       LostDebugLocObserver &LocObserver) const override;

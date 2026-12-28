@@ -343,7 +343,6 @@ AArch64Subtarget::AArch64Subtarget(const Triple &TT, StringRef CPU,
 
   CallLoweringInfo.reset(new AArch64CallLowering(*getTargetLowering()));
   InlineAsmLoweringInfo.reset(new InlineAsmLowering(getTargetLowering()));
-  Legalizer.reset(new AArch64LegalizerInfo(*this));
 
   auto *RBI = new AArch64RegisterBankInfo(*getRegisterInfo());
 
@@ -382,6 +381,9 @@ InstructionSelector *AArch64Subtarget::getInstructionSelector() const {
 }
 
 const LegalizerInfo *AArch64Subtarget::getLegalizerInfo() const {
+  // The rules are expensive to build and only used by GlobalISel.
+  if (!Legalizer)
+    Legalizer.reset(new AArch64LegalizerInfo(*this));
   return Legalizer.get();
 }
 
