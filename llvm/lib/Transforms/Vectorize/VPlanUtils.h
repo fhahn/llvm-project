@@ -249,6 +249,11 @@ BranchProbability getExecutionProbability(BlockFrequency Freq);
 DenseMap<const VPBasicBlock *, std::optional<VPExecutionFrequency>>
 computeExecutionFrequencies(ArrayRef<VPBasicBlock *> Blocks);
 
+/// Returns explicitly unknown branch weights attributed to \p PassName if the
+/// function \p Plan vectorizes has profile data, otherwise nullptr.
+MDNode *getExplicitlyUnknownBranchWeightsIfProfiled(
+    VPlan &Plan, StringRef PassName = "loop-vectorize");
+
 /// Get the value type of a VPInstruction or VPReplicateRecipe load or store.
 inline Type *getLoadStoreValueType(const VPSingleDefRecipe *R) {
   bool IsLoad = vputils::getOpcode(R) == Instruction::Load;

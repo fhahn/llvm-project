@@ -32,7 +32,6 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/MDBuilder.h"
-#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 #include "llvm/Transforms/Utils/LoopVersioning.h"
@@ -2279,8 +2278,8 @@ static bool handleFirstArgMinOrMax(
   // the condition was false, and thus no information on what percentage of loop
   // executions resulted in the condition always being false. Because of this,
   // mark the select as having an unknown profile.
-  Function &F = *Plan.getIRFunction();
-  if (MDNode *MD = getExplicitlyUnknownBranchWeightsIfProfiled(F, DEBUG_TYPE))
+  if (MDNode *MD = vputils::getExplicitlyUnknownBranchWeightsIfProfiled(
+          Plan, DEBUG_TYPE))
     FinalIVSelect->setMetadata(LLVMContext::MD_prof, MD);
 
   // Erase the old FindIV result pattern which is now dead.

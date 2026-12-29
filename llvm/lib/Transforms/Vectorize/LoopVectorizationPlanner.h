@@ -318,6 +318,18 @@ public:
                           {}, DL, Name));
   }
 
+  /// Create a select like createSelect, with its profile marked explicitly
+  /// unknown if the function has profile data.
+  VPInstruction *createSelectWithUnknownProfile(
+      VPValue *Cond, VPValue *TrueVal, VPValue *FalseVal,
+      DebugLoc DL = DebugLoc::getUnknown(), const Twine &Name = "") {
+    VPInstruction *Sel = createSelect(Cond, TrueVal, FalseVal, DL, Name);
+    if (MDNode *MD =
+            vputils::getExplicitlyUnknownBranchWeightsIfProfiled(getPlan()))
+      Sel->setMetadata(LLVMContext::MD_prof, MD);
+    return Sel;
+  }
+
   /// Create a new ICmp VPInstruction with predicate \p Pred and operands \p A
   /// and \p B.
   VPInstruction *createICmp(CmpInst::Predicate Pred, VPValue *A, VPValue *B,

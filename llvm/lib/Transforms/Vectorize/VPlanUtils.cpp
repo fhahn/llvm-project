@@ -1256,9 +1256,8 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
       VPValue *Cmp = Builder.createICmp(
           MinMaxIntrinsic::getPredicate(IntrinsicID), Result, Op, DL);
       Result = Builder.createSelect(Cmp, Result, Op, DL);
-      Function &F = *Builder.getPlan().getIRFunction();
-      if (MDNode *MD =
-              getExplicitlyUnknownBranchWeightsIfProfiled(F, "scev-expander"))
+      if (MDNode *MD = vputils::getExplicitlyUnknownBranchWeightsIfProfiled(
+              Builder.getPlan(), "scev-expander"))
         cast<VPInstruction>(Result)->setMetadata(LLVMContext::MD_prof, MD);
     }
     return Result;
@@ -1459,6 +1458,13 @@ vputils::computeExecutionFrequencies(ArrayRef<VPBasicBlock *> Blocks) {
     Freq.emplace(BlockFrequency(std::max<uint64_t>(Mass, 1)), IsEstimated[Idx]);
   }
   return Frequencies;
+}
+
+MDNode *
+vputils::getExplicitlyUnknownBranchWeightsIfProfiled(VPlan &Plan,
+                                                     StringRef PassName) {
+  return llvm::getExplicitlyUnknownBranchWeightsIfProfiled(
+      *Plan.getIRFunction(), PassName);
 }
 
 VPIRValue *vputils::tryToFoldLiveIns(VPSingleDefRecipe &R,
