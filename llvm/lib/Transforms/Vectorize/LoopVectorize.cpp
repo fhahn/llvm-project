@@ -3080,6 +3080,15 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     return nullptr;
   }
 
+  // The epilogue loop resumes at a multiple of the main loop's step, which must
+  // also be a multiple of the epilogue loop's step. If IC is a power of 2, both
+  // are powers of 2, as VFs and vscale are, and an epilogue loop with a larger
+  // step is not entered after the main loop, or exits based on its lane mask.
+  ElementCount MainStep = MainPlan.getEffectiveVF(MainLoopVF) * IC;
+  auto CanResumeAfterMainLoop = [IC, MainStep](ElementCount EpilogueStep) {
+    return isPowerOf2_32(IC) || MainStep.isKnownMultipleOf(EpilogueStep);
+  };
+
   if (hasForcedEpilogueVF(Opts)) {
     ElementCount EpilogueVF = Opts.epilogue_vectorization_force_VF;
     if (!hasPlanWithVF(EpilogueVF)) {
@@ -3099,14 +3108,10 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
       return nullptr;
     }
 
-    // The epilogue loop resumes at a multiple of the main loop's step, which
-    // must also be a multiple of the forced VF. This may not hold if IC is not
-    // a power of 2.
-    if (!isPowerOf2_32(IC) && !(MainPlan.getEffectiveVF(MainLoopVF) * IC)
-                                   .isKnownMultipleOf(EpilogueVF)) {
+    if (!CanResumeAfterMainLoop(EpiloguePlan.getEffectiveVF(EpilogueVF))) {
       LLVM_DEBUG(
           dbgs() << "LEV: Step of the main loop is not a multiple of the "
-                    "forced epilogue VF, skipping vectorizing epilogue.\n");
+                    "forced epilogue step, skipping vectorizing epilogue.\n");
       return nullptr;
     }
 
@@ -3191,6 +3196,9 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     if ((!EffectiveVF.isScalable() && MainLoopVF.isScalable() &&
          ElementCount::isKnownGT(EffectiveVF, EstimatedRuntimeVF)) ||
         ElementCount::isKnownGT(EffectiveVF, MainLoopVF))
+      continue;
+
+    if (!CanResumeAfterMainLoop(EffectiveVF))
       continue;
 
     // If EffectiveVF is greater than the number of remaining iterations, the
