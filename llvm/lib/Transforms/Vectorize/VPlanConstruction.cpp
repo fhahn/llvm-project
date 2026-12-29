@@ -2525,6 +2525,11 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     VPValue *LastIVExiting = FindIVRdxResult->getOperand(0);
     auto *FinalIVSelect =
         B.createSelect(FinalMinOrMaxCmp, LastIVExiting, Sentinel);
+    // Whether a lane or part holds the overall min/max is not derivable from
+    // the scalar loop's profile, so mark the profile of the select unknown.
+    if (MDNode *MD = vputils::getExplicitlyUnknownBranchWeightsIfProfiled(
+            Plan, DEBUG_TYPE))
+      FinalIVSelect->setMetadata(LLVMContext::MD_prof, MD);
     FindIVRdxResult->setOperand(0, FinalIVSelect);
   }
   return true;

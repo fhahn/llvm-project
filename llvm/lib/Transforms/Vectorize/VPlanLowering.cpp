@@ -610,6 +610,12 @@ void VPlanTransforms::convertToConcreteRecipes(VPlan &Plan) {
             !vputils::isSingleScalar(Widen->getOperand(0)))
           Widen->eraseMetadata(LLVMContext::MD_prof);
       }
+      if (auto *Sel = dyn_cast<VPInstruction>(&R)) {
+        if (Sel->getOpcode() == Instruction::Select &&
+            !Plan.hasScalarVFOnly() &&
+            !vputils::isSingleScalar(Sel->getOperand(0)))
+          Sel->eraseMetadata(LLVMContext::MD_prof);
+      }
 
       if (auto *WidenIVR = dyn_cast<VPWidenIntOrFpInductionRecipe>(&R)) {
         expandVPWidenIntOrFpInduction(WidenIVR);
