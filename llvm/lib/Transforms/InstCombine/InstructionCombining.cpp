@@ -6047,6 +6047,9 @@ bool InstCombinerImpl::run() {
         continue;
       }
 
+      // This includes operands of erased instructions, which may have lost
+      // flags.
+      resetFingerprint(*I);
       Worklist.push(I);
     }
 
@@ -6143,6 +6146,7 @@ bool InstCombinerImpl::run() {
         if (isInstructionTriviallyDead(I, &TLI)) {
           eraseInstFromFunction(*I);
         } else {
+          resetFingerprint(*I);
           Worklist.pushUsersToWorkList(*I);
           Worklist.push(I);
         }
@@ -6246,8 +6250,64 @@ public:
   }
 };
 
+/// Identify a block by its terminator, as SimplifyCFG renumbers the blocks.
+static unsigned getBlockID(const BasicBlock *BB) {
+  return BB->back().getNumber();
+}
+
+/// Hash what other passes change in place in \p I. Addresses that can be reused
+/// are left out, they would make the output depend on the allocator. Metadata,
+/// alignments, types, predicates, attributes at call sites, shuffle masks,
+/// successors and the values of constants are not included.
+static uint64_t getFingerprint(const Instruction &I, uint64_t BlockHash) {
+  uint64_t Hash = BlockHash;
+  auto Add = [&Hash](uint64_t V) { Hash = densemap::detail::mix(Hash ^ V); };
+
+  // Folds check for one or two uses.
+  Add((I.getRawSubclassOptionalData() << 2) |
+      (I.hasNUsesOrMore(3) ? 3 : I.getNumUses()));
+  // Folds of the users look at the terminators of the incoming blocks.
+  if (auto *PN = dyn_cast<PHINode>(&I))
+    for (const BasicBlock *BB : PN->blocks())
+      Add(getBlockID(BB));
+  // Attributes of functions are inferred between two runs. Attribute lists are
+  // unique and never freed.
+  if (auto *CB = dyn_cast<CallBase>(&I))
+    if (const Function *Callee = CB->getCalledFunction())
+      Add(reinterpret_cast<uintptr_t>(Callee->getAttributes().getRawPointer()));
+  for (const Value *Op : I.operand_values()) {
+    uint64_t ID = 0;
+    if (auto *OpI = dyn_cast<Instruction>(Op))
+      ID = OpI->getNumber();
+    else if (auto *Arg = dyn_cast<Argument>(Op))
+      ID = Arg->getArgNo();
+    Add((uint64_t(Op->getValueID()) << 56) ^ ID);
+  }
+  return Hash;
+}
+
+/// Return true if folds of \p I look at more than the instructions near it in
+/// the use graph, like the memory instructions before and after it.
+static bool isAlwaysVisited(const Instruction &I) {
+  if (isa<AllocaInst, PHINode, InsertElementInst, UncondBrInst, CondBrInst>(I))
+    return true;
+  // Folds check if the address is captured, which depends on all its uses.
+  if (auto *Cmp = dyn_cast<ICmpInst>(&I))
+    return Cmp->isEquality() && Cmp->getOperand(0)->getType()->isPointerTy() &&
+           any_of(Cmp->operand_values(), [](const Value *Op) {
+             return isIdentifiedFunctionLocal(getUnderlyingObject(Op));
+           });
+  // Leave out calls of functions that write, they are frequent. Allocations are
+  // removed depending on all their uses.
+  if (auto *CB = dyn_cast<CallBase>(&I);
+      CB && !isa<IntrinsicInst>(CB) && CB->mayWriteToMemory())
+    return isRemovableAlloc(CB);
+  return I.mayReadOrWriteMemory();
+}
+
 /// Populate the IC worklist from a function, by walking it in reverse
-/// post-order and adding all reachable code to the worklist.
+/// post-order and adding all reachable code to the worklist, except for what
+/// did not change since the last run if there is one to compare with.
 ///
 /// This has a couple of tricks to make the code faster and more powerful.  In
 /// particular, we constant fold and DCE instructions as we go, to avoid adding
@@ -6372,13 +6432,7 @@ bool InstCombinerImpl::prepareWorklist(Function &F) {
     NumDeadInst += NumDeadInstInBB;
   }
 
-  // Once we've found all of the instructions to add to instcombine's worklist,
-  // add them in reverse order.  This way instcombine will visit from the top
-  // of the function down.  This jives well with the way that it adds all uses
-  // of instructions to the worklist after doing a transformation, thus avoiding
-  // some N^2 behavior in pathological cases.
-  Worklist.reserve(InstrsForInstructionWorklist.size());
-  for (Instruction *Inst : reverse(InstrsForInstructionWorklist)) {
+  for (Instruction *&Inst : reverse(InstrsForInstructionWorklist)) {
     // DCE instruction if trivially dead. As we iterate in reverse program
     // order here, we will clean up whole chains of dead instructions.
     if (isInstructionTriviallyDead(Inst, &TLI) ||
@@ -6387,12 +6441,66 @@ bool InstCombinerImpl::prepareWorklist(Function &F) {
       LLVM_DEBUG(dbgs() << "IC: DCE: " << *Inst << '\n');
       salvageDebugInfo(*Inst);
       Inst->eraseFromParent();
+      Inst = nullptr;
       MadeIRChange = true;
-      continue;
+    }
+  }
+
+  // Visit what changed since the start of the last run, which includes what
+  // that run changed, as it may have stopped before a fixpoint. Also visit the
+  // operands of these and, as folds look through operands, the users up to two
+  // steps away.
+  bool VisitAll = !LastRun || LastRun->Fingerprints.empty();
+  unsigned MaxNumber = LastRun ? F.getMaxInstructionNumber() : 0;
+  // What changed and its users, and the operands of what changed.
+  SmallVector<bool, 0> IsAffected(MaxNumber), IsOperand(MaxNumber);
+  auto Affected = [&IsAffected](const Value *V) {
+    auto *I = dyn_cast<Instruction>(V);
+    return I && IsAffected[I->getNumber()];
+  };
+  if (LastRun) {
+    auto SetUsersAffected = [&IsAffected](const Value &V) {
+      for (const User *U : V.users())
+        IsAffected[cast<Instruction>(U)->getNumber()] = true;
+    };
+    LastRun->Fingerprints.resize(MaxNumber);
+    for (const BasicBlock *BB : RPOT) {
+      // Dominating conditions depend on the unique predecessor.
+      const BasicBlock *UniquePred = BB->getUniquePredecessor();
+      uint64_t BlockHash =
+          densemap::detail::mix(UniquePred ? getBlockID(UniquePred) : ~0ULL);
+      for (const Instruction &I : *BB) {
+        uint64_t New = getFingerprint(I, BlockHash);
+        uint64_t Old = std::exchange(LastRun->Fingerprints[I.getNumber()], New);
+        if (VisitAll || New == Old)
+          continue;
+        IsAffected[I.getNumber()] = true;
+        SetUsersAffected(I);
+        for (const auto *Op : make_isa_range<Instruction>(I.operands()))
+          IsOperand[Op->getNumber()] = true;
+      }
     }
 
-    Worklist.push(Inst);
+    AttributeList New = F.getAttributes();
+    AttributeList Old = std::exchange(LastRun->Attributes, New);
+    if (!VisitAll && New != Old)
+      for (const Argument &Arg : F.args())
+        if (New.getParamAttrs(Arg.getArgNo()) !=
+            Old.getParamAttrs(Arg.getArgNo()))
+          SetUsersAffected(Arg);
   }
+
+  // Once we've found all of the instructions to add to instcombine's worklist,
+  // add them in reverse order.  This way instcombine will visit from the top
+  // of the function down.  This jives well with the way that it adds all uses
+  // of instructions to the worklist after doing a transformation, thus avoiding
+  // some N^2 behavior in pathological cases.
+  Worklist.reserve(InstrsForInstructionWorklist.size());
+  for (Instruction *Inst : reverse(InstrsForInstructionWorklist))
+    if (Inst && (VisitAll || Affected(Inst) || IsOperand[Inst->getNumber()] ||
+                 isAlwaysVisited(*Inst) || any_of(Inst->operands(), Affected) ||
+                 getOptionalSinkBlockForInst(Inst)))
+      Worklist.push(Inst);
 
   return MadeIRChange;
 }
@@ -6413,7 +6521,8 @@ static bool combineInstructionsOverFunction(
     Function &F, AliasAnalysis *AA, AssumptionCache &AC, TargetLibraryInfo &TLI,
     TargetTransformInfo &TTI, DominatorTree &DT, OptimizationRemarkEmitter &ORE,
     BlockFrequencyInfo *BFI, BranchProbabilityInfo *BPI,
-    ProfileSummaryInfo *PSI, const InstCombineOptions &Opts) {
+    ProfileSummaryInfo *PSI, const InstCombineOptions &Opts,
+    InstCombineVisitsAnalysis::Result *LastRun) {
   auto &DL = F.getDataLayout();
   bool VerifyFixpoint = Opts.VerifyFixpoint &&
                         !F.hasFnAttribute("instcombine-no-verify-fixpoint");
@@ -6444,7 +6553,7 @@ static bool combineInstructionsOverFunction(
                       << F.getName() << "\n");
 
     InstCombinerImpl IC(Worklist, F, AA, AC, TLI, TTI, DT, ORE, BFI, BPI, PSI,
-                        DL, RPOT, CLOpts);
+                        DL, RPOT, CLOpts, LastRun);
     bool MadeChangeInThisIteration = IC.prepareWorklist(F);
     MadeChangeInThisIteration |= IC.run();
     if (!MadeChangeInThisIteration)
@@ -6478,6 +6587,8 @@ static bool combineInstructionsOverFunction(
   return MadeIRChange;
 }
 
+AnalysisKey InstCombineVisitsAnalysis::Key;
+
 InstCombinePass::InstCombinePass(InstCombineOptions Opts) : Options(Opts) {}
 
 void InstCombinePass::printPipeline(
@@ -6487,6 +6598,8 @@ void InstCombinePass::printPipeline(
   OS << '<';
   OS << "max-iterations=" << Options.MaxIterations << ";";
   OS << (Options.VerifyFixpoint ? "" : "no-") << "verify-fixpoint";
+  if (Options.OnlyChanged)
+    OS << ";only-changed";
   OS << '>';
 }
 
@@ -6494,10 +6607,22 @@ char InstCombinePass::ID = 0;
 
 PreservedAnalyses InstCombinePass::run(Function &F,
                                        FunctionAnalysisManager &AM) {
+  InstCombineOptions Opts = Options;
+  // Visit everything if verification looks for missed folds, and for minsize,
+  // where compile time matters less than a missed fold.
+  if (Opts.VerifyFixpoint || F.hasMinSize())
+    Opts.OnlyChanged = false;
+
   auto &LRT = AM.getResult<LastRunTrackingAnalysis>(F);
   // No changes since last InstCombine pass, exit early.
-  if (LRT.shouldSkip(&ID))
+  if (LRT.shouldSkip(&ID, Opts))
     return PreservedAnalyses::all();
+
+  InstCombineVisitsAnalysis::Result *LastRun = nullptr;
+  if (Opts.OnlyChanged)
+    LastRun = &AM.getResult<InstCombineVisitsAnalysis>(F);
+  else if (auto *Visits = AM.getCachedResult<InstCombineVisitsAnalysis>(F))
+    Visits->Fingerprints.clear();
 
   auto &AC = AM.getResult<AssumptionAnalysis>(F);
   auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
@@ -6514,15 +6639,15 @@ PreservedAnalyses InstCombinePass::run(Function &F,
   auto *BPI = AM.getCachedResult<BranchProbabilityAnalysis>(F);
 
   if (!combineInstructionsOverFunction(F, AA, AC, TLI, TTI, DT, ORE, BFI, BPI,
-                                       PSI, Options)) {
+                                       PSI, Opts, LastRun)) {
     // No changes, all analyses are preserved.
-    LRT.update(&ID, /*Changed=*/false);
+    LRT.update(&ID, /*Changed=*/false, Opts);
     return PreservedAnalyses::all();
   }
 
   // Mark all the analyses that instcombine updates as preserved.
   PreservedAnalyses PA;
-  LRT.update(&ID, /*Changed=*/true);
+  LRT.update(&ID, /*Changed=*/true, Opts);
   PA.preserve<LastRunTrackingAnalysis>();
   PA.preserveSet<CFGAnalyses>();
   return PA;
@@ -6567,7 +6692,8 @@ bool InstructionCombiningPass::runOnFunction(Function &F) {
     BPI = &WrapperPass->getBPI();
 
   return combineInstructionsOverFunction(F, AA, AC, TLI, TTI, DT, ORE, BFI, BPI,
-                                         PSI, InstCombineOptions());
+                                         PSI, InstCombineOptions(),
+                                         /*LastRun=*/nullptr);
 }
 
 char InstructionCombiningPass::ID = 0;

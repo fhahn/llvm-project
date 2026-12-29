@@ -1344,6 +1344,8 @@ Expected<InstCombineOptions> parseInstCombineOptions(StringRef Params) {
     bool Enable = !ParamName.consume_front("no-");
     if (ParamName == "verify-fixpoint") {
       Result.setVerifyFixpoint(Enable);
+    } else if (ParamName == "only-changed") {
+      Result.setOnlyChanged(Enable);
     } else if (Enable && ParamName.consume_front("max-iterations=")) {
       APInt MaxIterations;
       if (ParamName.getAsInteger(0, MaxIterations))

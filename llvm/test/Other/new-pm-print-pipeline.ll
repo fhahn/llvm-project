@@ -89,8 +89,8 @@
 ; CHECK-27: function(separate-const-offset-from-gep<lower-gep>)
 
 ;; Test InstCombine options - the first pass checks default settings, and the second checks customized options.
-; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(instcombine,instcombine<no-verify-fixpoint;max-iterations=42>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-28
-; CHECK-28: function(instcombine<max-iterations=1;verify-fixpoint>,instcombine<max-iterations=42;no-verify-fixpoint>)
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(instcombine,instcombine<no-verify-fixpoint;max-iterations=42>,instcombine<only-changed>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-28
+; CHECK-28: function(instcombine<max-iterations=1;verify-fixpoint>,instcombine<max-iterations=42;no-verify-fixpoint>,instcombine<max-iterations=1;verify-fixpoint;only-changed>)
 
 ;; Test function-attrs
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='cgscc(function-attrs<skip-non-recursive-function-attrs>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-29
@@ -159,3 +159,9 @@
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(sink,sink<avoid-post-dominators>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-51
 ; CHECK-51: function(sink,sink<avoid-post-dominators>)
+
+;; All InstCombine runs but the last one only visit what changed.
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='default<O2>' < %s | grep -o 'instcombine<[^>]*>' | FileCheck %s --match-full-lines --check-prefixes=CHECK-52
+; CHECK-52-COUNT-7: instcombine<max-iterations=1;no-verify-fixpoint;only-changed>
+; CHECK-52-NEXT: instcombine<max-iterations=1;no-verify-fixpoint>
+; CHECK-52-NOT: instcombine

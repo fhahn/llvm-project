@@ -217,6 +217,10 @@ public:
   /// require some transformations for semantic reasons, they should explicitly
   /// build them.
   ///
+  /// Except at `O1` and for ThinLTO pre-link, the InstCombine runs in it can
+  /// miss folds. Add an InstCombinePass if the module optimization pipeline
+  /// does not follow.
+  ///
   /// \p Phase indicates the current ThinLTO phase.
   LLVM_ABI FunctionPassManager buildFunctionSimplificationPipeline(
       OptimizationLevel Level, ThinOrFullLTOPhase Phase);
@@ -235,6 +239,10 @@ public:
   /// require some transformations for semantic reasons, they should explicitly
   /// build them.
   ///
+  /// Except at `O1` and for ThinLTO pre-link, the InstCombine runs in it can
+  /// miss folds. Add an InstCombinePass if the module optimization pipeline
+  /// does not follow.
+  ///
   /// \p Phase indicates the current ThinLTO phase.
   ///
   /// \p ImportSummary is the summary index of a ThinLTO backend compile, if
@@ -245,6 +253,10 @@ public:
 
   /// Construct the module pipeline that performs inlining as well as
   /// the inlining-driven cleanups.
+  ///
+  /// Except at `O1` and for ThinLTO pre-link, the InstCombine runs in it can
+  /// miss folds. Add an InstCombinePass if the module optimization pipeline
+  /// does not follow.
   LLVM_ABI ModuleInlinerWrapperPass
   buildInlinerPipeline(OptimizationLevel Level, ThinOrFullLTOPhase Phase);
 

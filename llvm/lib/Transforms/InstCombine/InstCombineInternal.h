@@ -30,6 +30,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
+#include "llvm/Transforms/InstCombine/InstCombine.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -74,17 +75,28 @@ public:
                    BranchProbabilityInfo *BPI, ProfileSummaryInfo *PSI,
                    const DataLayout &DL,
                    ReversePostOrderTraversal<BasicBlock *> &RPOT,
-                   const InstCombineCLOptions &CLOpts)
+                   const InstCombineCLOptions &CLOpts,
+                   InstCombineVisitsAnalysis::Result *LastRun)
       : InstCombiner(Worklist, F, AA, AC, TLI, TTI, DT, ORE, BFI, BPI, PSI, DL,
                      RPOT),
-        CLOpts(CLOpts) {}
+        CLOpts(CLOpts), LastRun(LastRun) {}
 
   ~InstCombinerImpl() override = default;
 
   const InstCombineCLOptions &CLOpts;
 
+  /// The last run to compare with, or null to visit everything.
+  InstCombineVisitsAnalysis::Result *LastRun;
+
   /// Perform early cleanup and prepare the InstCombine worklist.
   bool prepareWorklist(Function &F);
+
+  /// Let the next run see \p I as changed, even if another pass undoes the
+  /// change.
+  void resetFingerprint(const Instruction &I) {
+    if (LastRun && I.getNumber() < LastRun->Fingerprints.size())
+      LastRun->Fingerprints[I.getNumber()] = 0;
+  }
 
   /// Run the combiner over the entire worklist until it is empty.
   ///

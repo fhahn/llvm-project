@@ -503,6 +503,16 @@ PassBuilder::buildO1FunctionSimplificationPipeline(OptimizationLevel Level,
   return FPM;
 }
 
+/// Runs before the last one only visit what changed. The last one visits
+/// everything and finds most of what they miss. ThinLTO pre-link has no such
+/// last run, and the function simplification pipeline of O1 always visits
+/// everything.
+static InstCombineOptions getEarlyInstCombineOptions(OptimizationLevel Level,
+                                                     ThinOrFullLTOPhase Phase) {
+  return InstCombineOptions().setOnlyChanged(Level != OptimizationLevel::O1 &&
+                                             !isThinLTOPreLink(Phase));
+}
+
 FunctionPassManager
 PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
                                                  ThinOrFullLTOPhase Phase) {
@@ -514,6 +524,7 @@ PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
     return buildO1FunctionSimplificationPipeline(Level, Phase);
 
   FunctionPassManager FPM;
+  InstCombineOptions ICOpts = getEarlyInstCombineOptions(Level, Phase);
 
   if (AreStatisticsEnabled())
     FPM.addPass(CountVisitsPass());
@@ -549,7 +560,7 @@ PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
 
   FPM.addPass(
       SimplifyCFGPass(SimplifyCFGOptions().convertSwitchRangeToICmp(true)));
-  FPM.addPass(InstCombinePass());
+  FPM.addPass(InstCombinePass(ICOpts));
   FPM.addPass(AggressiveInstCombinePass());
   FPM.addPass(LibCallsShrinkWrapPass());
 
@@ -642,7 +653,7 @@ PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
                                               /*UseMemorySSA=*/true));
   FPM.addPass(
       SimplifyCFGPass(SimplifyCFGOptions().convertSwitchRangeToICmp(true)));
-  FPM.addPass(InstCombinePass());
+  FPM.addPass(InstCombinePass(ICOpts));
   // The loop passes in LPM2 (LoopIdiomRecognizePass, IndVarSimplifyPass,
   // LoopDeletionPass and LoopFullUnrollPass) do not preserve MemorySSA.
   // *All* loop passes must preserve it, in order to be able to use it.
@@ -675,7 +686,7 @@ PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
 
   // Run instcombine after redundancy and dead bit elimination to exploit
   // opportunities opened up by them.
-  FPM.addPass(InstCombinePass());
+  FPM.addPass(InstCombinePass(ICOpts));
   invokePeepholeEPCallbacks(FPM, Level);
 
   // Re-consider control flow based optimizations after redundancy elimination,
@@ -711,7 +722,7 @@ PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
                                   .convertSwitchToArithmetic(true)
                                   .hoistCommonInsts(true)
                                   .sinkCommonInsts(true)));
-  FPM.addPass(InstCombinePass());
+  FPM.addPass(InstCombinePass(ICOpts));
   invokePeepholeEPCallbacks(FPM, Level);
 
   return FPM;
@@ -1128,7 +1139,8 @@ ModulePassManager PassBuilder::buildModuleSimplificationPipeline(
   FunctionPassManager GlobalCleanupPM;
   // FIXME: Should this instead by a run of SROA?
   GlobalCleanupPM.addPass(PromotePass());
-  GlobalCleanupPM.addPass(InstCombinePass());
+  GlobalCleanupPM.addPass(
+      InstCombinePass(getEarlyInstCombineOptions(Level, Phase)));
   invokePeepholeEPCallbacks(GlobalCleanupPM, Level);
   GlobalCleanupPM.addPass(
       SimplifyCFGPass(SimplifyCFGOptions().convertSwitchRangeToICmp(true)));
@@ -1252,6 +1264,7 @@ ModulePassManager PassBuilder::buildModuleSimplificationPipeline(
 void PassBuilder::addVectorPasses(OptimizationLevel Level,
                                   FunctionPassManager &FPM,
                                   ThinOrFullLTOPhase LTOPhase) {
+  InstCombineOptions ICOpts = getEarlyInstCombineOptions(Level, LTOPhase);
   FPM.addPass(LoopVectorizePass(
       LoopVectorizeOptions(!PTO.LoopInterleaving, !PTO.LoopVectorization)));
 
@@ -1301,7 +1314,7 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
     FPM.addPass(LoopLoadEliminationPass());
   }
   // Cleanup after the loop optimization passes.
-  FPM.addPass(InstCombinePass());
+  FPM.addPass(InstCombinePass(ICOpts));
 
   if (Level > OptimizationLevel::O1 && Opts.extra_vectorizer_passes) {
     ExtraFunctionPassManager<ShouldRunExtraVectorPasses> ExtraPasses;
@@ -1347,7 +1360,7 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
 
   if (isFullLTOPostLink(LTOPhase)) {
     FPM.addPass(SCCPPass());
-    FPM.addPass(InstCombinePass());
+    FPM.addPass(InstCombinePass(ICOpts));
     FPM.addPass(BDCEPass());
   }
 
@@ -1362,7 +1375,7 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
   FPM.addPass(VectorCombinePass());
 
   if (!isFullLTOPostLink(LTOPhase)) {
-    FPM.addPass(InstCombinePass());
+    FPM.addPass(InstCombinePass(ICOpts));
     // Unroll small loops to hide loop backedge latency and saturate any
     // parallel execution resources of an out-of-order processor. We also then
     // need to clean up redundancies and loop invariant code.
@@ -1398,6 +1411,7 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
   }
 
   FPM.addPass(InferAlignmentPass());
+  // Visit everything, the runs before may have missed folds.
   FPM.addPass(InstCombinePass());
 
   // This is needed for two reasons:
@@ -2102,7 +2116,9 @@ PassBuilder::buildLTODefaultPipeline(OptimizationLevel Level,
   // function pointers.  When this happens, we often have to resolve varargs
   // calls, etc, so let instcombine do this.
   FunctionPassManager PeepholeFPM;
-  PeepholeFPM.addPass(InstCombinePass());
+  InstCombineOptions ICOpts =
+      getEarlyInstCombineOptions(Level, ThinOrFullLTOPhase::FullLTOPostLink);
+  PeepholeFPM.addPass(InstCombinePass(ICOpts));
   if (Level >= OptimizationLevel::O2)
     PeepholeFPM.addPass(AggressiveInstCombinePass());
   invokePeepholeEPCallbacks(PeepholeFPM, Level);
@@ -2149,7 +2165,7 @@ PassBuilder::buildLTODefaultPipeline(OptimizationLevel Level,
 
   FunctionPassManager FPM;
   // The IPO Passes may leave cruft around. Clean up after them.
-  FPM.addPass(InstCombinePass());
+  FPM.addPass(InstCombinePass(ICOpts));
   invokePeepholeEPCallbacks(FPM, Level);
 
   if (Opts.enable_constraint_elimination)

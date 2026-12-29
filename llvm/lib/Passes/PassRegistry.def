@@ -378,6 +378,7 @@ FUNCTION_ANALYSIS("ephemerals", EphemeralValuesAnalysis())
 FUNCTION_ANALYSIS("func-properties", FunctionPropertiesAnalysis())
 FUNCTION_ANALYSIS("machine-function-info", MachineFunctionAnalysis(*TM))
 FUNCTION_ANALYSIS("gc-function", GCFunctionAnalysis())
+FUNCTION_ANALYSIS("instcombine-visits", InstCombineVisitsAnalysis())
 FUNCTION_ANALYSIS("last-run-tracking", LastRunTrackingAnalysis())
 FUNCTION_ANALYSIS("lazy-value-info", LazyValueAnalysis())
 FUNCTION_ANALYSIS("loops", LoopAnalysis())
@@ -642,7 +643,8 @@ FUNCTION_PASS_WITH_PARAMS(
     "instcombine", "InstCombinePass",
     [](InstCombineOptions Opts) { return InstCombinePass(Opts); },
     parseInstCombineOptions,
-    "no-verify-fixpoint;verify-fixpoint;max-iterations=N")
+    "no-verify-fixpoint;verify-fixpoint;no-only-changed;only-changed;"
+    "max-iterations=N")
 FUNCTION_PASS_WITH_PARAMS(
     "instcount", "InstCountPass",
     [](bool IsPreOptimizations) { return InstCountPass(IsPreOptimizations); },

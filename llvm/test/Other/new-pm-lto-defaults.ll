@@ -74,6 +74,7 @@
 ; CHECK-O23-NEXT: Running pass: DeadArgumentEliminationPass
 ; CHECK-O23-NEXT: Running pass: InstCombinePass
 ; CHECK-O23-NEXT: Running analysis: LastRunTrackingAnalysis
+; CHECK-O23-NEXT: Running analysis: InstCombineVisitsAnalysis
 ; CHECK-O23-NEXT: Running pass: AggressiveInstCombinePass
 ; CHECK-EP-PEEPHOLE-NEXT: Running pass: NoOpFunctionPass
 ; CHECK-O23-NEXT: Running pass: ExpandVariadicsPass

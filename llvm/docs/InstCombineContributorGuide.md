@@ -594,6 +594,14 @@ keep in mind:
   * When replacing operands or uses of instructions, use `replaceOperand()`
     and `replaceUse()` instead of `setOperand()`.
 
+Most InstCombine runs of the optimization pipelines use
+`instcombine<no-verify-fixpoint;only-changed>`. They visit what changed since the
+last run, its operands, its users up to two steps away and what
+`isAlwaysVisited()` selects. Only the last run visits everything. If a fold
+depends on anything else, like memory instructions or all uses of a value,
+consider adding the instruction it starts at to `isAlwaysVisited()`. Otherwise it
+may only happen in the last run, after vectorization.
+
 ### Multi-use handling
 
 Transforms should usually not increase the total number of instructions. This
