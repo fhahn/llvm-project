@@ -1133,7 +1133,7 @@ Value *VPInstruction::generate(VPTransformState &State,
                              State.get(getOperand(Idx)), VectorIdx);
       if (Res) {
         Value *Cmp = Builder.CreateICmpUGE(LaneToExtract, VectorStart);
-        Res = Builder.CreateSelect(Cmp, Ext, Res);
+        Res = Builder.CreateSelectWithUnknownProfile(Cmp, Ext, Res, DEBUG_TYPE);
       } else {
         Res = Ext;
       }
@@ -1170,7 +1170,8 @@ Value *VPInstruction::generate(VPTransformState &State,
           TrailingZeros);
       if (Res) {
         Value *Cmp = Builder.CreateICmpNE(TrailingZeros, RuntimeVF);
-        Res = Builder.CreateSelect(Cmp, Current, Res);
+        Res = Builder.CreateSelectWithUnknownProfile(Cmp, Current, Res,
+                                                     DEBUG_TYPE);
       } else {
         Res = Current;
       }
@@ -1195,7 +1196,8 @@ Value *VPInstruction::generate(VPTransformState &State,
       Type *VTy = Data->getType();
 
       if (State.VF.isScalar())
-        Result = Builder.CreateSelect(Mask, Data, Result);
+        Result = Builder.CreateSelectWithUnknownProfile(Mask, Data, Result,
+                                                        DEBUG_TYPE);
       else
         Result = Builder.CreateIntrinsic(
             Intrinsic::experimental_vector_extract_last_active, {VTy},

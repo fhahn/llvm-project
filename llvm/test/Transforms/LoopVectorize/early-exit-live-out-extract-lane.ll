@@ -152,10 +152,10 @@ define i8 @early_exit_live_out_with_distinct_scalar_parts() !prof !0 {
 ; VF1IC2-NEXT:    [[TMP17:%.*]] = zext i1 [[TMP16]] to i64
 ; VF1IC2-NEXT:    [[TMP18:%.*]] = add i64 0, [[TMP17]]
 ; VF1IC2-NEXT:    [[TMP19:%.*]] = icmp ne i64 [[TMP17]], 1
-; VF1IC2-NEXT:    [[TMP20:%.*]] = select i1 [[TMP19]], i64 [[TMP18]], i64 [[TMP15]]
+; VF1IC2-NEXT:    [[TMP20:%.*]] = select i1 [[TMP19]], i64 [[TMP18]], i64 [[TMP15]], !prof [[PROF5:![0-9]+]]
 ; VF1IC2-NEXT:    [[TMP21:%.*]] = sub i64 [[TMP20]], 1
 ; VF1IC2-NEXT:    [[TMP22:%.*]] = icmp uge i64 [[TMP20]], 1
-; VF1IC2-NEXT:    [[TMP23:%.*]] = select i1 [[TMP22]], i8 [[TMP12]], i8 [[TMP11]]
+; VF1IC2-NEXT:    [[TMP23:%.*]] = select i1 [[TMP22]], i8 [[TMP12]], i8 [[TMP11]], !prof [[PROF5]]
 ; VF1IC2-NEXT:    br label %[[EARLY:.*]]
 ; VF1IC2:       [[EARLY]]:
 ; VF1IC2-NEXT:    ret i8 [[TMP23]]
@@ -197,12 +197,12 @@ define i8 @early_exit_live_out_with_distinct_scalar_parts() !prof !0 {
 ; VF4IC2-NEXT:    [[FIRST_ACTIVE_LANE3:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP4]], i1 false)
 ; VF4IC2-NEXT:    [[TMP12:%.*]] = add i64 0, [[FIRST_ACTIVE_LANE3]]
 ; VF4IC2-NEXT:    [[TMP13:%.*]] = icmp ne i64 [[FIRST_ACTIVE_LANE3]], 4
-; VF4IC2-NEXT:    [[TMP14:%.*]] = select i1 [[TMP13]], i64 [[TMP12]], i64 [[TMP11]]
+; VF4IC2-NEXT:    [[TMP14:%.*]] = select i1 [[TMP13]], i64 [[TMP12]], i64 [[TMP11]], !prof [[PROF5:![0-9]+]]
 ; VF4IC2-NEXT:    [[TMP15:%.*]] = extractelement <4 x i8> [[TMP9]], i64 [[TMP14]]
 ; VF4IC2-NEXT:    [[TMP16:%.*]] = sub i64 [[TMP14]], 4
 ; VF4IC2-NEXT:    [[TMP17:%.*]] = extractelement <4 x i8> [[TMP10]], i64 [[TMP16]]
 ; VF4IC2-NEXT:    [[TMP18:%.*]] = icmp uge i64 [[TMP14]], 4
-; VF4IC2-NEXT:    [[TMP19:%.*]] = select i1 [[TMP18]], i8 [[TMP17]], i8 [[TMP15]]
+; VF4IC2-NEXT:    [[TMP19:%.*]] = select i1 [[TMP18]], i8 [[TMP17]], i8 [[TMP15]], !prof [[PROF5]]
 ; VF4IC2-NEXT:    br label %[[EARLY:.*]]
 ; VF4IC2:       [[EARLY]]:
 ; VF4IC2-NEXT:    ret i8 [[TMP19]]
@@ -241,10 +241,12 @@ exit:
 ; VF1IC2: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
 ; VF1IC2: [[PROF3]] = !{!"function_entry_count", i64 1000}
 ; VF1IC2: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
+; VF1IC2: [[PROF5]] = !{!"unknown", !"loop-vectorize"}
 ;.
 ; VF4IC2: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; VF4IC2: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
 ; VF4IC2: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
 ; VF4IC2: [[PROF3]] = !{!"function_entry_count", i64 1000}
 ; VF4IC2: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
+; VF4IC2: [[PROF5]] = !{!"unknown", !"loop-vectorize"}
 ;.
