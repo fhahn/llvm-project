@@ -5960,6 +5960,77 @@ void InstCombinerImpl::tryToSinkInstructionDbgVariableRecords(
   }
 }
 
+/// See if we can trivially sink this instruction to its user if we can
+/// prove that the successor is not executed more frequently than our block.
+/// Return the UserBlock if successful.
+std::optional<BasicBlock *>
+InstCombinerImpl::getOptionalSinkBlockForInst(Instruction *I) {
+  if (!CLOpts.code_sinking)
+    return std::nullopt;
+
+  BasicBlock *BB = I->getParent();
+  BasicBlock *UserParent = nullptr;
+  unsigned NumUsers = 0;
+
+  for (Use &U : I->uses()) {
+    User *User = U.getUser();
+    if (User->isDroppable()) {
+      // Do not sink if there are dereferenceable assumes that would be
+      // removed.
+      auto II = dyn_cast<IntrinsicInst>(User);
+      if (II->getIntrinsicID() != Intrinsic::assume ||
+          !II->hasOperandBundle(LLVMContext::OB_Dereferenceable))
+        continue;
+    }
+
+    if (NumUsers > CLOpts.max_sink_users)
+      return std::nullopt;
+
+    Instruction *UserInst = cast<Instruction>(User);
+    // Special handling for Phi nodes - get the block the use occurs in.
+    BasicBlock *UserBB = UserInst->getParent();
+    if (PHINode *PN = dyn_cast<PHINode>(UserInst))
+      UserBB = PN->getIncomingBlock(U);
+    // Bail out if we have uses in different blocks. We don't do any
+    // sophisticated analysis (i.e finding NearestCommonDominator of these
+    // use blocks).
+    if (UserParent && UserParent != UserBB)
+      return std::nullopt;
+    UserParent = UserBB;
+
+    // Make sure these checks are done only once, naturally we do the checks
+    // the first time we get the userparent, this will save compile time.
+    if (NumUsers == 0) {
+      // Try sinking to another block. If that block is unreachable, then do
+      // not bother. SimplifyCFG should handle it.
+      if (UserParent == BB || !DT.isReachableFromEntry(UserParent))
+        return std::nullopt;
+
+      auto *Term = UserParent->getTerminator();
+      // See if the user is one of our successors that has only one
+      // predecessor, so that we don't have to split the critical edge.
+      // Another option where we can sink is a block that ends with a
+      // terminator that does not pass control to other block (such as
+      // return or unreachable or resume). In this case:
+      //   - I dominates the User (by SSA form);
+      //   - the User will be executed at most once.
+      // So sinking I down to User is always profitable or neutral.
+      if (UserParent->getUniquePredecessor() != BB && !succ_empty(Term))
+        return std::nullopt;
+
+      assert(DT.dominates(BB, UserParent) && "Dominance relation broken?");
+    }
+
+    NumUsers++;
+  }
+
+  // No user or only has droppable users.
+  if (!UserParent)
+    return std::nullopt;
+
+  return UserParent;
+}
+
 bool InstCombinerImpl::run() {
   DebugCounters &DC = F.getContext().getDebugCounters();
   while (!Worklist.isEmpty()) {
@@ -5991,77 +6062,6 @@ bool InstCombinerImpl::run() {
 
     if (!DC.shouldExecute(VisitCounter))
       continue;
-
-    // See if we can trivially sink this instruction to its user if we can
-    // prove that the successor is not executed more frequently than our block.
-    // Return the UserBlock if successful.
-    auto getOptionalSinkBlockForInst =
-        [this](Instruction *I) -> std::optional<BasicBlock *> {
-      if (!CLOpts.code_sinking)
-        return std::nullopt;
-
-      BasicBlock *BB = I->getParent();
-      BasicBlock *UserParent = nullptr;
-      unsigned NumUsers = 0;
-
-      for (Use &U : I->uses()) {
-        User *User = U.getUser();
-        if (User->isDroppable()) {
-          // Do not sink if there are dereferenceable assumes that would be
-          // removed.
-          auto II = dyn_cast<IntrinsicInst>(User);
-          if (II->getIntrinsicID() != Intrinsic::assume ||
-              !II->hasOperandBundle(LLVMContext::OB_Dereferenceable))
-            continue;
-        }
-
-        if (NumUsers > CLOpts.max_sink_users)
-          return std::nullopt;
-
-        Instruction *UserInst = cast<Instruction>(User);
-        // Special handling for Phi nodes - get the block the use occurs in.
-        BasicBlock *UserBB = UserInst->getParent();
-        if (PHINode *PN = dyn_cast<PHINode>(UserInst))
-          UserBB = PN->getIncomingBlock(U);
-        // Bail out if we have uses in different blocks. We don't do any
-        // sophisticated analysis (i.e finding NearestCommonDominator of these
-        // use blocks).
-        if (UserParent && UserParent != UserBB)
-          return std::nullopt;
-        UserParent = UserBB;
-
-        // Make sure these checks are done only once, naturally we do the checks
-        // the first time we get the userparent, this will save compile time.
-        if (NumUsers == 0) {
-          // Try sinking to another block. If that block is unreachable, then do
-          // not bother. SimplifyCFG should handle it.
-          if (UserParent == BB || !DT.isReachableFromEntry(UserParent))
-            return std::nullopt;
-
-          auto *Term = UserParent->getTerminator();
-          // See if the user is one of our successors that has only one
-          // predecessor, so that we don't have to split the critical edge.
-          // Another option where we can sink is a block that ends with a
-          // terminator that does not pass control to other block (such as
-          // return or unreachable or resume). In this case:
-          //   - I dominates the User (by SSA form);
-          //   - the User will be executed at most once.
-          // So sinking I down to User is always profitable or neutral.
-          if (UserParent->getUniquePredecessor() != BB && !succ_empty(Term))
-            return std::nullopt;
-
-          assert(DT.dominates(BB, UserParent) && "Dominance relation broken?");
-        }
-
-        NumUsers++;
-      }
-
-      // No user or only has droppable users.
-      if (!UserParent)
-        return std::nullopt;
-
-      return UserParent;
-    };
 
     auto OptBB = getOptionalSinkBlockForInst(I);
     if (OptBB) {
