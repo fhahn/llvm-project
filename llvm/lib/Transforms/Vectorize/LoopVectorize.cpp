@@ -3098,9 +3098,10 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     }
 
     VPlan &EpiloguePlan = getPlanFor(EpilogueVF);
-    if (estimateElementCount(EpilogueVF, Config.getVScaleForTuning()) >=
-        IC * estimateElementCount(MainLoopVF, Config.getVScaleForTuning())) {
-      // Note that the main loop leaves IC * MainLoopVF iterations iff a scalar
+    ElementCount EpilogueStep = EpiloguePlan.getEffectiveVF(EpilogueVF);
+    if (estimateElementCount(EpilogueStep, Config.getVScaleForTuning()) >=
+        estimateElementCount(MainStep, Config.getVScaleForTuning())) {
+      // Note that the main loop leaves MainStep iterations iff a scalar
       // epilogue is required, but then the epilogue loop also requires a scalar
       // epilogue.
       LLVM_DEBUG(dbgs() << "LEV: Forced epilogue VF results in dead epilogue "
@@ -3108,7 +3109,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
       return nullptr;
     }
 
-    if (!CanResumeAfterMainLoop(EpiloguePlan.getEffectiveVF(EpilogueVF))) {
+    if (!CanResumeAfterMainLoop(EpilogueStep)) {
       LLVM_DEBUG(
           dbgs() << "LEV: Step of the main loop is not a multiple of the "
                     "forced epilogue step, skipping vectorizing epilogue.\n");
@@ -6828,8 +6829,9 @@ void LoopVectorizationPlanner::addMinimumIterationCheck(
       hasBranchWeightMD(*OrigLoop->getLoopLatch()->getTerminator())
           ? &MinItersBypassWeights[0]
           : nullptr;
-  RUN_VPLAN_PASS(VPlanTransforms::addMinimumIterationCheck, Plan, VF, UF,
-                 MinProfitableTripCount, GuardedPlan.requiresScalarEpilogue(),
+  RUN_VPLAN_PASS(VPlanTransforms::addMinimumIterationCheck, Plan,
+                 GuardedPlan.getEffectiveVF(VF), UF, MinProfitableTripCount,
+                 GuardedPlan.requiresScalarEpilogue(),
                  GuardedPlan.hasTailFolded(), OrigLoop, BranchWeights,
                  OrigLoop->getLoopPredecessor()->getTerminator()->getDebugLoc(),
                  PSE, Plan.getEntry());
@@ -7143,9 +7145,12 @@ static MainPlanResumeMarkers preparePlanForMainVectorLoop(VPlan &MainPlan) {
 /// SCEVs from \p ExpandedSCEVs and set resume values for header recipes.
 static void preparePlanForEpilogueVectorLoop(
     VPlan &MainPlan, VPlan &Plan, const SCEV2ValueTy &ExpandedSCEVs,
-    ElementCount MainLoopVF, unsigned MainLoopUF, ElementCount EpilogueVF,
+    ElementCount MainLoopStep, ElementCount EpilogueVF,
     VFSelectionContext &Config, ScalarEvolution &SE,
     const MainPlanResumeMarkers &Markers, VPBasicBlock *MainCheck) {
+  // Compute before offsetting the canonical IV.
+  ElementCount EpilogueStep = Plan.getEffectiveVF(EpilogueVF);
+
   // Build a map from the scalar-header PHI to the ResumeForEpilogue markers
   // from the main plan.
   // TODO: Replace the IR PHI key.
@@ -7402,12 +7407,11 @@ static void preparePlanForEpilogueVectorLoop(
   }
 
   auto VScale = Config.getVScaleForTuning();
-  unsigned MainLoopStep = estimateElementCount(MainLoopVF * MainLoopUF, VScale);
-  unsigned EpilogueLoopStep = estimateElementCount(EpilogueVF, VScale);
   RUN_VPLAN_PASS(VPlanTransforms::addMinimumVectorEpilogueIterationCheck, Plan,
                  Plan.getOrAddLiveIn(Markers.VectorTC->getUnderlyingValue()),
-                 Plan.requiresScalarEpilogue(), EpilogueVF, MainLoopStep,
-                 EpilogueLoopStep, SE);
+                 Plan.requiresScalarEpilogue(), EpilogueStep,
+                 estimateElementCount(MainLoopStep, VScale),
+                 estimateElementCount(EpilogueStep, VScale), SE);
 }
 
 bool LoopVectorizePass::processLoop(Loop *L) {
@@ -7866,6 +7870,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     VPlan &BestEpiPlan = *EpiPlan;
     VPlan &BestMainPlan = BestPlan;
     ElementCount EpilogueVF = BestEpiPlan.getSingleVF();
+    // Compute before unrolling, as getEffectiveVF needs the symbolic UF.
+    ElementCount MainLoopStep = BestMainPlan.getEffectiveVF(VF.Width) * IC;
 
     // The first pass vectorizes the main loop and creates a scalar epilogue
     // to be vectorized by executing the plan (potentially with a different
@@ -7875,9 +7881,11 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     MainPlanResumeMarkers Markers = preparePlanForMainVectorLoop(BestMainPlan);
 
     // Add minimum iteration check for the epilogue plan, followed by runtime
-    // checks for the main plan.
+    // checks for the main plan. The scalar loop can be faster for fewer than
+    // EpilogueVF iterations.
     LVP.addMinimumIterationCheck(BestMainPlan, BestEpiPlan, EpilogueVF,
-                                 /*UF=*/1, ElementCount::getFixed(0));
+                                 /*UF=*/1,
+                                 /*MinProfitableTripCount=*/EpilogueVF);
     LVP.attachRuntimeChecks(BestMainPlan, Checks, VF.Width, IC,
                             HasBranchWeights);
     RUN_VPLAN_PASS(VPlanTransforms::addIterationCountCheckBlock, BestMainPlan,
@@ -7914,7 +7922,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     // Second pass vectorizes the epilogue and adjusts the control flow
     // edges from the first pass.
     preparePlanForEpilogueVectorLoop(BestMainPlan, BestEpiPlan, ExpandedSCEVs,
-                                     VF.Width, IC, EpilogueVF, Config,
+                                     MainLoopStep, EpilogueVF, Config,
                                      *PSE.getSE(), Markers, MainCheck);
     RUN_VPLAN_PASS(VPlanTransforms::simplifyLiveInsWithSCEV, BestEpiPlan, PSE);
     LLVM_DEBUG({
@@ -7929,8 +7937,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     });
     ++LoopsEpilogueVectorized;
   } else {
-    LVP.addMinimumIterationCheck(BestPlan, BestPlan,
-                                 BestPlan.getEffectiveVF(VF.Width), IC,
+    LVP.addMinimumIterationCheck(BestPlan, BestPlan, VF.Width, IC,
                                  VF.MinProfitableTripCount);
     LVP.attachRuntimeChecks(BestPlan, Checks, VF.Width, IC, HasBranchWeights);
 

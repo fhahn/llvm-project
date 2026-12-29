@@ -187,13 +187,13 @@ struct VPlanTransforms {
   // Create a check in \p CheckBlock to see if the vector loop should be
   // executed. May create VPExpandSCEV recipes in the plan's entry block.
   static void addMinimumIterationCheck(
-      VPlan &Plan, ElementCount VF, unsigned UF,
+      VPlan &Plan, ElementCount EffectiveVF, unsigned UF,
       ElementCount MinProfitableTripCount, bool RequiresScalarEpilogue,
       bool TailFolded, Loop *OrigLoop, const uint32_t *MinItersBypassWeights,
       DebugLoc DL, PredicatedScalarEvolution &PSE, VPBasicBlock *CheckBlock);
 
   /// Add a new check block before the vector preheader to \p Plan to check if
-  /// the main vector loop should be executed (TC >= VF * UF).
+  /// the main vector loop should be executed (TC >= effective VF * UF).
   static void
   addIterationCountCheckBlock(VPlan &Plan, ElementCount VF, unsigned UF,
                               bool RequiresScalarEpilogue, Loop *OrigLoop,
@@ -204,8 +204,8 @@ struct VPlanTransforms {
   /// executed.
   static void addMinimumVectorEpilogueIterationCheck(
       VPlan &Plan, VPValue *MainVectorTripCount, bool RequiresScalarEpilogue,
-      ElementCount EpilogueVF, unsigned MainLoopStep, unsigned EpilogueLoopStep,
-      ScalarEvolution &SE);
+      ElementCount EffectiveEpilogueVF, unsigned MainLoopStep,
+      unsigned EpilogueLoopStep, ScalarEvolution &SE);
 
   /// Replace loops in \p Plan's flat CFG with VPRegionBlocks, turning \p Plan's
   /// flat CFG into a hierarchical CFG. For the outermost loop, also create the

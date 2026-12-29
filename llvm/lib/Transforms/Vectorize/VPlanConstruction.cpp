@@ -1699,7 +1699,7 @@ void VPlanTransforms::attachMemoryChecks(
 }
 
 void VPlanTransforms::addMinimumIterationCheck(
-    VPlan &Plan, ElementCount VF, unsigned UF,
+    VPlan &Plan, ElementCount EffectiveVF, unsigned UF,
     ElementCount MinProfitableTripCount, bool RequiresScalarEpilogue,
     bool TailFolded, Loop *OrigLoop, const uint32_t *MinItersBypassWeights,
     DebugLoc DL, PredicatedScalarEvolution &PSE, VPBasicBlock *CheckBlock) {
@@ -1716,16 +1716,18 @@ void VPlanTransforms::addMinimumIterationCheck(
   Type *TripCountTy = TripCount->getType();
   ScalarEvolution &SE = *PSE.getSE();
   auto GetMinTripCount = [&]() -> const SCEV * {
-    // Compute max(MinProfitableTripCount, UF * VF) and return it.
+    // Compute max(MinProfitableTripCount, UF * EffectiveVF) and return it.
     const SCEV *VFxUF =
-        SE.getElementCount(TripCountTy, (VF * UF), SCEV::FlagNUW);
-    if (UF * VF.getKnownMinValue() >=
+        SE.getElementCount(TripCountTy, (EffectiveVF * UF), SCEV::FlagNUW);
+    if (UF * EffectiveVF.getKnownMinValue() >=
         MinProfitableTripCount.getKnownMinValue()) {
       // TODO: SCEV should be able to simplify test.
       return VFxUF;
     }
     const SCEV *MinProfitableTripCountSCEV =
         SE.getElementCount(TripCountTy, MinProfitableTripCount, SCEV::FlagNUW);
+    if (ElementCount::isKnownGE(MinProfitableTripCount, EffectiveVF * UF))
+      return MinProfitableTripCountSCEV;
     return SE.getUMaxExpr(MinProfitableTripCountSCEV, VFxUF);
   };
 
@@ -1769,16 +1771,16 @@ void VPlanTransforms::addIterationCountCheckBlock(
     PredicatedScalarEvolution &PSE) {
   auto *CheckBlock = Plan.createVPBasicBlock("vector.main.loop.iter.check");
   insertCheckBlockBeforeVectorLoop(Plan, CheckBlock);
-  addMinimumIterationCheck(Plan, VF, UF, ElementCount::getFixed(0),
-                           RequiresScalarEpilogue, /*TailFolded=*/false,
-                           OrigLoop, MinItersBypassWeights, DL, PSE,
-                           CheckBlock);
+  addMinimumIterationCheck(Plan, Plan.getEffectiveVF(VF), UF,
+                           ElementCount::getFixed(0), RequiresScalarEpilogue,
+                           /*TailFolded=*/false, OrigLoop,
+                           MinItersBypassWeights, DL, PSE, CheckBlock);
 }
 
 void VPlanTransforms::addMinimumVectorEpilogueIterationCheck(
     VPlan &Plan, VPValue *MainVectorTripCount, bool RequiresScalarEpilogue,
-    ElementCount EpilogueVF, unsigned MainLoopStep, unsigned EpilogueLoopStep,
-    ScalarEvolution &SE) {
+    ElementCount EffectiveEpilogueVF, unsigned MainLoopStep,
+    unsigned EpilogueLoopStep, ScalarEvolution &SE) {
   // Add the minimum iteration check for the epilogue vector loop.
   auto *EpilogueCheck =
       cast<VPBasicBlock>(Plan.getVectorPreheader()->getPredecessors().front());
@@ -1795,8 +1797,8 @@ void VPlanTransforms::addMinimumVectorEpilogueIterationCheck(
 
   VPBuilder Builder(cast<VPBasicBlock>(Plan.getEntry()));
   VPValue *TC = Plan.getTripCount();
-  VPValue *VFxUF = Builder.createExpandSCEV(
-      SE.getElementCount(TC->getScalarType(), EpilogueVF, SCEV::FlagNUW));
+  VPValue *VFxUF = Builder.createExpandSCEV(SE.getElementCount(
+      TC->getScalarType(), EffectiveEpilogueVF, SCEV::FlagNUW));
   Builder.setInsertPoint(EpilogueCheck);
   VPValue *Count = Builder.createSub(TC, MainVectorTripCount,
                                      DebugLoc::getUnknown(), "n.vec.remaining");
