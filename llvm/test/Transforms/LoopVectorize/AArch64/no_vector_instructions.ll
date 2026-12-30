@@ -75,9 +75,8 @@ exit:
 
 ; The insert position %l.0 of the interleave group only feeds an assume, but
 ; member %l.1 is stored.
-; FIXME: VF 4 should be picked instead of VF 2.
 ; CHECK-LABEL: LV: Checking a loop in 'interleave_group_insert_pos_only_used_by_assume'
-; CHECK:       LV: Selecting VF: 2.
+; CHECK:       LV: Selecting VF: 4.
 define void @interleave_group_insert_pos_only_used_by_assume(ptr noalias %a, ptr noalias %b) {
 entry:
   br label %loop

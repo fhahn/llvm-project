@@ -364,7 +364,10 @@ InstructionCost VPRecipeBase::cost(ElementCount VF, VPCostContext &Ctx) {
   bool ReplicatesScalable =
       RepR && VF.isScalable() && RepR->doesGeneratePerAllLanes();
   InstructionCost RecipeCost;
-  if (UI && Ctx.skipCostComputation(UI, VF.isVector()) && !ReplicatesScalable) {
+  // Interleave groups have multiple underlying instructions, computeCost skips
+  // the cost of ignored members.
+  if (UI && !isa<VPInterleaveBase>(this) &&
+      Ctx.skipCostComputation(UI, VF.isVector()) && !ReplicatesScalable) {
     RecipeCost = 0;
   } else {
     RecipeCost = computeCost(VF, Ctx);
@@ -5220,6 +5223,12 @@ void VPInterleaveEVLRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
 
 InstructionCost VPInterleaveBase::computeCost(ElementCount VF,
                                               VPCostContext &Ctx) const {
+  auto IsIgnored = [&Ctx, VF](Instruction *Member) {
+    return Ctx.skipCostComputation(Member, VF.isVector());
+  };
+  if (all_of(IG->members(), IsIgnored))
+    return 0;
+
   Instruction *InsertPos = getInsertPos();
   // Find the VPValue index of the interleave group. We need to skip gaps.
   unsigned InsertPosIdx = 0;
@@ -5240,11 +5249,14 @@ InstructionCost VPInterleaveBase::computeCost(ElementCount VF,
   unsigned InterleaveFactor = IG->getFactor();
   auto *WideVecTy = VectorType::get(ValTy, VF * InterleaveFactor);
 
-  // Holds the indices of existing members in the interleaved group.
+  // Holds the indices of the members to charge. Ignored members are only needed
+  // for the mask for gaps.
   SmallVector<unsigned, 4> Indices;
-  for (unsigned IF = 0; IF < InterleaveFactor; IF++)
-    if (IG->getMember(IF))
+  for (unsigned IF = 0; IF < InterleaveFactor; IF++) {
+    Instruction *Member = IG->getMember(IF);
+    if (Member && (NeedsMaskForGaps || !IsIgnored(Member)))
       Indices.push_back(IF);
+  }
 
   // Calculate the cost of the whole interleaved group.
   InstructionCost Cost = Ctx.TTI.getInterleavedMemoryOpCost(
@@ -5254,10 +5266,9 @@ InstructionCost VPInterleaveBase::computeCost(ElementCount VF,
   if (!IG->isReverse())
     return Cost;
 
-  return Cost + IG->getNumMembers() *
-                    Ctx.TTI.getShuffleCost(TargetTransformInfo::SK_Reverse,
-                                           VectorTy, VectorTy, Ctx.CostKind, {},
-                                           0);
+  return Cost + Indices.size() * Ctx.TTI.getShuffleCost(
+                                     TargetTransformInfo::SK_Reverse, VectorTy,
+                                     VectorTy, Ctx.CostKind, {}, 0);
 }
 
 InstructionCost

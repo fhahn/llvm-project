@@ -2,11 +2,10 @@
 ; REQUIRES: asserts
 ; RUN: opt -passes=loop-vectorize -mtriple=x86_64-unknown-linux-gnu -mattr=+sse2 -debug-only=loop-vectorize -disable-output < %s 2>&1 | FileCheck %s
 
-; FIXME: VF 8 should be picked, as only the shuffle for member 0 is needed.
 define void @i16_factor_3_ephemeral_member_1(ptr noalias %src, ptr noalias %dst) {
 ; CHECK-LABEL: 'i16_factor_3_ephemeral_member_1'
-; CHECK:  Cost of 35 for VF 8: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
-; CHECK:  LV: Selecting VF: 4.
+; CHECK:  Cost of 19 for VF 8: INTERLEAVE-GROUP with factor 3, ir<%gep.src.0>
+; CHECK:  LV: Selecting VF: 8.
 ;
 entry:
   br label %loop

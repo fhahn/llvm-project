@@ -1844,7 +1844,8 @@ public:
   /// \p VecTy is the vector type of the interleaved access.
   /// \p Factor is the interleave factor
   /// \p Indices is the indices for interleaved load members (as interleaved
-  ///    load allows gaps)
+  ///    load allows gaps). Unused members may be omitted, unless
+  ///    \p UseMaskForGaps is set.
   /// \p Alignment is the alignment of the memory operation
   /// \p AddressSpace is address space of the pointer.
   /// \p UseMaskForCond indicates if the memory access is predicated.

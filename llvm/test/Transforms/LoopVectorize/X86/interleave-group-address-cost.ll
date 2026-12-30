@@ -127,12 +127,12 @@ define void @interleave_load_factor_2_dead_member_0(ptr noalias %src, ptr noalia
 ; CHECK:  Cost of 1 for VF 2: CLONE ir<%idx.1> = or disjoint ir<%iv.shl>, ir<1>
 ; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.src.1> = getelementptr inbounds ir<%src>, ir<%idx.1>
 ; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
-; CHECK:  Cost for VF 2: 9 (Estimated cost per lane: 4.5)
+; CHECK:  Cost for VF 2: 8 (Estimated cost per lane: 4)
 ; CHECK:  Cost of 1 for VF 4: CLONE ir<%iv.shl> = shl nuw nsw vp<[[VP4]]>, ir<1>
 ; CHECK:  Cost of 1 for VF 4: CLONE ir<%idx.1> = or disjoint ir<%iv.shl>, ir<1>
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.1> = getelementptr inbounds ir<%src>, ir<%idx.1>
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
-; CHECK:  Cost for VF 4: 9 (Estimated cost per lane: 2.25)
+; CHECK:  Cost for VF 4: 8 (Estimated cost per lane: 2)
 ; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.1 = getelementptr inbounds i32, ptr %src, i64 %idx.1
 ; CHECK:  Cost of 8 for VF 8: forced scalar %idx.1 = or disjoint i64 %iv.shl, 1
 ; CHECK:  Cost of 8 for VF 8: forced scalar %iv.shl = shl nuw nsw i64 %iv, 1
@@ -163,15 +163,14 @@ exit:
 }
 
 ; Member 0 is the insert position, but only member 1 is needed.
-; FIXME: The cost of the group is missing for VF 2 and VF 4.
 define void @interleave_load_factor_2_ephemeral_member_0(ptr noalias %src, ptr noalias %dst) {
 ; CHECK-LABEL: 'interleave_load_factor_2_ephemeral_member_0'
 ; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP4:%[0-9]+]]>, ir<0>
 ; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
-; CHECK:  Cost for VF 2: 3 (Estimated cost per lane: 1.5)
+; CHECK:  Cost for VF 2: 5 (Estimated cost per lane: 2.5)
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP4]]>, ir<0>
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
-; CHECK:  Cost for VF 4: 3 (Estimated cost per lane: 0.75)
+; CHECK:  Cost for VF 4: 5 (Estimated cost per lane: 1.25)
 ; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
 ; CHECK:  Cost for VF 8: 21 (Estimated cost per lane: 2.63)
 ;
@@ -196,15 +195,14 @@ exit:
   ret void
 }
 
-; FIXME: The cost of the group is missing for VF 2 and VF 4.
 define void @interleave_load_factor_2_dead_insert_pos(ptr noalias %src, ptr noalias %dst) {
 ; CHECK-LABEL: 'interleave_load_factor_2_dead_insert_pos'
 ; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.src.1> = getelementptr inbounds ir<%src>, vp<[[VP4:%[0-9]+]]>, ir<1>
 ; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
-; CHECK:  Cost for VF 2: 3 (Estimated cost per lane: 1.5)
+; CHECK:  Cost for VF 2: 5 (Estimated cost per lane: 2.5)
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.1> = getelementptr inbounds ir<%src>, vp<[[VP4]]>, ir<1>
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
-; CHECK:  Cost for VF 4: 3 (Estimated cost per lane: 0.75)
+; CHECK:  Cost for VF 4: 5 (Estimated cost per lane: 1.25)
 ; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
 ; CHECK:  Cost for VF 8: 21 (Estimated cost per lane: 2.63)
 ;
@@ -314,15 +312,14 @@ exit:
   ret void
 }
 
-; FIXME: The shuffles for member 1 should not be charged.
 define void @interleave_load_factor_2_ephemeral_member_1_reverse(ptr noalias %src, ptr noalias %dst) {
 ; CHECK-LABEL: 'interleave_load_factor_2_ephemeral_member_1_reverse'
 ; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP6:%[0-9]+]]>, ir<0>
 ; CHECK:  Cost of 0 for VF 2: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP6]]>
-; CHECK:  Cost for VF 2: 10 (Estimated cost per lane: 5)
+; CHECK:  Cost for VF 2: 8 (Estimated cost per lane: 4)
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.0> = getelementptr inbounds ir<%src>, vp<[[VP6]]>, ir<0>
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP6]]>
-; CHECK:  Cost for VF 4: 10 (Estimated cost per lane: 2.5)
+; CHECK:  Cost for VF 4: 8 (Estimated cost per lane: 2)
 ; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.0 = getelementptr inbounds [2 x i32], ptr %src, i64 %iv, i64 0
 ; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP6]]>
 ; CHECK:  Cost for VF 8: 24 (Estimated cost per lane: 3)
