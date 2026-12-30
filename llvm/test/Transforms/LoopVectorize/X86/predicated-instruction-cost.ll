@@ -559,3 +559,61 @@ loop.latch:
 exit:
   ret i64 %or
 }
+
+; The load of %l.b does not need a mask.
+define i32 @strided_dereferenceable_load_cost(ptr dereferenceable(3072) %b, ptr dereferenceable(1024) %a) {
+; CHECK-LABEL: define i32 @strided_dereferenceable_load_cost(
+; CHECK-SAME: ptr dereferenceable(3072) [[B:%.*]], ptr dereferenceable(1024) [[A:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[RED:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[RED_NEXT:%.*]], %[[LOOP_LATCH]] ]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[L_A:%.*]] = load i8, ptr [[GEP_A]], align 1
+; CHECK-NEXT:    [[C:%.*]] = icmp ne i8 [[L_A]], 0
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[IDX:%.*]] = mul nuw nsw i64 [[IV]], 3
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 [[IDX]]
+; CHECK-NEXT:    [[L_B:%.*]] = load i8, ptr [[GEP_B]], align 1
+; CHECK-NEXT:    [[EXT:%.*]] = zext i8 [[L_B]] to i32
+; CHECK-NEXT:    br label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[MERGE:%.*]] = phi i32 [ [[EXT]], %[[THEN]] ], [ 0, %[[LOOP_HEADER]] ]
+; CHECK-NEXT:    [[RED_NEXT]] = add i32 [[RED]], [[MERGE]]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 1024
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RED_NEXT_LCSSA:%.*]] = phi i32 [ [[RED_NEXT]], %[[LOOP_LATCH]] ]
+; CHECK-NEXT:    ret i32 [[RED_NEXT_LCSSA]]
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %red = phi i32 [ 0, %entry ], [ %red.next, %loop.latch ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  %l.a = load i8, ptr %gep.a, align 1
+  %c = icmp ne i8 %l.a, 0
+  br i1 %c, label %then, label %loop.latch
+
+then:
+  %idx = mul nuw nsw i64 %iv, 3
+  %gep.b = getelementptr inbounds i8, ptr %b, i64 %idx
+  %l.b = load i8, ptr %gep.b, align 1
+  %ext = zext i8 %l.b to i32
+  br label %loop.latch
+
+loop.latch:
+  %merge = phi i32 [ %ext, %then ], [ 0, %loop.header ]
+  %red.next = add i32 %red, %merge
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1024
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  ret i32 %red.next
+}
