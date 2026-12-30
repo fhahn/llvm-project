@@ -985,6 +985,9 @@ void MachineCopyPropagation::forwardCopyPropagateBlock(MachineBasicBlock &MBB) {
         if (!isNeverRedundant(MI) && !isNeverRedundant(Dst))
           MaybeDeadCopies.insert(&MI);
       }
+    } else if (!Tracker.hasAnyCopies() && MaybeDeadCopies.empty()) {
+      // MI can neither read nor clobber a copy.
+      continue;
     }
 
     SmallVector<Register, 4> Defs;
@@ -1015,7 +1018,7 @@ void MachineCopyPropagation::forwardCopyPropagateBlock(MachineBasicBlock &MBB) {
     // The instruction has a register mask operand which means that it clobbers
     // a large set of registers.  Treat clobbered registers the same way as
     // defined registers.
-    if (RegMask) {
+    if (RegMask && !MaybeDeadCopies.empty()) {
       BitVector &PreservedRegUnits =
           Tracker.getPreservedRegUnits(*RegMask, *TRI);
 
@@ -1115,9 +1118,6 @@ void MachineCopyPropagation::forwardCopyPropagateBlock(MachineBasicBlock &MBB) {
 }
 
 void MachineCopyPropagation::propagateDefs(MachineInstr &MI) {
-  if (!Tracker.hasAnyCopies())
-    return;
-
   for (unsigned OpIdx = 0, OpEnd = MI.getNumOperands(); OpIdx != OpEnd;
        ++OpIdx) {
     MachineOperand &MODef = MI.getOperand(OpIdx);
@@ -1205,6 +1205,9 @@ void MachineCopyPropagation::backwardCopyPropagateBlock(
         }
       }
     }
+
+    if (!Tracker.hasAnyCopies())
+      continue;
 
     // Invalidate any earlyclobber regs first.
     for (const MachineOperand &MO : MI.operands())
