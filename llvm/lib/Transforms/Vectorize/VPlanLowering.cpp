@@ -762,18 +762,7 @@ void VPlanTransforms::convertToConcreteRecipes(VPlan &Plan) {
       // Expand WideIVStep.
       auto *VPI = cast<VPInstruction>(&R);
       Type *IVTy = VPI->getScalarType();
-      if (VectorStep->getScalarType() != IVTy) {
-        Instruction::CastOps CastOp = IVTy->isFloatingPointTy()
-                                          ? Instruction::UIToFP
-                                          : Instruction::Trunc;
-        VectorStep = Builder.createWidenCast(CastOp, VectorStep, IVTy);
-      }
-
       assert(!match(ScalarStep, m_One()) && "Expected non-unit scalar-step");
-      if (ScalarStep->getScalarType() != IVTy) {
-        ScalarStep =
-            Builder.createWidenCast(Instruction::Trunc, ScalarStep, IVTy);
-      }
 
       VPIRFlags Flags;
       unsigned MulOpc;

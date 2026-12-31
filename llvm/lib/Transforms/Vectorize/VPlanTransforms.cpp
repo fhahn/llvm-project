@@ -1358,9 +1358,8 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       match(Def, m_ComputeReductionResult(m_VPIRValue(IRV))))
     return IRV;
 
-  if (match(Def, m_VPInstruction<VPInstruction::WideIVStep>(m_VPValue(A),
-                                                            m_One())) &&
-      A->getScalarType() == Def->getScalarType())
+  if (match(Def,
+            m_VPInstruction<VPInstruction::WideIVStep>(m_VPValue(A), m_One())))
     return A;
 
   // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
@@ -1689,11 +1688,6 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
                                           m_Deferred(Y)))) &&
       X->getScalarType() == Y->getScalarType())
     return Builder.createFCmp(CmpInst::FCMP_UNO, X, Y);
-
-  if (match(Def, m_VPInstruction<VPInstruction::WideIVStep>(m_VPValue(X),
-                                                            m_One())) &&
-      X->getScalarType() != Def->getScalarType())
-    return Builder.createWidenCast(Instruction::Trunc, X, Def->getScalarType());
 
   // For i1 vp.merges produced by AnyOf reductions:
   // vp.merge true, (or X, Y), X, evl -> vp.merge Y, true, X, evl

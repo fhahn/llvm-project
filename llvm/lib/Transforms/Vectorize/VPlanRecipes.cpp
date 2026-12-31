@@ -624,8 +624,8 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
   bool AllOperandsSameType =
       Instruction::isBinaryOp(Opcode) ||
       is_contained({VPInstruction::FirstOrderRecurrenceSplice,
-                    VPInstruction::BuildVector,
-                    VPInstruction::ConcatVectors},
+                    VPInstruction::BuildVector, VPInstruction::ConcatVectors,
+                    VPInstruction::WideIVStep},
                    Opcode);
   if (AllOperandsSameType)
     for (unsigned Idx = 1; Idx != Operands.size(); ++Idx)

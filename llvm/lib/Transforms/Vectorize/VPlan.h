@@ -1412,7 +1412,7 @@ public:
     ExitingIVValue,
     MaskedCond,
     /// Scale the first operand (vector step) by the second operand
-    /// (scalar-step).  Casts both operands to the result type if needed.
+    /// (scalar-step). Both operands must have the result type.
     WideIVStep,
     // Creates a step vector starting from 0 to VF with a step of 1.
     StepVector,

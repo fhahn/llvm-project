@@ -187,9 +187,17 @@ void UnrollState::unrollWidenInductionByUF(
   VPValue *ScalarStep = IV->getStepValue();
   VPBuilder Builder(PH);
   Type *VectorStepTy = IVTy->isPointerTy() ? ScalarStep->getScalarType() : IVTy;
-  VPInstruction *VectorStep = Builder.createNaryOp(
-      VPInstruction::WideIVStep, {&Plan.getVF(), ScalarStep}, VectorStepTy, FMF,
-      IV->getDebugLoc());
+  DebugLoc DL = IV->getDebugLoc();
+  // Convert the VF and, for truncated inductions, the step to the result type.
+  VPValue *VF = &Plan.getVF();
+  if (VectorStepTy->isFloatingPointTy()) {
+    VF = Builder.createScalarCast(Instruction::UIToFP, VF, VectorStepTy, DL);
+  } else {
+    VF = Builder.createScalarZExtOrTrunc(VF, VectorStepTy, DL);
+    ScalarStep = Builder.createScalarSExtOrTrunc(ScalarStep, VectorStepTy, DL);
+  }
+  VPInstruction *VectorStep = Builder.createNaryOp(VPInstruction::WideIVStep,
+                                                   {VF, ScalarStep}, FMF, DL);
 
   ToSkip.insert(VectorStep);
 
@@ -226,12 +234,7 @@ void UnrollState::unrollWidenInductionByUF(
         Part > 1 ? "step.add." + std::to_string(Part) : "step.add";
 
     VPInstruction *Add =
-        Builder.createNaryOp(AddOpc,
-                             {
-                                 Prev,
-                                 VectorStep,
-                             },
-                             AddFlags, IV->getDebugLoc(), Name);
+        Builder.createNaryOp(AddOpc, {Prev, VectorStep}, AddFlags, DL, Name);
     ToSkip.insert(Add);
     addRecipeForPart(IV, Add, Part);
     Prev = Add;
