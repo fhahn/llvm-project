@@ -11,7 +11,7 @@ define i64 @early_exit_taken_1_in_4(ptr dereferenceable(1024) %a) !prof !0 {
 ; VF4:  [[VECTOR_BODY:.*]]:
 ; VF4:    br i1 [[TMP3:%.*]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM:.*]]
 ; VF4:  [[VECTOR_BODY_INTERIM]]:
-; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP1:![0-9]+]]
+; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF8:![0-9]+]], !llvm.loop [[LOOP1:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:  [[VECTOR_EARLY_EXIT]]:
 ; VF4:  [[FOUND:.*:]]
@@ -24,7 +24,7 @@ define i64 @early_exit_taken_1_in_4(ptr dereferenceable(1024) %a) !prof !0 {
 ; VF2:  [[VECTOR_BODY:.*]]:
 ; VF2:    br i1 [[TMP3:%.*]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM:.*]]
 ; VF2:  [[VECTOR_BODY_INTERIM]]:
-; VF2:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP1:![0-9]+]]
+; VF2:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF8:![0-9]+]], !llvm.loop [[LOOP1:![0-9]+]]
 ; VF2:  [[MIDDLE_BLOCK]]:
 ; VF2:  [[VECTOR_EARLY_EXIT]]:
 ; VF2:  [[FOUND:.*:]]
@@ -61,7 +61,7 @@ define i64 @early_exit_negated(ptr dereferenceable(1024) %a) !prof !0 {
 ; VF4:  [[VECTOR_BODY:.*]]:
 ; VF4:    br i1 [[TMP3:%.*]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM:.*]]
 ; VF4:  [[VECTOR_BODY_INTERIM]]:
-; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF8]], !llvm.loop [[LOOP4:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:  [[VECTOR_EARLY_EXIT]]:
 ; VF4:  [[FOUND:.*:]]
@@ -74,7 +74,7 @@ define i64 @early_exit_negated(ptr dereferenceable(1024) %a) !prof !0 {
 ; VF2:  [[VECTOR_BODY:.*]]:
 ; VF2:    br i1 [[TMP3:%.*]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM:.*]]
 ; VF2:  [[VECTOR_BODY_INTERIM]]:
-; VF2:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; VF2:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF8]], !llvm.loop [[LOOP4:![0-9]+]]
 ; VF2:  [[MIDDLE_BLOCK]]:
 ; VF2:  [[VECTOR_EARLY_EXIT]]:
 ; VF2:  [[FOUND:.*:]]
@@ -111,7 +111,7 @@ define i64 @early_exit_no_weights(ptr dereferenceable(1024) %a) !prof !0 {
 ; VF4:  [[VECTOR_BODY:.*]]:
 ; VF4:    br i1 [[TMP3:%.*]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM:.*]]
 ; VF4:  [[VECTOR_BODY_INTERIM]]:
-; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
+; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF8]], !llvm.loop [[LOOP5:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:  [[VECTOR_EARLY_EXIT]]:
 ; VF4:  [[FOUND:.*:]]
@@ -124,7 +124,7 @@ define i64 @early_exit_no_weights(ptr dereferenceable(1024) %a) !prof !0 {
 ; VF2:  [[VECTOR_BODY:.*]]:
 ; VF2:    br i1 [[TMP3:%.*]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM:.*]]
 ; VF2:  [[VECTOR_BODY_INTERIM]]:
-; VF2:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
+; VF2:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF8]], !llvm.loop [[LOOP5:![0-9]+]]
 ; VF2:  [[MIDDLE_BLOCK]]:
 ; VF2:  [[VECTOR_EARLY_EXIT]]:
 ; VF2:  [[FOUND:.*:]]
@@ -163,7 +163,7 @@ define i64 @three_early_exits(ptr dereferenceable(1024) %a, ptr dereferenceable(
 ; VF4:    [[TMP6:%.*]] = select <4 x i1> [[TMP5]], <4 x i1> splat (i1 true), <4 x i1> [[TMP4:%.*]]
 ; VF4:    br i1 [[TMP8:%.*]], label %[[VECTOR_EARLY_EXIT_CHECK:.*]], label %[[VECTOR_BODY_INTERIM:.*]]
 ; VF4:  [[VECTOR_BODY_INTERIM]]:
-; VF4:    br i1 [[TMP9:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; VF4:    br i1 [[TMP9:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF8]], !llvm.loop [[LOOP6:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:  [[VECTOR_EARLY_EXIT_CHECK]]:
 ; VF4:    br i1 [[TMP10:%.*]], label %[[VECTOR_EARLY_EXIT_0:.*]], label %[[VECTOR_EARLY_EXIT_CHECK_0:.*]]
@@ -186,7 +186,7 @@ define i64 @three_early_exits(ptr dereferenceable(1024) %a, ptr dereferenceable(
 ; VF2:    [[TMP6:%.*]] = select <2 x i1> [[TMP5]], <2 x i1> splat (i1 true), <2 x i1> [[TMP4:%.*]]
 ; VF2:    br i1 [[TMP8:%.*]], label %[[VECTOR_EARLY_EXIT_CHECK:.*]], label %[[VECTOR_BODY_INTERIM:.*]]
 ; VF2:  [[VECTOR_BODY_INTERIM]]:
-; VF2:    br i1 [[TMP9:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; VF2:    br i1 [[TMP9:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF8]], !llvm.loop [[LOOP6:![0-9]+]]
 ; VF2:  [[MIDDLE_BLOCK]]:
 ; VF2:  [[VECTOR_EARLY_EXIT_CHECK]]:
 ; VF2:    br i1 [[TMP10:%.*]], label %[[VECTOR_EARLY_EXIT_0:.*]], label %[[VECTOR_EARLY_EXIT_CHECK_0:.*]]
@@ -292,6 +292,7 @@ exit:
 !2 = !{!"branch_weights", i32 3, i32 1}
 ;.
 ; VF4: [[PROF0]] = !{!"function_entry_count", i64 1000}
+; VF4: [[PROF8]] = !{!"unknown", !"loop-vectorize"}
 ; VF4: [[LOOP1]] = distinct !{[[LOOP1]], [[META2:![0-9]+]], [[META3:![0-9]+]]}
 ; VF4: [[META2]] = !{!"llvm.loop.isvectorized", i32 1}
 ; VF4: [[META3]] = !{!"llvm.loop.unroll.runtime.disable"}
@@ -301,6 +302,7 @@ exit:
 ; VF4: [[LOOP7]] = distinct !{[[LOOP7]], [[META2]], [[META3]]}
 ;.
 ; VF2: [[PROF0]] = !{!"function_entry_count", i64 1000}
+; VF2: [[PROF8]] = !{!"unknown", !"loop-vectorize"}
 ; VF2: [[LOOP1]] = distinct !{[[LOOP1]], [[META2:![0-9]+]], [[META3:![0-9]+]]}
 ; VF2: [[META2]] = !{!"llvm.loop.isvectorized", i32 1}
 ; VF2: [[META3]] = !{!"llvm.loop.unroll.runtime.disable"}

@@ -11,7 +11,7 @@ define void @widened_select_uniform_cond(ptr %a, i1 %c, i64 %n) !prof !0 {
 ; VF4:  [[VECTOR_PH]]:
 ; VF4:  [[VECTOR_BODY:.*]]:
 ; VF4:    [[TMP2:%.*]] = select i1 [[C]], <4 x i32> [[WIDE_LOAD:%.*]], <4 x i32> zeroinitializer, !prof [[PROF4:![0-9]+]]
-; VF4:    br i1 [[TMP3:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP1:![0-9]+]]
+; VF4:    br i1 [[TMP3:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF18:![0-9]+]], !llvm.loop [[LOOP1:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:    br i1 [[CMP_N:%.*]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; VF4:  [[SCALAR_PH]]:
@@ -33,7 +33,7 @@ define void @widened_select_uniform_cond(ptr %a, i1 %c, i64 %n) !prof !0 {
 ; VF1IC2:  [[PRED_STORE_IF1]]:
 ; VF1IC2:    [[TMP9:%.*]] = select i1 [[C]], i32 [[TMP8:%.*]], i32 0, !prof [[PROF1]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE2]]:
-; VF1IC2:    br i1 [[TMP10:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP2:![0-9]+]]
+; VF1IC2:    br i1 [[TMP10:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF13:![0-9]+]], !llvm.loop [[LOOP2:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:  [[EXIT:.*:]]
 ;
@@ -62,7 +62,7 @@ define void @widened_select_varying_cond(ptr %a, i64 %n) !prof !0 {
 ; VF4:  [[VECTOR_PH]]:
 ; VF4:  [[VECTOR_BODY:.*]]:
 ; VF4:    [[TMP3:%.*]] = select <4 x i1> [[TMP2:%.*]], <4 x i32> [[WIDE_LOAD:%.*]], <4 x i32> zeroinitializer{{$}}
-; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF18]], !llvm.loop [[LOOP6:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:    br i1 [[CMP_N:%.*]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; VF4:  [[SCALAR_PH]]:
@@ -84,7 +84,7 @@ define void @widened_select_varying_cond(ptr %a, i64 %n) !prof !0 {
 ; VF1IC2:  [[PRED_STORE_IF1]]:
 ; VF1IC2:    [[TMP11:%.*]] = select i1 [[TMP10:%.*]], i32 [[TMP9:%.*]], i32 0, !prof [[PROF1]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE2]]:
-; VF1IC2:    br i1 [[TMP12:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
+; VF1IC2:    br i1 [[TMP12:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF13]], !llvm.loop [[LOOP5:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:  [[EXIT:.*:]]
 ;
@@ -117,7 +117,7 @@ define void @swapped_by_folding_not_into_cmp(ptr %a, ptr %b, i32 %x, i32 %y, i64
 ; VF4:  [[VECTOR_PH]]:
 ; VF4:    [[TMP4:%.*]] = select i1 [[TMP3:%.*]], <4 x i32> splat (i32 20), <4 x i32> splat (i32 10), !prof [[PROF8:![0-9]+]]
 ; VF4:  [[VECTOR_BODY:.*]]:
-; VF4:    br i1 [[TMP8:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; VF4:    br i1 [[TMP8:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF18]], !llvm.loop [[LOOP8:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:    br i1 [[CMP_N:%.*]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; VF4:  [[SCALAR_PH]]:
@@ -141,7 +141,7 @@ define void @swapped_by_folding_not_into_cmp(ptr %a, ptr %b, i32 %x, i32 %y, i64
 ; VF1IC2:  [[PRED_STORE_IF3]]:
 ; VF1IC2:    [[TMP12:%.*]] = select i1 [[TMP3]], i32 20, i32 10, !prof [[PROF6]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE4]]:
-; VF1IC2:    br i1 [[TMP15:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; VF1IC2:    br i1 [[TMP15:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF13]], !llvm.loop [[LOOP6:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:  [[SCALAR_PH]]:
 ; VF1IC2:  [[LOOP:.*]]:
@@ -179,7 +179,7 @@ define void @swapped_by_folding_not_into_select(ptr %a, i32 %x, i64 %n) !prof !0
 ; VF4:  [[VECTOR_PH]]:
 ; VF4:    [[TMP1:%.*]] = select i1 [[C:%.*]], i32 20, i32 10, !prof [[PROF8]]
 ; VF4:  [[VECTOR_BODY:.*]]:
-; VF4:    br i1 [[TMP3:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; VF4:    br i1 [[TMP3:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF18]], !llvm.loop [[LOOP10:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:    br i1 [[CMP_N:%.*]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; VF4:  [[SCALAR_PH]]:
@@ -200,7 +200,7 @@ define void @swapped_by_folding_not_into_select(ptr %a, i32 %x, i64 %n) !prof !0
 ; VF1IC2:    br i1 [[TMP4:%.*]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
 ; VF1IC2:  [[PRED_STORE_IF1]]:
 ; VF1IC2:  [[PRED_STORE_CONTINUE2]]:
-; VF1IC2:    br i1 [[TMP7:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; VF1IC2:    br i1 [[TMP7:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF13]], !llvm.loop [[LOOP8:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:  [[EXIT:.*:]]
 ;
@@ -301,7 +301,7 @@ define i32 @logical_and_of_mask_and_condition(ptr noalias %src1, ptr noalias %sr
 ; VF4:  [[PRED_LOAD_IF5]]:
 ; VF4:  [[PRED_LOAD_CONTINUE6]]:
 ; VF4:    [[TMP27:%.*]] = select <4 x i1> [[TMP2:%.*]], <4 x i1> [[TMP26:%.*]], <4 x i1> zeroinitializer
-; VF4:    br i1 [[TMP29:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP15:![0-9]+]]
+; VF4:    br i1 [[TMP29:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF18]], !llvm.loop [[LOOP15:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:    [[RDX_SELECT:%.*]] = select i1 [[TMP31:%.*]], i32 1, i32 0
 ; VF4:    br i1 [[CMP_N:%.*]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
@@ -337,7 +337,7 @@ define i32 @logical_and_of_mask_and_condition(ptr noalias %src1, ptr noalias %sr
 ; VF1IC2:    [[TMP24:%.*]] = select i1 [[TMP12]], i1 [[TMP22:%.*]], i1 false
 ; VF1IC2:    [[TMP25:%.*]] = select i1 [[TMP3]], i1 [[TMP23]], i1 false
 ; VF1IC2:    [[TMP26:%.*]] = select i1 [[TMP4]], i1 [[TMP24]], i1 false
-; VF1IC2:    br i1 [[TMP29:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
+; VF1IC2:    br i1 [[TMP29:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF13]], !llvm.loop [[LOOP12:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:    [[RDX_SELECT:%.*]] = select i1 [[TMP28:%.*]], i32 1, i32 0
 ; VF1IC2:  [[EXIT:.*:]]
@@ -375,6 +375,7 @@ exit:
 ;.
 ; VF4: [[PROF0]] = !{!"function_entry_count", i64 1000}
 ; VF4: [[PROF4]] = !{!"branch_weights", i32 3, i32 5}
+; VF4: [[PROF18]] = !{!"unknown", !"loop-vectorize"}
 ; VF4: [[LOOP1]] = distinct !{[[LOOP1]], [[META2:![0-9]+]], [[META3:![0-9]+]]}
 ; VF4: [[META2]] = !{!"llvm.loop.isvectorized", i32 1}
 ; VF4: [[META3]] = !{!"llvm.loop.unroll.runtime.disable"}
@@ -394,6 +395,7 @@ exit:
 ;.
 ; VF1IC2: [[PROF0]] = !{!"function_entry_count", i64 1000}
 ; VF1IC2: [[PROF1]] = !{!"branch_weights", i32 3, i32 5}
+; VF1IC2: [[PROF13]] = !{!"unknown", !"loop-vectorize"}
 ; VF1IC2: [[LOOP2]] = distinct !{[[LOOP2]], [[META3:![0-9]+]], [[META4:![0-9]+]]}
 ; VF1IC2: [[META3]] = !{!"llvm.loop.isvectorized", i32 1}
 ; VF1IC2: [[META4]] = !{!"llvm.loop.unroll.runtime.disable"}
