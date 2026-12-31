@@ -405,8 +405,8 @@ define i32 @find_last_iv_varying_cond(ptr %a, i32 %n) !prof !0 {
 ; VF1IC2:  [[PRED_LOAD_CONTINUE5]]:
 ; VF1IC2:    [[TMP13:%.*]] = select i1 [[TMP3]], i1 [[TMP11:%.*]], i1 false
 ; VF1IC2:    [[TMP14:%.*]] = select i1 [[TMP4]], i1 [[TMP12:%.*]], i1 false
-; VF1IC2:    [[TMP15:%.*]] = select i1 [[TMP13]], i32 [[TMP1:%.*]], i32 [[VEC_PHI:%.*]]
-; VF1IC2:    [[TMP16:%.*]] = select i1 [[TMP14]], i32 [[TMP2:%.*]], i32 [[VEC_PHI1:%.*]]
+; VF1IC2:    [[TMP15:%.*]] = select i1 [[TMP13]], i32 [[TMP1:%.*]], i32 [[VEC_PHI:%.*]], !prof [[PROF16:![0-9]+]]
+; VF1IC2:    [[TMP16:%.*]] = select i1 [[TMP14]], i32 [[TMP2:%.*]], i32 [[VEC_PHI1:%.*]], !prof [[PROF16]]
 ; VF1IC2:    br i1 [[TMP19:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP13:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:    [[RDX_SELECT:%.*]] = select i1 [[TMP20:%.*]], i32 [[RDX_MINMAX:%.*]], i32 -1
@@ -438,7 +438,7 @@ define i32 @find_last_iv_uniform_cond(i32 %x, i32 %y, i32 %n) !prof !0 {
 ; VF4:    br i1 [[MIN_ITERS_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; VF4:  [[VECTOR_PH]]:
 ; VF4:  [[VECTOR_BODY:.*]]:
-; VF4:    [[TMP2:%.*]] = select i1 [[TMP1:%.*]], <4 x i32> [[VEC_IND:%.*]], <4 x i32> [[VEC_PHI:%.*]]
+; VF4:    [[TMP2:%.*]] = select i1 [[TMP1:%.*]], <4 x i32> [[VEC_IND:%.*]], <4 x i32> [[VEC_PHI:%.*]], !prof [[PROF23:![0-9]+]]
 ; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP19:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:    [[RDX_SELECT:%.*]] = select i1 [[TMP7:%.*]], i32 [[TMP5:%.*]], i32 -1
@@ -456,8 +456,8 @@ define i32 @find_last_iv_uniform_cond(i32 %x, i32 %y, i32 %n) !prof !0 {
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
 ; VF1IC2:    [[TMP6:%.*]] = select i1 [[TMP4:%.*]], i1 [[TMP1:%.*]], i1 false
 ; VF1IC2:    [[TMP7:%.*]] = select i1 [[TMP5:%.*]], i1 [[TMP1]], i1 false
-; VF1IC2:    [[TMP8:%.*]] = select i1 [[TMP6]], i32 [[TMP2:%.*]], i32 [[VEC_PHI:%.*]]
-; VF1IC2:    [[TMP9:%.*]] = select i1 [[TMP7]], i32 [[TMP3:%.*]], i32 [[VEC_PHI1:%.*]]
+; VF1IC2:    [[TMP8:%.*]] = select i1 [[TMP6]], i32 [[TMP2:%.*]], i32 [[VEC_PHI:%.*]], !prof [[PROF16]]
+; VF1IC2:    [[TMP9:%.*]] = select i1 [[TMP7]], i32 [[TMP3:%.*]], i32 [[VEC_PHI1:%.*]], !prof [[PROF16]]
 ; VF1IC2:    br i1 [[TMP12:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP14:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:    [[RDX_SELECT:%.*]] = select i1 [[TMP13:%.*]], i32 [[RDX_MINMAX:%.*]], i32 -1
@@ -487,7 +487,7 @@ define i32 @find_last_iv_expr_uniform_cond(i32 %x, i32 %y, i32 %n) !prof !0 {
 ; VF4:    br i1 [[MIN_ITERS_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; VF4:  [[VECTOR_PH]]:
 ; VF4:  [[VECTOR_BODY:.*]]:
-; VF4:    [[TMP2:%.*]] = select i1 [[TMP1:%.*]], <4 x i32> [[VEC_IND:%.*]], <4 x i32> [[VEC_PHI:%.*]]
+; VF4:    [[TMP2:%.*]] = select i1 [[TMP1:%.*]], <4 x i32> [[VEC_IND:%.*]], <4 x i32> [[VEC_PHI:%.*]], !prof [[PROF23]]
 ; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP21:![0-9]+]]
 ; VF4:  [[MIDDLE_BLOCK]]:
 ; VF4:    [[RDX_SELECT:%.*]] = select i1 [[TMP8:%.*]], i32 [[TMP6:%.*]], i32 -1
@@ -555,6 +555,7 @@ exit:
 ; VF4: [[LOOP16]] = distinct !{[[LOOP16]], [[META3]], [[META2]]}
 ; VF4: [[LOOP17]] = distinct !{[[LOOP17]], [[META2]], [[META3]]}
 ; VF4: [[LOOP18]] = distinct !{[[LOOP18]], [[META2]]}
+; VF4: [[PROF23]] = !{!"unknown", !"loop-vectorize"}
 ; VF4: [[LOOP19]] = distinct !{[[LOOP19]], [[META2]], [[META3]]}
 ; VF4: [[LOOP20]] = distinct !{[[LOOP20]], [[META3]], [[META2]]}
 ; VF4: [[LOOP21]] = distinct !{[[LOOP21]], [[META2]], [[META3]]}
@@ -574,6 +575,7 @@ exit:
 ; VF1IC2: [[LOOP10]] = distinct !{[[LOOP10]], [[META3]], [[META4]], [[META11:![0-9]+]]}
 ; VF1IC2: [[META11]] = !{!"llvm.loop.estimated_trip_count", i32 8}
 ; VF1IC2: [[LOOP12]] = distinct !{[[LOOP12]], [[META3]], [[META4]]}
+; VF1IC2: [[PROF16]] = !{!"unknown", !"loop-vectorize"}
 ; VF1IC2: [[LOOP13]] = distinct !{[[LOOP13]], [[META3]], [[META4]]}
 ; VF1IC2: [[LOOP14]] = distinct !{[[LOOP14]], [[META3]], [[META4]]}
 ; VF1IC2: [[LOOP15]] = distinct !{[[LOOP15]], [[META3]], [[META4]]}

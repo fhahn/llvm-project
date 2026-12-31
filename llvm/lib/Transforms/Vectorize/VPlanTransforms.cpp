@@ -5333,10 +5333,14 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
         SelectCond = LoopBuilder.createLogicalAnd(HeaderMask, SelectCond);
 
       if (SelectCond != Cond || IVOfExpressionToSink) {
-        NewFindLastSelect = LoopBuilder.createSelect(
+        // With a header mask, the original profile does not tell how many lanes
+        // are active.
+        // TODO: Without a header mask, keep the weights of the original select,
+        // as for other selects, swapped if the condition is negated.
+        NewFindLastSelect = LoopBuilder.createSelectWithUnknownProfile(
             SelectCond,
             IVOfExpressionToSink ? IVOfExpressionToSink : FindLastExpression,
-            PhiR, DL);
+            PhiR, "loop-vectorize", DL);
       }
     }
 
