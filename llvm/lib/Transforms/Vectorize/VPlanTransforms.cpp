@@ -1530,6 +1530,8 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
     return Builder.createOr(Y, Builder.createLogicalAnd(X, Z));
 
   // select M0, (select M1, X, Y), Y -> select (M0 && M1), X, Y
+  // In general, the weights of the original selects do not tell how often both
+  // M0 and M1 are true.
   VPValue *Mask0, *Mask1;
   if (CanCreateNewRecipe &&
       match(Def,
@@ -1537,8 +1539,9 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
                          m_OneUse(m_SelectLike(m_VPValue(Mask1), m_VPValue(X),
                                                m_VPValue(Y))),
                          m_Deferred(Y))))
-    return Builder.createSelect(Builder.createLogicalAnd(Mask0, Mask1), X, Y,
-                                Def->getDebugLoc());
+    return Builder.createSelectWithUnknownProfile(
+        Builder.createLogicalAnd(Mask0, Mask1), X, Y, "loop-vectorize",
+        Def->getDebugLoc());
 
   if (match(Def, m_Trunc(m_VPValue(Y, m_ZExtOrSExt(m_VPValue(X)))))) {
     // Don't replace a non-widened cast recipe with a widened cast.
