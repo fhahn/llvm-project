@@ -965,7 +965,10 @@ void VPlanTransforms::materializeVectorTripCount(
            "requiring scalar epilogue is not supported with fail folding");
     VPValue *IsZero =
         Builder.createICmp(CmpInst::ICMP_EQ, R, Plan.getZero(TCTy));
-    R = Builder.createSelect(IsZero, Step, R);
+    // The branch weights of the original loop do not tell how often the trip
+    // count is a multiple of the step.
+    R = Builder.createSelectWithUnknownProfile(IsZero, Step, R,
+                                               "loop-vectorize");
   }
 
   VPValue *Res =

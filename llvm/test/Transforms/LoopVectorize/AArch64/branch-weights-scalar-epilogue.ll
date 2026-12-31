@@ -18,7 +18,7 @@ define i32 @load_factor_4_with_tail_gap(i64 %n, ptr noalias %a) vscale_range(1,1
 ; CHECK:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]], !prof [[PROF1]]
 ; CHECK:  [[VECTOR_PH]]:
 ; CHECK:    [[TMP4:%.*]] = icmp eq i64 [[N_MOD_VF:%.*]], 0
-; CHECK:    [[TMP5:%.*]] = select i1 [[TMP4]], i64 [[TMP1]], i64 [[N_MOD_VF]]
+; CHECK:    [[TMP5:%.*]] = select i1 [[TMP4]], i64 [[TMP1]], i64 [[N_MOD_VF]], !prof [[PROF13:![0-9]+]]
 ; CHECK:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:  [[VECTOR_BODY]]:
 ; CHECK:    [[TMP45:%.*]] = icmp eq i64 [[INDEX_NEXT:%.*]], [[N_VEC:%.*]]
@@ -30,7 +30,7 @@ define i32 @load_factor_4_with_tail_gap(i64 %n, ptr noalias %a) vscale_range(1,1
 ; CHECK:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF7:![0-9]+]]
 ; CHECK:  [[VEC_EPILOG_PH]]:
 ; CHECK:    [[TMP48:%.*]] = icmp eq i64 [[TMP47:%.*]], 0
-; CHECK:    [[TMP46:%.*]] = select i1 [[TMP48]], i64 4, i64 [[TMP47]]
+; CHECK:    [[TMP46:%.*]] = select i1 [[TMP48]], i64 4, i64 [[TMP47]], !prof [[PROF13]]
 ; CHECK:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK:  [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK:    [[TMP55:%.*]] = icmp eq i64 [[INDEX_NEXT20:%.*]], [[N_VEC13:%.*]]
@@ -74,6 +74,7 @@ exit:
 ;.
 ; CHECK: [[PROF0]] = !{!"function_entry_count", i64 13}
 ; CHECK: [[PROF1]] = !{!"branch_weights", i32 1, i32 127}
+; CHECK: [[PROF13]] = !{!"unknown", !"loop-vectorize"}
 ; CHECK: [[PROF2]] = !{!"branch_weights", i32 1, i32 63}
 ; CHECK: [[LOOP3]] = distinct !{[[LOOP3]], [[META4:![0-9]+]], [[META5:![0-9]+]], [[META6:![0-9]+]]}
 ; CHECK: [[META4]] = !{!"llvm.loop.isvectorized", i32 1}
