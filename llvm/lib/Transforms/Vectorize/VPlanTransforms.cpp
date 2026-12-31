@@ -927,11 +927,20 @@ getOptimizableIVOf(VPValue *VPV, PredicatedScalarEvolution &PSE) {
     return nullptr;
 
   auto IsWideIVInc = [&]() {
-    auto &ID = WideIV->getInductionDescriptor();
-
     // Check if VPV increments the induction by the induction step.
     VPValue *IVStep = WideIV->getStepValue();
-    switch (ID.getInductionOpcode()) {
+    auto *IntOrFpIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(WideIV);
+    if (!IntOrFpIV) {
+      // The pointer induction step is in bytes, so only an i8 GEP of the IV
+      // by the step is an increment.
+      Type *SrcElemTy;
+      ArrayRef<VPValue *> Ops;
+      return match(VPV, m_GetElementPtr(SrcElemTy, Ops)) &&
+             SrcElemTy->isIntegerTy(8) && Ops.size() == 2 && Ops[0] == WideIV &&
+             Ops[1] == IVStep;
+    }
+
+    switch (IntOrFpIV->getInductionDescriptor().getInductionOpcode()) {
     case Instruction::Add:
       return match(VPV, m_c_Add(m_Specific(WideIV), m_Specific(IVStep)));
     case Instruction::FAdd:
@@ -952,20 +961,27 @@ getOptimizableIVOf(VPValue *VPV, PredicatedScalarEvolution &PSE) {
              !isa<SCEVCouldNotCompute>(StepSCEV) &&
              IVStepSCEV == SE.getNegativeSCEV(StepSCEV);
     }
-    default: {
-      // The pointer induction step is in bytes, so only an i8 GEP of the IV
-      // by the step is an increment.
-      Type *SrcElemTy;
-      ArrayRef<VPValue *> Ops;
-      return ID.getKind() == InductionDescriptor::IK_PtrInduction &&
-             match(VPV, m_GetElementPtr(SrcElemTy, Ops)) &&
-             SrcElemTy->isIntegerTy(8) && Ops.size() == 2 &&
-             Ops[0] == WideIV && Ops[1] == IVStep;
-    }
+    default:
+      return false;
     }
     llvm_unreachable("should have been covered by switch above");
   };
   return IsWideIVInc() ? WideIV : nullptr;
+}
+
+/// Create a VPDerivedIVRecipe computing the value of \p WideIV at \p Index.
+static VPDerivedIVRecipe *createDerivedIVFor(VPWidenInductionRecipe *WideIV,
+                                             VPValue *Index,
+                                             VPBuilder &Builder) {
+  auto Kind = InductionDescriptor::IK_PtrInduction;
+  FPMathOperator *FPBinOp = nullptr;
+  if (auto *IntOrFpIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(WideIV)) {
+    const InductionDescriptor &ID = IntOrFpIV->getInductionDescriptor();
+    Kind = ID.getKind();
+    FPBinOp = dyn_cast_if_present<FPMathOperator>(ID.getInductionBinOp());
+  }
+  return Builder.createDerivedIV(Kind, FPBinOp, WideIV->getStartValue(), Index,
+                                 WideIV->getStepValue());
 }
 
 /// Attempts to optimize the induction variable exit values for users in the
@@ -1002,14 +1018,8 @@ static VPValue *optimizeEarlyExitInductionUser(VPlan &Plan, VPValue *Op,
     EndValue = B.createAdd(EndValue, One, DL);
   }
 
-  if (!match(WideIV, m_CanonicalWidenIV())) {
-    const InductionDescriptor &ID = WideIV->getInductionDescriptor();
-    VPValue *Start = WideIV->getStartValue();
-    VPValue *Step = WideIV->getStepValue();
-    EndValue = B.createDerivedIV(
-        ID.getKind(), dyn_cast_or_null<FPMathOperator>(ID.getInductionBinOp()),
-        Start, EndValue, Step);
-  }
+  if (!match(WideIV, m_CanonicalWidenIV()))
+    EndValue = createDerivedIVFor(WideIV, EndValue, B);
 
   return EndValue;
 }
@@ -1025,15 +1035,9 @@ static VPValue *tryToComputeEndValueForInduction(VPWidenInductionRecipe *WideIV,
   if (WideIntOrFp && WideIntOrFp->isTruncated())
     return nullptr;
 
-  VPValue *Start = WideIV->getStartValue();
-  VPValue *Step = WideIV->getStepValue();
-  const InductionDescriptor &ID = WideIV->getInductionDescriptor();
   VPValue *EndValue = VectorTC;
-  if (!match(WideIV, m_CanonicalWidenIV())) {
-    EndValue = VectorPHBuilder.createDerivedIV(
-        ID.getKind(), dyn_cast_or_null<FPMathOperator>(ID.getInductionBinOp()),
-        Start, VectorTC, Step);
-  }
+  if (!match(WideIV, m_CanonicalWidenIV()))
+    EndValue = createDerivedIVFor(WideIV, VectorTC, VectorPHBuilder);
 
   // EndValue is derived from the vector trip count (which has the same type as
   // the widest induction) and thus may be wider than the induction here.
@@ -1086,7 +1090,8 @@ optimizeLatchExitInductionUser(VPlan &Plan, VPValue *Op,
                           DebugLoc::getUnknown(), "ind.escape");
   }
   if (ScalarTy->isFloatingPointTy()) {
-    const auto &ID = WideIV->getInductionDescriptor();
+    const auto &ID =
+        cast<VPWidenIntOrFpInductionRecipe>(WideIV)->getInductionDescriptor();
     return B.createNaryOp(
         ID.getInductionBinOp()->getOpcode() == Instruction::FAdd
             ? Instruction::FSub

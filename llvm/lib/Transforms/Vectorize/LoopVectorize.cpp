@@ -6195,7 +6195,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
     return nullptr;
   }
 
-  // Add surviving induction predicates to PSE and check constraints.
+  // Check constraints on the SCEV predicates, including those of inductions.
   bool ForceVectorization =
       Config.getHints().getForce() == LoopVectorizeHints::FK_Enabled;
   bool OptForSize = !ForceVectorization &&
@@ -6203,8 +6203,8 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
   unsigned SCEVCheckThreshold = ForceVectorization
                                     ? Opts.pragma_vectorize_scev_check_threshold
                                     : Opts.vectorize_scev_check_threshold;
-  if (!RUN_VPLAN_PASS(VPlanTransforms::finalizeSCEVPredicates, *VPlan0, PSE,
-                      OptForSize, SCEVCheckThreshold, ORE, OrigLoop))
+  if (!VPlanTransforms::finalizeSCEVPredicates(
+          PSE, OptForSize, SCEVCheckThreshold, ORE, OrigLoop))
     return nullptr;
 
   // If we're vectorizing a loop with an uncountable exit, make sure that the

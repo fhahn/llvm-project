@@ -2508,15 +2508,12 @@ public:
 
 /// Base class for widened induction (VPWidenIntOrFpInductionRecipe and
 /// VPWidenPointerInductionRecipe), providing shared functionality, including
-/// retrieving the step value, induction descriptor and original phi node.
+/// retrieving the step value and original phi node.
 class VPWidenInductionRecipe : public VPHeaderPHIRecipe {
-  InductionDescriptor IndDesc;
-
 public:
   VPWidenInductionRecipe(VPRecipeTy Kind, PHINode *IV, VPValue *Start,
-                         VPValue *Step, const InductionDescriptor &IndDesc,
-                         Type *ResultTy, DebugLoc DL)
-      : VPHeaderPHIRecipe(Kind, IV, Start, ResultTy, DL), IndDesc(IndDesc) {
+                         VPValue *Step, Type *ResultTy, DebugLoc DL)
+      : VPHeaderPHIRecipe(Kind, IV, Start, ResultTy, DL) {
     addOperand(Step);
   }
 
@@ -2565,14 +2562,6 @@ public:
     return cast_if_present<PHINode>(getUnderlyingValue());
   }
 
-  /// Returns the induction descriptor for the recipe.
-  const InductionDescriptor &getInductionDescriptor() const { return IndDesc; }
-
-  /// Returns the SCEV predicates associated with this induction.
-  ArrayRef<const SCEVPredicate *> getNoWrapPredicates() const {
-    return IndDesc.getNoWrapPredicates();
-  }
-
   VPValue *getBackedgeValue() override {
     // TODO: All operands of base recipe must exist and be at same index in
     // derived recipe.
@@ -2596,6 +2585,8 @@ public:
 /// converted to concrete recipes before executing.
 class VPWidenIntOrFpInductionRecipe : public VPWidenInductionRecipe,
                                       public VPIRFlags {
+  InductionDescriptor IndDesc;
+
   // If this recipe is unrolled it will have 2 additional operands.
   bool isUnrolled() const { return getNumOperands() == 5; }
 
@@ -2604,9 +2595,8 @@ public:
                                 VPValue *VF, const InductionDescriptor &IndDesc,
                                 const VPIRFlags &Flags, DebugLoc DL)
       : VPWidenInductionRecipe(VPRecipeBase::VPWidenIntOrFpInductionSC, IV,
-                               Start, Step, IndDesc, Start->getScalarType(),
-                               DL),
-        VPIRFlags(Flags) {
+                               Start, Step, Start->getScalarType(), DL),
+        VPIRFlags(Flags), IndDesc(IndDesc) {
     addOperand(VF);
   }
 
@@ -2615,8 +2605,8 @@ public:
                                 Type *ResultTy, const VPIRFlags &Flags,
                                 DebugLoc DL)
       : VPWidenInductionRecipe(VPRecipeBase::VPWidenIntOrFpInductionSC, IV,
-                               Start, Step, IndDesc, ResultTy, DL),
-        VPIRFlags(Flags) {
+                               Start, Step, ResultTy, DL),
+        VPIRFlags(Flags), IndDesc(IndDesc) {
     addOperand(VF);
   }
 
@@ -2629,6 +2619,9 @@ public:
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenIntOrFpInductionSC)
+
+  /// Returns the induction descriptor for the recipe.
+  const InductionDescriptor &getInductionDescriptor() const { return IndDesc; }
 
   void execute(VPTransformState &State) override {
     llvm_unreachable("cannot execute this recipe, should be expanded via "
@@ -2684,11 +2677,9 @@ public:
   /// Start and the number of elements unrolled \p NumUnrolledElems, typically
   /// VF*UF.
   VPWidenPointerInductionRecipe(PHINode *Phi, VPValue *Start, VPValue *Step,
-                                VPValue *NumUnrolledElems,
-                                const InductionDescriptor &IndDesc, DebugLoc DL)
+                                VPValue *NumUnrolledElems, DebugLoc DL)
       : VPWidenInductionRecipe(VPRecipeBase::VPWidenPointerInductionSC, Phi,
-                               Start, Step, IndDesc, Start->getScalarType(),
-                               DL) {
+                               Start, Step, Start->getScalarType(), DL) {
     addOperand(NumUnrolledElems);
   }
 
@@ -2697,7 +2688,7 @@ public:
   VPWidenPointerInductionRecipe *clone() override {
     return new VPWidenPointerInductionRecipe(
         cast<PHINode>(getUnderlyingInstr()), getOperand(0), getOperand(1),
-        getOperand(2), getInductionDescriptor(), getDebugLoc());
+        getOperand(2), getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenPointerInductionSC)

@@ -634,7 +634,8 @@ void VPlanTransforms::recordExecutionFrequencies(VPlan &Plan) {
 }
 
 /// Creates a VPWidenIntOrFpInductionRecipe or VPWidenPointerInductionRecipe
-/// for \p Phi based on \p IndDesc.
+/// for \p Phi based on \p IndDesc, and adds the predicates it requires to \p
+/// PSE.
 static VPHeaderPHIRecipe *
 createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
                            const InductionDescriptor &IndDesc, VPlan &Plan,
@@ -649,6 +650,8 @@ createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
                vputils::getSCEVExprForVPValue(Start, PSE))) &&
          "Start VPValue must match IndDesc's start value");
 
+  PSE.addPredicates(IndDesc.getNoWrapPredicates());
+
   VPValue *Step =
       vputils::getOrCreateVPValueForSCEVExpr(Plan, IndDesc.getStep());
 
@@ -662,7 +665,7 @@ createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
   // incorrect outside the loop.
   auto ReplaceExtractsWithExitingIVValueIfPossible = [&](VPWidenInductionRecipe
                                                              *WideIV) {
-    bool IsPredicated = !WideIV->getNoWrapPredicates().empty();
+    bool IsPredicated = !IndDesc.getNoWrapPredicates().empty();
     for (VPUser *U : to_vector(BackedgeVal->users())) {
       if (!match(U, m_ExtractLastPart(m_VPValue())))
         continue;
@@ -692,8 +695,8 @@ createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
   };
 
   if (IndDesc.getKind() == InductionDescriptor::IK_PtrInduction) {
-    auto *WideIV = new VPWidenPointerInductionRecipe(
-        Phi, Start, Step, &Plan.getVFxUF(), IndDesc, DL);
+    auto *WideIV = new VPWidenPointerInductionRecipe(Phi, Start, Step,
+                                                     &Plan.getVFxUF(), DL);
     ReplaceExtractsWithExitingIVValueIfPossible(WideIV);
     return WideIV;
   }
@@ -1018,24 +1021,11 @@ bool VPlanTransforms::createHeaderPhiRecipes(
   return true;
 }
 
-bool VPlanTransforms::finalizeSCEVPredicates(VPlan &Plan,
-                                             PredicatedScalarEvolution &PSE,
+bool VPlanTransforms::finalizeSCEVPredicates(PredicatedScalarEvolution &PSE,
                                              bool OptForSize,
                                              unsigned SCEVCheckThreshold,
                                              OptimizationRemarkEmitter *ORE,
                                              Loop *TheLoop) {
-  // Collect which wide IVs have predicates and add them to PSE.
-  auto [HeaderVPBB, _] = VPBlockUtils::getPlainCFGHeaderAndLatch(Plan);
-  SmallPtrSet<VPWidenInductionRecipe *, 4> PredicatedIVs;
-  for (VPWidenInductionRecipe &WideIV :
-       make_isa_range<VPWidenInductionRecipe>(HeaderVPBB->phis())) {
-    if (WideIV.getNoWrapPredicates().empty())
-      continue;
-    PredicatedIVs.insert(&WideIV);
-    for (const auto *P : WideIV.getNoWrapPredicates())
-      PSE.addPredicate(*P);
-  }
-
   unsigned TotalComplexity = PSE.getPredicate().getComplexity();
   if (TotalComplexity && OptForSize) {
     LLVM_DEBUG(

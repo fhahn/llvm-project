@@ -463,9 +463,6 @@ static void expandVPWidenPointerInduction(VPWidenPointerInductionRecipe *R) {
   VPValue *Step = freezeStep(R->getStepValue(), *Plan);
   VPValue *VF = R->getVFValue();
 
-  assert(R->getInductionDescriptor().getKind() ==
-             InductionDescriptor::IK_PtrInduction &&
-         "Not a pointer induction according to InductionDescriptor!");
   assert(R->getScalarType()->isPointerTy() && "Unexpected type.");
   assert(!R->onlyScalarsGenerated(Plan->hasScalableVF()) &&
          "Recipe should have been replaced");
