@@ -370,6 +370,128 @@ exit:
   ret i32 %res.next
 }
 
+; Nested selects are combined to a single select on both conditions.
+define void @nested_selects(ptr %a, i64 %n) !prof !0 {
+; VF4-LABEL: define void @nested_selects(
+; VF4-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) !prof [[PROF0]] {
+; VF4:  [[ENTRY:.*:]]
+; VF4:    br i1 [[MIN_ITERS_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; VF4:  [[VECTOR_PH]]:
+; VF4:  [[VECTOR_BODY:.*]]:
+; VF4:    [[TMP4:%.*]] = select <4 x i1> [[TMP3:%.*]], <4 x i1> [[TMP2:%.*]], <4 x i1> zeroinitializer
+; VF4:    [[TMP5:%.*]] = select <4 x i1> [[TMP4]], <4 x i32> [[WIDE_LOAD:%.*]], <4 x i32> zeroinitializer
+; VF4:    br i1 [[TMP6:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP17:![0-9]+]]
+; VF4:  [[MIDDLE_BLOCK]]:
+; VF4:    br i1 [[CMP_N:%.*]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; VF4:  [[SCALAR_PH]]:
+; VF4:  [[LOOP:.*]]:
+; VF4:    [[SEL_1:%.*]] = select i1 [[C_1:%.*]], i32 [[L:%.*]], i32 0, !prof [[PROF4]]
+; VF4:    [[SEL_2:%.*]] = select i1 [[C_2:%.*]], i32 [[SEL_1]], i32 0, !prof [[PROF4]]
+; VF4:    br i1 [[EC:%.*]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP18:![0-9]+]]
+; VF4:  [[EXIT]]:
+;
+; VF1IC2-LABEL: define void @nested_selects(
+; VF1IC2-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) !prof [[PROF0]] {
+; VF1IC2:  [[ENTRY:.*:]]
+; VF1IC2:  [[VECTOR_PH:.*:]]
+; VF1IC2:  [[VECTOR_BODY:.*]]:
+; VF1IC2:    br i1 [[TMP2:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; VF1IC2:  [[PRED_LOAD_IF]]:
+; VF1IC2:  [[PRED_LOAD_CONTINUE]]:
+; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
+; VF1IC2:  [[PRED_LOAD_IF1]]:
+; VF1IC2:  [[PRED_LOAD_CONTINUE2]]:
+; VF1IC2:    [[TMP14:%.*]] = select i1 [[TMP12:%.*]], i1 [[TMP10:%.*]], i1 false
+; VF1IC2:    [[TMP15:%.*]] = select i1 [[TMP13:%.*]], i1 [[TMP11:%.*]], i1 false
+; VF1IC2:    [[TMP16:%.*]] = select i1 [[TMP14]], i32 [[TMP7:%.*]], i32 0
+; VF1IC2:    [[TMP17:%.*]] = select i1 [[TMP15]], i32 [[TMP9:%.*]], i32 0
+; VF1IC2:    br i1 [[TMP2]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; VF1IC2:  [[PRED_STORE_IF]]:
+; VF1IC2:  [[PRED_STORE_CONTINUE]]:
+; VF1IC2:    br i1 [[TMP3]], label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
+; VF1IC2:  [[PRED_STORE_IF3]]:
+; VF1IC2:  [[PRED_STORE_CONTINUE4]]:
+; VF1IC2:    br i1 [[TMP18:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP13:![0-9]+]]
+; VF1IC2:  [[MIDDLE_BLOCK]]:
+; VF1IC2:  [[EXIT:.*:]]
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep = getelementptr inbounds i32, ptr %a, i64 %iv
+  %l = load i32, ptr %gep, align 4
+  %c.1 = icmp sgt i32 %l, 0
+  %sel.1 = select i1 %c.1, i32 %l, i32 0, !prof !1
+  %c.2 = icmp slt i32 %l, 100
+  %sel.2 = select i1 %c.2, i32 %sel.1, i32 0, !prof !1
+  store i32 %sel.2, ptr %gep, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; With VF1IC2, the select is combined with a select on the header mask.
+define i64 @find_last_iv_tail_folded(ptr %a, i64 %n) !prof !0 {
+; VF4-LABEL: define i64 @find_last_iv_tail_folded(
+; VF4-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) !prof [[PROF0]] {
+; VF4:  [[ENTRY:.*:]]
+; VF4:    br i1 [[MIN_ITERS_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; VF4:  [[VECTOR_PH]]:
+; VF4:  [[VECTOR_BODY:.*]]:
+; VF4:    [[TMP3:%.*]] = select <4 x i1> [[TMP2:%.*]], <4 x i64> [[VEC_IND:%.*]], <4 x i64> [[VEC_PHI:%.*]]
+; VF4:    br i1 [[TMP4:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP19:![0-9]+]]
+; VF4:  [[MIDDLE_BLOCK]]:
+; VF4:    [[TMP7:%.*]] = select i1 [[TMP6:%.*]], i64 [[TMP5:%.*]], i64 -1
+; VF4:    br i1 [[CMP_N:%.*]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; VF4:  [[SCALAR_PH]]:
+; VF4:  [[LOOP:.*]]:
+; VF4:    [[RES_NEXT:%.*]] = select i1 [[C:%.*]], i64 [[IV:%.*]], i64 [[RES:%.*]], !prof [[PROF4]]
+; VF4:    br i1 [[EC:%.*]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP20:![0-9]+]]
+; VF4:  [[EXIT]]:
+;
+; VF1IC2-LABEL: define i64 @find_last_iv_tail_folded(
+; VF1IC2-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) !prof [[PROF0]] {
+; VF1IC2:  [[ENTRY:.*:]]
+; VF1IC2:  [[VECTOR_PH:.*:]]
+; VF1IC2:  [[VECTOR_BODY:.*]]:
+; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; VF1IC2:  [[PRED_LOAD_IF]]:
+; VF1IC2:  [[PRED_LOAD_CONTINUE]]:
+; VF1IC2:    br i1 [[TMP4:%.*]], label %[[PRED_LOAD_IF2:.*]], label %[[PRED_LOAD_CONTINUE3:.*]]
+; VF1IC2:  [[PRED_LOAD_IF2]]:
+; VF1IC2:  [[PRED_LOAD_CONTINUE3]]:
+; VF1IC2:    [[TMP13:%.*]] = select i1 [[TMP3]], i1 [[TMP11:%.*]], i1 false
+; VF1IC2:    [[TMP14:%.*]] = select i1 [[TMP4]], i1 [[TMP12:%.*]], i1 false
+; VF1IC2:    [[TMP15:%.*]] = select i1 [[TMP13]], i64 [[TMP1:%.*]], i64 [[VEC_PHI:%.*]]
+; VF1IC2:    [[TMP16:%.*]] = select i1 [[TMP14]], i64 [[TMP2:%.*]], i64 [[VEC_PHI1:%.*]]
+; VF1IC2:    br i1 [[TMP17:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP14:![0-9]+]]
+; VF1IC2:  [[MIDDLE_BLOCK]]:
+; VF1IC2:    [[TMP19:%.*]] = select i1 [[TMP18:%.*]], i64 [[RDX_MINMAX:%.*]], i64 -1
+; VF1IC2:  [[EXIT:.*:]]
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %res = phi i64 [ -1, %entry ], [ %res.next, %loop ]
+  %gep = getelementptr inbounds i32, ptr %a, i64 %iv
+  %l = load i32, ptr %gep, align 4
+  %c = icmp eq i32 %l, 42
+  %res.next = select i1 %c, i64 %iv, i64 %res, !prof !1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret i64 %res.next
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 !1 = !{!"branch_weights", i32 3, i32 5}
 ;.
@@ -391,6 +513,10 @@ exit:
 ; VF4: [[META14]] = !{!"llvm.loop.estimated_trip_count", i32 4}
 ; VF4: [[LOOP15]] = distinct !{[[LOOP15]], [[META2]], [[META3]]}
 ; VF4: [[LOOP16]] = distinct !{[[LOOP16]], [[META3]], [[META2]]}
+; VF4: [[LOOP17]] = distinct !{[[LOOP17]], [[META2]], [[META3]]}
+; VF4: [[LOOP18]] = distinct !{[[LOOP18]], [[META3]], [[META2]]}
+; VF4: [[LOOP19]] = distinct !{[[LOOP19]], [[META2]], [[META3]]}
+; VF4: [[LOOP20]] = distinct !{[[LOOP20]], [[META3]], [[META2]]}
 ;.
 ; VF1IC2: [[PROF0]] = !{!"function_entry_count", i64 1000}
 ; VF1IC2: [[PROF1]] = !{!"branch_weights", i32 3, i32 5}
@@ -406,4 +532,6 @@ exit:
 ; VF1IC2: [[LOOP10]] = distinct !{[[LOOP10]], [[META3]], [[META4]], [[META11:![0-9]+]]}
 ; VF1IC2: [[META11]] = !{!"llvm.loop.estimated_trip_count", i32 8}
 ; VF1IC2: [[LOOP12]] = distinct !{[[LOOP12]], [[META3]], [[META4]]}
+; VF1IC2: [[LOOP13]] = distinct !{[[LOOP13]], [[META3]], [[META4]]}
+; VF1IC2: [[LOOP14]] = distinct !{[[LOOP14]], [[META3]], [[META4]]}
 ;.
