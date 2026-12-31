@@ -46,9 +46,8 @@ bool onlyScalarValuesOrLanesUsed(const VPValue *Def);
 /// Expr is a SCEVConstant or SCEVUnknown, return a VPValue wrapping the live-in
 /// value. Otherwise return a VPExpandSCEVRecipe to expand \p Expr. If \p Plan's
 /// pre-header already contains a recipe expanding \p Expr, return it. If not,
-/// create a new one. \p ExpandInIR is forwarded to the VPExpandSCEVRecipe.
-VPValue *getOrCreateVPValueForSCEVExpr(VPlan &Plan, const SCEV *Expr,
-                                       bool ExpandInIR = false);
+/// create a new one. The result is available at the end of the pre-header.
+VPValue *getOrCreateVPValueForSCEVExpr(VPlan &Plan, const SCEV *Expr);
 
 /// Return the SCEV expression for \p V. Returns SCEVCouldNotCompute if no
 /// SCEV expression could be constructed.

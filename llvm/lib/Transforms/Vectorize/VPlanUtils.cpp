@@ -87,8 +87,10 @@ bool vputils::onlyScalarValuesOrLanesUsed(const VPValue *Def) {
   });
 }
 
-VPValue *vputils::getOrCreateVPValueForSCEVExpr(VPlan &Plan, const SCEV *Expr,
-                                                bool ExpandInIR) {
+/// Create a VPValue that corresponds to the expansion of \p Expr at the start
+/// of \p Plan's entry. \p ExpandInIR is forwarded to the VPExpandSCEVRecipe.
+static VPValue *createVPValueForSCEVExpr(VPlan &Plan, const SCEV *Expr,
+                                         bool ExpandInIR = false) {
   if (auto *E = dyn_cast<SCEVConstant>(Expr))
     return Plan.getOrAddLiveIn(E->getValue());
   // Skip SCEV expansion if Expr is a SCEVUnknown wrapping a non-instruction
@@ -105,6 +107,14 @@ VPValue *vputils::getOrCreateVPValueForSCEVExpr(VPlan &Plan, const SCEV *Expr,
     ++Iter;
   Expanded->insertBefore(Iter);
   return Expanded;
+}
+
+VPValue *vputils::getOrCreateVPValueForSCEVExpr(VPlan &Plan, const SCEV *Expr) {
+  for (VPExpandSCEVRecipe &ExpR :
+       make_isa_range<VPExpandSCEVRecipe>(*Plan.getEntry()))
+    if (ExpR.getSCEV() == Expr)
+      return &ExpR;
+  return createVPValueForSCEVExpr(Plan, Expr);
 }
 
 /// Returns true if \p V being poison is guaranteed to trigger UB because it
@@ -982,7 +992,7 @@ VPValue *VPSCEVExpander::tryToReuseIRValue(const SCEV *S) {
   }
   // Leave dropping flags to SCEVExpander, as the plan may be discarded.
   if (ReuseNeedsDrop)
-    return vputils::getOrCreateVPValueForSCEVExpr(Plan, S, /*ExpandInIR=*/true);
+    return createVPValueForSCEVExpr(Plan, S, /*ExpandInIR=*/true);
   return nullptr;
 }
 
@@ -1089,8 +1099,7 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
     return V;
 
   if (canExpandInIR(S))
-    return vputils::getOrCreateVPValueForSCEVExpr(Builder.getPlan(), S,
-                                                  /*ExpandInIR=*/true);
+    return createVPValueForSCEVExpr(Builder.getPlan(), S, /*ExpandInIR=*/true);
 
   switch (S->getSCEVType()) {
   case scConstant:
@@ -1191,7 +1200,7 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
                   return SE.DT.dominates(CI->getParent(), PH);
                 }))
           return Plan.getOrAddLiveIn(CI);
-        return vputils::getOrCreateVPValueForSCEVExpr(Plan, S);
+        return createVPValueForSCEVExpr(Plan, S);
       }
     }
 
@@ -1291,7 +1300,7 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
     auto m_scev_CanonicalIV = // NOLINT
         m_scev_AffineAddRec(m_scev_Zero(), m_scev_One(), m_SpecificLoop(L));
     if (!AR->isAffine() || match(AR, m_scev_CanonicalIV))
-      return vputils::getOrCreateVPValueForSCEVExpr(Plan, AR);
+      return createVPValueForSCEVExpr(Plan, AR);
 
     const SCEV *Step = AR->getStepRecurrence(SE);
     // {0,+,F} --> {0,+,1} * F
