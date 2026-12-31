@@ -18,9 +18,9 @@ define void @three_groups_shared_bounds(ptr %a, ptr %b, ptr %c, i64 %n) {
 ; CHECK-NEXT:  vector.memcheck:
 ; CHECK-NEXT:    EMIT-SCALAR vp<[[VP5:%[0-9]+]]> = call i64 @llvm.umax(ir<%n>, ir<1>)
 ; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = mul vp<[[VP5]]>, ir<4>
-; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = ptradd ir<%c>, vp<[[VP6]]>
-; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP6]]>
-; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP6]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP7:%[0-9]+]]> = ptradd ir<%c>, vp<[[VP6]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP8:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP6]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP9:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP6]]>
 ; CHECK-NEXT:    EMIT vp<%bound0> = icmp ult ir<%c>, vp<[[VP8]]>
 ; CHECK-NEXT:    EMIT vp<%bound1> = icmp ult ir<%a>, vp<[[VP7]]>
 ; CHECK-NEXT:    EMIT vp<%found.conflict> = and vp<%bound0>, vp<%bound1>
@@ -81,17 +81,17 @@ define void @ptr_minmax_bounds(ptr %a, ptr %b, i64 %n, i64 %s, i64 %t) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.memcheck:
 ; CHECK-NEXT:    EMIT vp<[[VP4:%[0-9]+]]> = mul ir<%n>, ir<4>
-; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP4]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP5:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP4]]>
 ; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = add ir<%n>, ir<-1>
 ; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = mul ir<%t>, ir<%s>
 ; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = mul vp<[[VP7]]>, vp<[[VP6]]>
 ; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = mul vp<[[VP8]]>, ir<4>
-; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP9]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP10:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP9]]>
 ; CHECK-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = icmp ult ir<%a>, vp<[[VP10]]>
 ; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = select vp<[[VP11]]>, ir<%a>, vp<[[VP10]]>
 ; CHECK-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = icmp ugt ir<%a>, vp<[[VP10]]>
 ; CHECK-NEXT:    EMIT vp<[[VP14:%[0-9]+]]> = select vp<[[VP13]]>, ir<%a>, vp<[[VP10]]>
-; CHECK-NEXT:    EMIT vp<[[VP15:%[0-9]+]]> = ptradd vp<[[VP14]]>, ir<4>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP15:%[0-9]+]]> = ptradd vp<[[VP14]]>, ir<4>
 ; CHECK-NEXT:    EMIT vp<%bound0> = icmp ult ir<%b>, vp<[[VP15]]>
 ; CHECK-NEXT:    EMIT vp<%bound1> = icmp ult vp<[[VP12]]>, vp<[[VP5]]>
 ; CHECK-NEXT:    EMIT vp<%found.conflict> = and vp<%bound0>, vp<%bound1>
@@ -217,14 +217,14 @@ define void @bound_is_addrec_of_sibling_loop(ptr %a, ptr %b, i64 %n, i64 %d, i1 
 ; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = mul vp<[[VP7]]>, ir<4>
 ; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = mul ir<%iv.1.lcssa>, ir<4>
 ; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = add vp<[[VP8]]>, vp<[[VP9]]>
-; CHECK-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP10]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP11:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP10]]>
 ; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = mul ir<%n>, ir<4>
 ; CHECK-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = add vp<[[VP12]]>, vp<[[VP8]]>
 ; CHECK-NEXT:    EMIT vp<[[VP14:%[0-9]+]]> = add vp<[[VP13]]>, vp<[[VP9]]>
-; CHECK-NEXT:    EMIT vp<[[VP15:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP14]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP15:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP14]]>
 ; CHECK-NEXT:    EMIT vp<[[VP16:%[0-9]+]]> = mul ir<%n>, ir<8>
 ; CHECK-NEXT:    EMIT vp<[[VP17:%[0-9]+]]> = add vp<[[VP16]]>, ir<-4>
-; CHECK-NEXT:    EMIT vp<[[VP18:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP17]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP18:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP17]]>
 ; CHECK-NEXT:    EMIT vp<%bound0> = icmp ult vp<[[VP11]]>, vp<[[VP18]]>
 ; CHECK-NEXT:    EMIT vp<%bound1> = icmp ult ir<%a>, vp<[[VP15]]>
 ; CHECK-NEXT:    EMIT vp<%found.conflict> = and vp<%bound0>, vp<%bound1>
@@ -296,14 +296,14 @@ define void @bound_is_addrec_of_sibling_loop_non_unit_step(ptr %a, ptr %b, i64 %
 ; CHECK-NEXT:  vector.memcheck:
 ; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = mul vp<[[VP3]]>, ir<12>
 ; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = add ir<20>, vp<[[VP5]]>
-; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP6]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP7:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP6]]>
 ; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = mul ir<%n>, ir<4>
 ; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = add vp<[[VP8]]>, ir<20>
 ; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = add vp<[[VP9]]>, vp<[[VP5]]>
-; CHECK-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP10]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP11:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP10]]>
 ; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = mul ir<%n>, ir<8>
 ; CHECK-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = add vp<[[VP12]]>, ir<-4>
-; CHECK-NEXT:    EMIT vp<[[VP14:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP13]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP14:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP13]]>
 ; CHECK-NEXT:    EMIT vp<%bound0> = icmp ult vp<[[VP7]]>, vp<[[VP14]]>
 ; CHECK-NEXT:    EMIT vp<%bound1> = icmp ult ir<%a>, vp<[[VP11]]>
 ; CHECK-NEXT:    EMIT vp<%found.conflict> = and vp<%bound0>, vp<%bound1>
@@ -369,10 +369,10 @@ define void @bound_is_ptr_iv_of_sibling_loop(ptr %a, ptr %b, i64 %n, i64 %m) {
 ; CHECK-NEXT:    EMIT-SCALAR vp<[[VP7:%[0-9]+]]> = ptrtoaddr ir<%ptr.iv.lcssa> to i64
 ; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = add vp<[[VP7]]>, vp<[[VP6]]>
 ; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = add vp<[[VP5]]>, vp<[[VP8]]>
-; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP9]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP10:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP9]]>
 ; CHECK-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = mul ir<%n>, ir<8>
 ; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = add vp<[[VP11]]>, ir<-4>
-; CHECK-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP12]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP13:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP12]]>
 ; CHECK-NEXT:    EMIT vp<%bound0> = icmp ult ir<%ptr.iv.lcssa>, vp<[[VP13]]>
 ; CHECK-NEXT:    EMIT vp<%bound1> = icmp ult ir<%a>, vp<[[VP10]]>
 ; CHECK-NEXT:    EMIT vp<%found.conflict> = and vp<%bound0>, vp<%bound1>
@@ -434,17 +434,17 @@ define void @bound_is_offset_ptr_iv_of_sibling_loop(ptr %a, ptr %b, i64 %n, i64 
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.memcheck
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.memcheck:
-; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = ptradd ir<%ptr.iv.lcssa>, ir<8>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP5:%[0-9]+]]> = ptradd ir<%ptr.iv.lcssa>, ir<8>
 ; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = mul ir<%n>, ir<4>
 ; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = add vp<[[VP6]]>, ir<8>
 ; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = mul vp<[[VP3]]>, ir<-1>
 ; CHECK-NEXT:    EMIT-SCALAR vp<[[VP9:%[0-9]+]]> = ptrtoaddr ir<%ptr.iv.lcssa> to i64
 ; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = add vp<[[VP9]]>, vp<[[VP8]]>
 ; CHECK-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = add vp<[[VP7]]>, vp<[[VP10]]>
-; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP11]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP12:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP11]]>
 ; CHECK-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = mul ir<%n>, ir<8>
 ; CHECK-NEXT:    EMIT vp<[[VP14:%[0-9]+]]> = add vp<[[VP13]]>, ir<-4>
-; CHECK-NEXT:    EMIT vp<[[VP15:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP14]]>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP15:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP14]]>
 ; CHECK-NEXT:    EMIT vp<%bound0> = icmp ult vp<[[VP5]]>, vp<[[VP15]]>
 ; CHECK-NEXT:    EMIT vp<%bound1> = icmp ult ir<%a>, vp<[[VP12]]>
 ; CHECK-NEXT:    EMIT vp<%found.conflict> = and vp<%bound0>, vp<%bound1>

@@ -1031,7 +1031,9 @@ VPValue *VPSCEVExpander::expandAsPtrAdd(const SCEVNAryExpr *S) {
                                 : GEPNoWrapFlags::none();
   VPValue *BaseV = expand(Base);
   VPValue *OffsetV = expand(Offset);
-  return Builder.createNoWrapPtrAdd(BaseV, OffsetV, GEPFlags, DL);
+  assert(vputils::isSingleScalar(BaseV) && vputils::isSingleScalar(OffsetV) &&
+         "base and offset must be single scalars");
+  return Builder.createScalarPtrAdd(BaseV, OffsetV, GEPFlags, DL);
 }
 
 VPValue *VPSCEVExpander::expandAddOps(ArrayRef<const SCEV *> Operands,
@@ -1286,7 +1288,8 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
       VPValue *BaseV = Plan.getOrAddLiveIn(LCSSAPhi);
       if (LCSSAPhi->getType()->isPointerTy()) {
         if (Ty->isPointerTy())
-          return Builder.createPtrAdd(BaseV, DiffV, DL);
+          return Builder.createScalarPtrAdd(BaseV, DiffV,
+                                            GEPNoWrapFlags::none(), DL);
         BaseV = Builder.createScalarCast(Instruction::PtrToAddr, BaseV, Ty, DL);
       }
       return Builder.createAdd(BaseV, DiffV, DL);

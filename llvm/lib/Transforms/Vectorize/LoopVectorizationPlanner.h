@@ -370,6 +370,14 @@ public:
         VPInstruction::PtrAdd, {Ptr, Offset}, GEPFlags, {}, DL, Name));
   }
 
+  /// Create a PtrAdd generating a single scalar.
+  VPInstruction *createScalarPtrAdd(VPValue *Ptr, VPValue *Offset,
+                                    GEPNoWrapFlags GEPFlags, DebugLoc DL) {
+    return tryInsertInstruction(new VPInstruction(
+        VPInstruction::PtrAdd, {Ptr, Offset}, GEPFlags, {}, DL, /*Name=*/"",
+        /*ResultTy=*/nullptr, /*Attrs=*/{}, /*GeneratesSingleScalar=*/true));
+  }
+
   VPInstruction *createWidePtrAdd(VPValue *Ptr, VPValue *Offset,
                                   DebugLoc DL = DebugLoc::getUnknown(),
                                   const Twine &Name = "") {
