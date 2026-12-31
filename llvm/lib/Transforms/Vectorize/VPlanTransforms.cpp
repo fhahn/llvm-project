@@ -2502,9 +2502,14 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
         It->second = Def;
         continue;
       }
-      // Only keep metadata present on both V and Def.
-      if (auto *MD = dyn_cast<VPIRMetadata>(V))
+      // Only keep metadata present on both V and Def, except for the profile. V
+      // is not moved, so merging Def into it does not change its profile.
+      if (auto *MD = dyn_cast<VPIRMetadata>(V)) {
+        MDNode *Prof = MD->getMetadata(LLVMContext::MD_prof);
         MD->intersect(*cast<VPIRMetadata>(Def));
+        if (Prof)
+          MD->setMetadata(LLVMContext::MD_prof, Prof);
+      }
       // Only keep flags present on both V and Def.
       if (auto *RFlags = dyn_cast<VPRecipeWithIRFlags>(V))
         RFlags->intersectFlags(*cast<VPRecipeWithIRFlags>(Def));
