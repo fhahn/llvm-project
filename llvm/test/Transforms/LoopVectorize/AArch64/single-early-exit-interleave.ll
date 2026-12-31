@@ -133,4 +133,111 @@ loop.end:
   ret i64 %retval
 }
 
+; The IV is narrower than the index type and the load is not consecutive.
+define i64 @i32_iv_non_consecutive_load() #0 {
+; CHECK-LABEL: define i64 @i32_iv_non_consecutive_load(
+; CHECK-SAME: ) #[[ATTR0]] {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P1:%.*]] = alloca [128 x [16 x i32]], align 4
+; CHECK-NEXT:    call void @init_mem(ptr [[P1]], i64 8192)
+; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.vscale.i32()
+; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw i32 [[TMP0]], 4
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 125, [[TMP1]]
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label [[SCALAR_PH:%.*]], label [[VECTOR_PH:%.*]]
+; CHECK:       vector.ph:
+; CHECK-NEXT:    [[TMP2:%.*]] = shl nuw i32 [[TMP0]], 2
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <vscale x 4 x i32> poison, i32 [[TMP2]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <vscale x 4 x i32> [[BROADCAST_SPLATINSERT]], <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
+; CHECK-NEXT:    [[N_MOD_VF:%.*]] = urem i32 125, [[TMP1]]
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 125, [[N_MOD_VF]]
+; CHECK-NEXT:    [[TMP3:%.*]] = add i32 3, [[N_VEC]]
+; CHECK-NEXT:    [[TMP4:%.*]] = call <vscale x 4 x i32> @llvm.stepvector.nxv4i32()
+; CHECK-NEXT:    [[INDUCTION:%.*]] = add <vscale x 4 x i32> splat (i32 3), [[TMP4]]
+; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
+; CHECK:       vector.body:
+; CHECK-NEXT:    [[INDEX1:%.*]] = phi i32 [ 0, [[VECTOR_PH]] ], [ [[INDEX_NEXT8:%.*]], [[VECTOR_BODY_INTERIM:%.*]] ]
+; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <vscale x 4 x i32> [ [[INDUCTION]], [[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], [[VECTOR_BODY_INTERIM]] ]
+; CHECK-NEXT:    [[STEP_ADD:%.*]] = add <vscale x 4 x i32> [[VEC_IND]], [[BROADCAST_SPLAT]]
+; CHECK-NEXT:    [[STEP_ADD_2:%.*]] = add <vscale x 4 x i32> [[STEP_ADD]], [[BROADCAST_SPLAT]]
+; CHECK-NEXT:    [[STEP_ADD_3:%.*]] = add <vscale x 4 x i32> [[STEP_ADD_2]], [[BROADCAST_SPLAT]]
+; CHECK-NEXT:    [[TMP5:%.*]] = zext <vscale x 4 x i32> [[VEC_IND]] to <vscale x 4 x i64>
+; CHECK-NEXT:    [[TMP6:%.*]] = zext <vscale x 4 x i32> [[STEP_ADD]] to <vscale x 4 x i64>
+; CHECK-NEXT:    [[TMP7:%.*]] = zext <vscale x 4 x i32> [[STEP_ADD_2]] to <vscale x 4 x i64>
+; CHECK-NEXT:    [[TMP8:%.*]] = zext <vscale x 4 x i32> [[STEP_ADD_3]] to <vscale x 4 x i64>
+; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [64 x i8], ptr [[P1]], <vscale x 4 x i64> [[TMP5]]
+; CHECK-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr inbounds [64 x i8], ptr [[P1]], <vscale x 4 x i64> [[TMP6]]
+; CHECK-NEXT:    [[WIDE_GEP3:%.*]] = getelementptr inbounds [64 x i8], ptr [[P1]], <vscale x 4 x i64> [[TMP7]]
+; CHECK-NEXT:    [[WIDE_GEP4:%.*]] = getelementptr inbounds [64 x i8], ptr [[P1]], <vscale x 4 x i64> [[TMP8]]
+; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <vscale x 4 x i32> @llvm.masked.gather.nxv4i32.nxv4p0(<vscale x 4 x ptr> align 4 [[WIDE_GEP]], <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i32> poison)
+; CHECK-NEXT:    [[WIDE_MASKED_GATHER5:%.*]] = call <vscale x 4 x i32> @llvm.masked.gather.nxv4i32.nxv4p0(<vscale x 4 x ptr> align 4 [[WIDE_GEP2]], <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i32> poison)
+; CHECK-NEXT:    [[WIDE_MASKED_GATHER6:%.*]] = call <vscale x 4 x i32> @llvm.masked.gather.nxv4i32.nxv4p0(<vscale x 4 x ptr> align 4 [[WIDE_GEP3]], <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i32> poison)
+; CHECK-NEXT:    [[WIDE_MASKED_GATHER7:%.*]] = call <vscale x 4 x i32> @llvm.masked.gather.nxv4i32.nxv4p0(<vscale x 4 x ptr> align 4 [[WIDE_GEP4]], <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i32> poison)
+; CHECK-NEXT:    [[TMP9:%.*]] = icmp ne <vscale x 4 x i32> [[WIDE_MASKED_GATHER]], zeroinitializer
+; CHECK-NEXT:    [[TMP10:%.*]] = icmp ne <vscale x 4 x i32> [[WIDE_MASKED_GATHER5]], zeroinitializer
+; CHECK-NEXT:    [[TMP11:%.*]] = icmp ne <vscale x 4 x i32> [[WIDE_MASKED_GATHER6]], zeroinitializer
+; CHECK-NEXT:    [[TMP12:%.*]] = icmp ne <vscale x 4 x i32> [[WIDE_MASKED_GATHER7]], zeroinitializer
+; CHECK-NEXT:    [[TMP13:%.*]] = freeze <vscale x 4 x i1> [[TMP9]]
+; CHECK-NEXT:    [[TMP14:%.*]] = freeze <vscale x 4 x i1> [[TMP10]]
+; CHECK-NEXT:    [[TMP15:%.*]] = freeze <vscale x 4 x i1> [[TMP11]]
+; CHECK-NEXT:    [[TMP16:%.*]] = freeze <vscale x 4 x i1> [[TMP12]]
+; CHECK-NEXT:    [[TMP17:%.*]] = or <vscale x 4 x i1> [[TMP13]], [[TMP14]]
+; CHECK-NEXT:    [[TMP18:%.*]] = or <vscale x 4 x i1> [[TMP17]], [[TMP15]]
+; CHECK-NEXT:    [[TMP19:%.*]] = or <vscale x 4 x i1> [[TMP18]], [[TMP16]]
+; CHECK-NEXT:    [[TMP20:%.*]] = call i1 @llvm.vector.reduce.or.nxv4i1(<vscale x 4 x i1> [[TMP19]])
+; CHECK-NEXT:    [[INDEX_NEXT8]] = add nuw i32 [[INDEX1]], [[TMP1]]
+; CHECK-NEXT:    [[TMP21:%.*]] = icmp eq i32 [[INDEX_NEXT8]], [[N_VEC]]
+; CHECK-NEXT:    [[VEC_IND_NEXT]] = add <vscale x 4 x i32> [[STEP_ADD_3]], [[BROADCAST_SPLAT]]
+; CHECK-NEXT:    br i1 [[TMP20]], label [[VECTOR_EARLY_EXIT:%.*]], label [[VECTOR_BODY_INTERIM]]
+; CHECK:       vector.body.interim:
+; CHECK-NEXT:    br i1 [[TMP21]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; CHECK:       middle.block:
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i32 125, [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], label [[LOOP_END:%.*]], label [[SCALAR_PH]]
+; CHECK:       vector.early.exit:
+; CHECK-NEXT:    br label [[LOOP_END]]
+; CHECK:       scalar.ph:
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ [[TMP3]], [[MIDDLE_BLOCK]] ], [ 3, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ [[INDEX_NEXT:%.*]], [[LOOP_INC:%.*]] ], [ [[BC_RESUME_VAL]], [[SCALAR_PH]] ]
+; CHECK-NEXT:    [[INDEX_EXT:%.*]] = zext i32 [[INDEX]] to i64
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [16 x i32], ptr [[P1]], i64 [[INDEX_EXT]]
+; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[LD]], 0
+; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP_INC]], label [[LOOP_END]]
+; CHECK:       loop.inc:
+; CHECK-NEXT:    [[INDEX_NEXT]] = add i32 [[INDEX]], 1
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[INDEX_NEXT]], 128
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[LOOP_END]], !llvm.loop [[LOOP5:![0-9]+]]
+; CHECK:       loop.end:
+; CHECK-NEXT:    [[RETVAL:%.*]] = phi i64 [ 1, [[LOOP]] ], [ 0, [[LOOP_INC]] ], [ 0, [[MIDDLE_BLOCK]] ], [ 1, [[VECTOR_EARLY_EXIT]] ]
+; CHECK-NEXT:    ret i64 [[RETVAL]]
+;
+entry:
+  %p1 = alloca [128 x [16 x i32]]
+  call void @init_mem(ptr %p1, i64 8192)
+  br label %loop
+
+loop:
+  %index = phi i32 [ %index.next, %loop.inc ], [ 3, %entry ]
+  %index.ext = zext i32 %index to i64
+  %arrayidx = getelementptr inbounds [16 x i32], ptr %p1, i64 %index.ext
+  %ld = load i32, ptr %arrayidx, align 4
+  %cmp = icmp eq i32 %ld, 0
+  br i1 %cmp, label %loop.inc, label %loop.end
+
+loop.inc:
+  %index.next = add i32 %index, 1
+  %exitcond = icmp ne i32 %index.next, 128
+  br i1 %exitcond, label %loop, label %loop.end, !llvm.loop !0
+
+loop.end:
+  %retval = phi i64 [ 1, %loop ], [ 0, %loop.inc ]
+  ret i64 %retval
+}
+
 attributes #0 = { "target-features"="+sve" vscale_range(1,16) }
+
+!0 = distinct !{!0, !1, !2}
+!1 = !{!"llvm.loop.vectorize.width", i32 4}
+!2 = !{!"llvm.loop.vectorize.scalable.enable"}
