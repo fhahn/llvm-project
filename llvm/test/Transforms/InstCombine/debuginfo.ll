@@ -69,11 +69,10 @@ entry:
 ; NOLOWER-NOT: alloca
 ; NOLOWER-NOT: store
 ; NOLOWER-NOT: #dbg_declare
-; Here we want to find:  call void @llvm.dbg.value(metadata i64 %o.coerce0, metadata [[VARIABLE_O]], metadata !DIExpression(DW_OP_LLVM_fragment, 0, 64))
-; NOLOWER: #dbg_value(i64 poison, {{.*}})
+; NOLOWER: #dbg_value(i64 %o.coerce0, [[VARIABLE_O:![0-9]+]], !DIExpression(DW_OP_LLVM_fragment, 0, 64), {{.*}})
 ; NOLOWER-NOT: store
 ; Here we want to find:  call void @llvm.dbg.value(metadata i64 %o.coerce1, metadata [[VARIABLE_O]], metadata !DIExpression(DW_OP_LLVM_fragment, 64, 64))
-; NOLOWER: #dbg_value(i64 poison, {{.*}})
+; NOLOWER: #dbg_value(i64 poison, [[VARIABLE_O]], !DIExpression(), {{.*}})
 ; NOLOWER-NOT: store
 ; NOLOWER: call void @tworegs_callee(i64 %o.coerce0, i64 %o.coerce1)
 

@@ -8,7 +8,7 @@ define i32 @i64_with_i32_accesses(i32 %x) !dbg !4 {
 ; CHECK-LABEL: define i32 @i64_with_i32_accesses(
 ; CHECK-SAME: i32 [[X:%.*]]) !dbg [[DBG5:![0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:      #dbg_value(i32 poison, [[META7:![0-9]+]], !DIExpression(), [[META9:![0-9]+]])
+; CHECK-NEXT:      #dbg_value(i32 [[X]], [[META7:![0-9]+]], !DIExpression(DW_OP_LLVM_fragment, 0, 32), [[META9:![0-9]+]])
 ; CHECK-NEXT:    ret i32 [[X]]
 ;
 entry:
@@ -26,13 +26,14 @@ define i32 @i64_with_i32_accesses_phi(i1 %c, i32 %x, i32 %y) !dbg !9 {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:      #dbg_value(i32 poison, [[META11:![0-9]+]], !DIExpression(), [[META12:![0-9]+]])
+; CHECK-NEXT:      #dbg_value(i32 [[X]], [[META11:![0-9]+]], !DIExpression(DW_OP_LLVM_fragment, 0, 32), [[META12:![0-9]+]])
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[ELSE]]:
-; CHECK-NEXT:      #dbg_value(i32 poison, [[META11]], !DIExpression(), [[META12]])
+; CHECK-NEXT:      #dbg_value(i32 [[Y]], [[META11]], !DIExpression(DW_OP_LLVM_fragment, 0, 32), [[META12]])
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    [[A_0:%.*]] = phi i32 [ [[X]], %[[THEN]] ], [ [[Y]], %[[ELSE]] ]
+; CHECK-NEXT:      #dbg_value(i32 [[A_0]], [[META11]], !DIExpression(DW_OP_LLVM_fragment, 0, 32), [[META12]])
 ; CHECK-NEXT:    ret i32 [[A_0]]
 ;
 entry:
@@ -58,7 +59,7 @@ define i16 @fragment_with_i16_accesses(i16 %x) !dbg !12 {
 ; CHECK-LABEL: define i16 @fragment_with_i16_accesses(
 ; CHECK-SAME: i16 [[X:%.*]]) !dbg [[DBG13:![0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:      #dbg_value(i16 poison, [[META14:![0-9]+]], !DIExpression(DW_OP_LLVM_fragment, 32, 32), [[META15:![0-9]+]])
+; CHECK-NEXT:      #dbg_value(i16 [[X]], [[META14:![0-9]+]], !DIExpression(DW_OP_LLVM_fragment, 32, 16), [[META15:![0-9]+]])
 ; CHECK-NEXT:    ret i16 [[X]]
 ;
 entry:
@@ -109,13 +110,14 @@ define i32 @i64_with_i32_accesses_dbg_assign(i1 %c, i32 %x, i32 %y) !dbg !21 {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:      #dbg_value(i32 poison, [[META23:![0-9]+]], !DIExpression(), [[META24:![0-9]+]])
+; CHECK-NEXT:      #dbg_value(i32 [[X]], [[META23:![0-9]+]], !DIExpression(DW_OP_LLVM_fragment, 0, 32), [[META24:![0-9]+]])
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[ELSE]]:
-; CHECK-NEXT:      #dbg_value(i32 poison, [[META23]], !DIExpression(), [[META24]])
+; CHECK-NEXT:      #dbg_value(i32 [[Y]], [[META23]], !DIExpression(DW_OP_LLVM_fragment, 0, 32), [[META24]])
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    [[A_0:%.*]] = phi i32 [ [[X]], %[[THEN]] ], [ [[Y]], %[[ELSE]] ]
+; CHECK-NEXT:      #dbg_value(i32 [[A_0]], [[META23]], !DIExpression(DW_OP_LLVM_fragment, 0, 32), [[META24]])
 ; CHECK-NEXT:    ret i32 [[A_0]]
 ;
 entry:

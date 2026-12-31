@@ -1685,6 +1685,38 @@ static bool valueCoversEntireFragment(Type *ValTy, DbgVariableRecord *DVR) {
   return false;
 }
 
+/// Returns an expression describing the leading bits of the variable (or
+/// fragment of the variable) described by \p DVR that are covered by a value
+/// of type \p ValTy accessed at the start of the variable, or nullptr if that
+/// is not possible.
+static DIExpression *getLeadingFragmentExpr(Type *ValTy,
+                                            DbgVariableRecord *DVR) {
+  // Only handle expressions that are empty or consist of a single fragment,
+  // for variables starting at the address.
+  DIExpression *Expr = DVR->getExpression();
+  if (Expr->getNumElements() != (Expr->isFragment() ? 3 : 0) ||
+      (DVR->isDbgAssign() && DVR->getAddressExpression()->getNumElements()))
+    return nullptr;
+
+  // Only handle values without padding bits, which occupy exactly the leading
+  // bits of the variable.
+  const DataLayout &DL = DVR->getModule()->getDataLayout();
+  TypeSize ValueSize = DL.getTypeSizeInBits(ValTy);
+  if (!ValTy->isSingleValueType() || ValueSize.isScalable() ||
+      !DL.typeSizeEqualsStoreSize(ValTy) ||
+      !DL.typeSizeEqualsStoreSize(ValTy->getScalarType()))
+    return nullptr;
+
+  std::optional<uint64_t> VarSize = Expr->getActiveBits(DVR->getVariable());
+  if (!VarSize)
+    return nullptr;
+  assert(ValueSize.getFixedValue() < *VarSize &&
+         "value must not cover the entire variable");
+  return DIExpression::createFragmentExpression(Expr, 0,
+                                                ValueSize.getFixedValue())
+      .value_or(nullptr);
+}
+
 static void insertDbgValueOrDbgVariableRecord(DIBuilder &Builder, Value *DV,
                                               DILocalVariable *DIVar,
                                               DIExpression *DIExpr,
@@ -1736,8 +1768,19 @@ void llvm::ConvertDebugDeclareToDebugValue(DbgVariableRecord *DVR,
     return;
   }
 
-  // FIXME: If storing to a part of the variable described by the dbg.declare,
-  // then we want to insert a dbg.value for the corresponding fragment.
+  // If storing to the start of the variable, insert a dbg.value for the
+  // leading fragment written by the store.
+  if (SI->getPointerOperand() == DVR->getAddress()) {
+    if (DIExpression *FragExpr = getLeadingFragmentExpr(DV->getType(), DVR)) {
+      insertDbgValueOrDbgVariableRecord(Builder, DV, DIVar, FragExpr, NewLoc,
+                                        SI->getIterator());
+      return;
+    }
+  }
+
+  // FIXME: If storing to other parts of the variable described by the
+  // dbg.declare, then we want to insert a dbg.value for the corresponding
+  // fragment.
   LLVM_DEBUG(dbgs() << "Failed to convert dbg.declare to dbg.value: " << *DVR
                     << '\n');
 
@@ -1836,17 +1879,20 @@ void llvm::ConvertDebugDeclareToDebugValue(DbgVariableRecord *DVR, PHINode *APN,
   auto *DIExpr = DVR->getExpression();
   assert(DIVar && "Missing variable");
 
+  if (!valueCoversEntireFragment(APN->getType(), DVR)) {
+    // The PHI merges values loaded from and stored to the start of the
+    // promoted alloca, so it describes the corresponding leading fragment.
+    DIExpr = getLeadingFragmentExpr(APN->getType(), DVR);
+    if (!DIExpr) {
+      LLVM_DEBUG(
+          dbgs() << "Failed to convert dbg.declare to DbgVariableRecord: "
+                 << *DVR << '\n');
+      return;
+    }
+  }
+
   if (PhiHasDebugValue(DIVar, DIExpr, APN))
     return;
-
-  if (!valueCoversEntireFragment(APN->getType(), DVR)) {
-    // FIXME: If only referring to a part of the variable described by the
-    // dbg.declare, then we want to insert a DbgVariableRecord for the
-    // corresponding fragment.
-    LLVM_DEBUG(dbgs() << "Failed to convert dbg.declare to DbgVariableRecord: "
-                      << *DVR << '\n');
-    return;
-  }
 
   BasicBlock *BB = APN->getParent();
   auto InsertionPt = BB->getFirstInsertionPt();
