@@ -2,9 +2,9 @@
 ; RUN: opt -passes=loop-vectorize -force-vector-width=4 -force-vector-interleave=1 \
 ; RUN:     -prefer-inloop-reductions -S %s | FileCheck %s
 
-define i32 @predicated_extended_reduction(ptr %src, i32 %n) {
+define i32 @predicated_extended_reduction(ptr %src, i32 %n) !prof !1 {
 ; CHECK-LABEL: define i32 @predicated_extended_reduction(
-; CHECK-SAME: ptr [[SRC:%.*]], i32 [[N:%.*]]) {
+; CHECK-SAME: ptr [[SRC:%.*]], i32 [[N:%.*]]) !prof [[PROF5:![0-9]+]] {
 ; CHECK-NEXT:  [[VECTOR_BODY:.*]]:
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[N]], 4
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
@@ -79,7 +79,9 @@ exit:
 }
 
 !0 = !{!"branch_weights", i32 3, i32 5}
+!1 = !{!"function_entry_count", i64 1000}
 ;.
+; CHECK: [[PROF5]] = !{!"function_entry_count", i64 1000}
 ; CHECK: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; CHECK: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
 ; CHECK: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
