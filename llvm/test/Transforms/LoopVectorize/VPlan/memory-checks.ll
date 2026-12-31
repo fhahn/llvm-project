@@ -418,6 +418,79 @@ exit:
   ret void
 }
 
+define void @bound_is_offset_ptr_iv_of_sibling_loop(ptr %a, ptr %b, i64 %n, i64 %m) {
+; CHECK-LABEL: VPlan for loop in 'bound_is_offset_ptr_iv_of_sibling_loop'
+; CHECK:  VPlan 'Initial VPlan for VF={4},UF>=1' {
+; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
+; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
+; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
+; CHECK-NEXT:  Live-in ir<%n> = original trip-count
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<ph.2>:
+; CHECK-NEXT:    IR   %ptr.iv.lcssa = phi ptr [ %ptr.iv, %loop.1 ]
+; CHECK-NEXT:    EMIT vp<[[VP3:%[0-9]+]]> = EXPAND SCEV (ptrtoaddr ptr %b to i64)
+; CHECK-NEXT:    EMIT vp<%min.iters.check> = icmp ult ir<%n>, ir<4>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%min.iters.check>
+; CHECK-NEXT:  Successor(s): scalar.ph, vector.memcheck
+; CHECK-EMPTY:
+; CHECK-NEXT:  vector.memcheck:
+; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = ptradd ir<%ptr.iv.lcssa>, ir<8>
+; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = mul ir<%n>, ir<4>
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = add vp<[[VP6]]>, ir<8>
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = mul vp<[[VP3]]>, ir<-1>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP9:%[0-9]+]]> = ptrtoaddr ir<%ptr.iv.lcssa> to i64
+; CHECK-NEXT:    EMIT vp<[[VP10:%[0-9]+]]> = add vp<[[VP9]]>, vp<[[VP8]]>
+; CHECK-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = add vp<[[VP7]]>, vp<[[VP10]]>
+; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = ptradd ir<%b>, vp<[[VP11]]>
+; CHECK-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = mul ir<%n>, ir<8>
+; CHECK-NEXT:    EMIT vp<[[VP14:%[0-9]+]]> = add vp<[[VP13]]>, ir<-4>
+; CHECK-NEXT:    EMIT vp<[[VP15:%[0-9]+]]> = ptradd ir<%a>, vp<[[VP14]]>
+; CHECK-NEXT:    EMIT vp<%bound0> = icmp ult vp<[[VP5]]>, vp<[[VP15]]>
+; CHECK-NEXT:    EMIT vp<%bound1> = icmp ult ir<%a>, vp<[[VP12]]>
+; CHECK-NEXT:    EMIT vp<%found.conflict> = and vp<%bound0>, vp<%bound1>
+; CHECK-NEXT:    EMIT vp<%conflict.rdx> = or ir<false>, vp<%found.conflict>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%conflict.rdx>
+; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  vector.ph:
+; CHECK-NEXT:  Successor(s): vector loop
+; CHECK-EMPTY:
+; CHECK-NEXT:  <x1> vector loop: {
+; CHECK-NEXT:  vp<[[VP17:%[0-9]+]]> = CANONICAL-IV
+; CHECK-EMPTY:
+; CHECK-NEXT:    vector.body:
+;
+entry:
+  br label %loop.1
+
+loop.1:
+  %ptr.iv = phi ptr [ %b, %entry ], [ %ptr.iv.next, %loop.1 ]
+  %iv.1 = phi i64 [ 0, %entry ], [ %iv.1.next, %loop.1 ]
+  call void @use(i64 %iv.1)
+  %ptr.iv.next = getelementptr inbounds i8, ptr %ptr.iv, i64 12
+  %iv.1.next = add nuw i64 %iv.1, 1
+  %ec.1 = icmp ugt i64 %iv.1, %m
+  br i1 %ec.1, label %ph.2, label %loop.1
+
+ph.2:
+  br label %loop.2
+
+loop.2:
+  %iv.2 = phi i64 [ 0, %ph.2 ], [ %iv.2.next, %loop.2 ]
+  %idx.a = shl nuw nsw i64 %iv.2, 1
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %idx.a
+  %l = load i32, ptr %gep.a, align 4
+  %idx.b = add nuw nsw i64 %iv.2, 2
+  %gep.b = getelementptr inbounds i32, ptr %ptr.iv, i64 %idx.b
+  store i32 %l, ptr %gep.b, align 4
+  %iv.2.next = add nuw nsw i64 %iv.2, 1
+  %ec.2 = icmp eq i64 %iv.2.next, %n
+  br i1 %ec.2, label %exit, label %loop.2
+
+exit:
+  ret void
+}
+
 define void @diff_check_dedup(ptr %dst, i64 %off, i64 %n) {
 ;
 ; CHECK-LABEL: VPlan for loop in 'diff_check_dedup'
