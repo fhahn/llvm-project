@@ -3088,10 +3088,8 @@ void VPlanTransforms::createInterleaveGroups(
     }
     VPRecipeBase *InsertPosR = InsertPos->getAsRecipe();
 
-    GEPNoWrapFlags NW = GEPNoWrapFlags::none();
-    if (auto *Gep = dyn_cast<GetElementPtrInst>(
-            getLoadStorePointerOperand(IRInsertPos)->stripPointerCasts()))
-      NW = Gep->getNoWrapFlags().withoutNoUnsignedWrap();
+    GEPNoWrapFlags NW = vputils::getGEPFlagsForPtr(InsertPos->getAddr())
+                            .withoutNoUnsignedWrap();
 
     // Get or create the start address for the interleave group.
     VPValue *Addr = Start->getAddr();
