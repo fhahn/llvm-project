@@ -89,7 +89,7 @@ loop.end:
 define i64 @live_outs_in_early_exit_and_middle_block(ptr align 8 dereferenceable(1024) %p1, ptr align 8 dereferenceable(1024) %p2) {
 ; CHECK-LABEL: LV: Checking a loop in 'live_outs_in_early_exit_and_middle_block'
 ; CHECK: LV: Scalar loop costs: 7.
-; CHECK: Cost for VF 2: 7 (
+; CHECK: Cost for VF 2: 8 (
 ; CHECK: LV: Selecting VF: 2
 ; CHECK: Calculating cost of work in exit block vector.early.exit
 ; CHECK-NEXT: Cost of 7 for VF 2: EMIT vp<{{.*}}> = first-active-lane vp<{{.*}}>
@@ -131,7 +131,7 @@ exit:
 define i64 @live_outs_in_multiple_early_exits(ptr align 8 dereferenceable(1024) %p1, ptr align 8 dereferenceable(1024) %p2, ptr align 8 dereferenceable(1024) %p3) {
 ; CHECK-LABEL: LV: Checking a loop in 'live_outs_in_multiple_early_exits'
 ; CHECK: LV: Scalar loop costs: 10.
-; CHECK: Cost for VF 2: 9 (
+; CHECK: Cost for VF 2: 10 (
 ; CHECK: LV: Selecting VF: 2
 ; CHECK: Calculating cost of work in exit block vector.early.exit.0
 ; CHECK-NEXT: Cost of 2 for VF 2: EMIT {{.*}} = extract-lane vp<{{.*}}>, ir<%ld1>

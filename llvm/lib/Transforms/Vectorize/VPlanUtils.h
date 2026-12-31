@@ -281,7 +281,9 @@ void pullOutPermutations(VPlan &Plan, Match_t Perm, Builder Build) {
 /// VPInstructions and live-ins. Canonical IVs and non-affine SCEVAddRecExprs
 /// are wrapped in a VPExpandSCEVRecipe to be expanded to IR later. Expansions
 /// are reused across calls to expand(), so the builder's insert point must
-/// only move to positions dominated by all earlier insert points.
+/// only move to positions dominated by all earlier insert points. Pointer
+/// SCEVAddRecExprs of the loop to vectorize are expanded to wide inductions,
+/// all other expansions generate a single scalar.
 class VPSCEVExpander {
   VPBuilder &Builder;
   ScalarEvolution &SE;
@@ -313,6 +315,11 @@ class VPSCEVExpander {
 
   /// Expand pointer-typed \p S as a ptradd of its pointer base and offset.
   VPValue *expandAsPtrAdd(const SCEVNAryExpr *S);
+
+  /// Expand \p AR, an affine pointer AddRec of the loop to vectorize, to a wide
+  /// pointer induction, reusing an existing one if possible. The plan must not
+  /// have regions yet.
+  VPValue *expandAsWidePointerInduction(const SCEVAddRecExpr *AR);
 
   VPValue *expandImpl(const SCEV *S);
 

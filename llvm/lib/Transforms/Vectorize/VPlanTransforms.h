@@ -395,15 +395,6 @@ struct VPlanTransforms {
   /// Remove dead recipes from \p Plan.
   static void removeDeadRecipes(VPlan &Plan);
 
-  /// Check if all loads in the loop are dereferenceable. Iterates over the
-  /// loop body blocks reachable from \p HeaderVPBB. Returns false if any
-  /// non-dereferenceable load is found.
-  static bool areAllLoadsDereferenceable(VPBasicBlock *HeaderVPBB,
-                                         Loop *TheLoop,
-                                         PredicatedScalarEvolution &PSE,
-                                         DominatorTree &DT,
-                                         AssumptionCache *AC);
-
   /// If a single exit has multiple conditions combined together, split them
   /// and create new exiting blocks. Currently limited to a single exit in the
   /// latch block.

@@ -1036,6 +1036,31 @@ VPValue *VPSCEVExpander::expandAsPtrAdd(const SCEVNAryExpr *S) {
   return Builder.createScalarPtrAdd(BaseV, OffsetV, GEPFlags, DL);
 }
 
+VPValue *
+VPSCEVExpander::expandAsWidePointerInduction(const SCEVAddRecExpr *AR) {
+  assert(AR->isAffine() && AR->getType()->isPointerTy() &&
+         "can only expand affine pointer AddRecs of the loop to vectorize");
+  VPlan &Plan = Builder.getPlan();
+  assert(!Plan.getVectorLoopRegion() && "must run before regions are created");
+  // Expand start and step in the entry, as the operands of the induction must
+  // be available outside the loop.
+  VPValue *Start = vputils::getOrCreateVPValueForSCEVExpr(Plan, AR->getStart());
+  VPValue *Step =
+      vputils::getOrCreateVPValueForSCEVExpr(Plan, AR->getStepRecurrence(SE));
+  VPBasicBlock *HeaderVPBB =
+      VPBlockUtils::getPlainCFGHeaderAndLatch(Plan).first;
+  // TODO: Also reuse inductions with starts that differ by a constant.
+  for (auto &PtrIV :
+       make_isa_range<VPWidenPointerInductionRecipe>(HeaderVPBB->phis()))
+    if (PtrIV.getStartValue() == Start && PtrIV.getStepValue() == Step)
+      return &PtrIV;
+
+  auto *PtrIV = new VPWidenPointerInductionRecipe(/*Phi=*/nullptr, Start, Step,
+                                                  &Plan.getVFxUF(), DL);
+  PtrIV->insertBefore(HeaderVPBB->getFirstNonPhi());
+  return PtrIV;
+}
+
 VPValue *VPSCEVExpander::expandAddOps(ArrayRef<const SCEV *> Operands,
                                       VPIRFlags::WrapFlagsTy WrapFlags) {
   // Non-constant-negative add operands are expanded negated and subtracted
@@ -1278,6 +1303,9 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
     auto *AR = cast<SCEVAddRecExpr>(S);
     VPlan &Plan = Builder.getPlan();
     BasicBlock *PH = cast<VPIRBasicBlock>(Plan.getEntry())->getIRBasicBlock();
+    // The plan's entry wraps the preheader of the loop to vectorize.
+    if (AR->getLoop()->getLoopPreheader() == PH)
+      return expandAsWidePointerInduction(AR);
     assert(SE.DT.dominates(AR->getLoop()->getHeader(), PH) &&
            "can only expand AddRecs for loops outside VPlan's scope");
 

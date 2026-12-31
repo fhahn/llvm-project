@@ -108,9 +108,9 @@ define i64 @rotate_needed_to_vectorize(ptr noalias %scan, ptr noalias %match) {
 ; CHECK-NEXT:    br label %[[HEADER:.*]]
 ; CHECK:       [[HEADER]]:
 ; CHECK-NEXT:    [[LEN:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[EXIT:.*]] ]
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds nuw i8, ptr [[SCAN]], i64 [[LEN]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr [[SCAN]], i64 [[LEN]]
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr i8, ptr [[MATCH]], i64 [[LEN]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[GEP1]], align 1
-; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds nuw i8, ptr [[MATCH]], i64 [[LEN]]
 ; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <16 x i8>, ptr [[GEP2]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne <16 x i8> [[WIDE_LOAD]], [[WIDE_LOAD2]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = freeze <16 x i1> [[TMP2]]

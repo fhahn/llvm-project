@@ -14,6 +14,7 @@ define i64 @multi_exiting_to_different_exits_live_in_exit_values() {
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    IR   %src = alloca [128 x i32], align 4
 ; CHECK-NEXT:    IR   call void @init(ptr %src)
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = EXPAND SCEV %src
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -23,9 +24,10 @@ define i64 @multi_exiting_to_different_exits_live_in_exit_values() {
 ; CHECK-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
-; CHECK-NEXT:      vp<[[VP4:%[0-9]+]]> = SCALAR-STEPS vp<[[VP3]]>, ir<1>, vp<[[VP0]]>
-; CHECK-NEXT:      CLONE ir<%gep.src> = getelementptr inbounds ir<%src>, vp<[[VP4]]>
-; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.src>, ir<1>
+; CHECK-NEXT:      vp<[[VP10:%[0-9]+]]> = DERIVED-IV ir<0> + vp<[[VP3]]> * ir<4>
+; CHECK-NEXT:      vp<[[VP11:%[0-9]+]]> = SCALAR-STEPS vp<[[VP10]]>, ir<4>, vp<[[VP0]]>
+; CHECK-NEXT:      EMIT vp<%next.gep> = ptradd vp<[[VP9]]>, vp<[[VP11]]>
+; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer i32, vp<%next.gep>, ir<1>
 ; CHECK-NEXT:      WIDEN ir<%l> = load vp<[[VP5]]>
 ; CHECK-NEXT:      WIDEN ir<%c.1> = icmp eq ir<%l>, ir<10>
 ; CHECK-NEXT:      EMIT vp<[[VP6:%[0-9]+]]> = freeze ir<%c.1>
@@ -102,6 +104,7 @@ define i64 @multi_exiting_to_same_exit_live_in_exit_values() {
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    IR   %src = alloca [128 x i32], align 4
 ; CHECK-NEXT:    IR   call void @init(ptr %src)
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = EXPAND SCEV %src
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -111,9 +114,10 @@ define i64 @multi_exiting_to_same_exit_live_in_exit_values() {
 ; CHECK-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
-; CHECK-NEXT:      vp<[[VP4:%[0-9]+]]> = SCALAR-STEPS vp<[[VP3]]>, ir<1>, vp<[[VP0]]>
-; CHECK-NEXT:      CLONE ir<%gep.src> = getelementptr inbounds ir<%src>, vp<[[VP4]]>
-; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.src>, ir<1>
+; CHECK-NEXT:      vp<[[VP10:%[0-9]+]]> = DERIVED-IV ir<0> + vp<[[VP3]]> * ir<4>
+; CHECK-NEXT:      vp<[[VP11:%[0-9]+]]> = SCALAR-STEPS vp<[[VP10]]>, ir<4>, vp<[[VP0]]>
+; CHECK-NEXT:      EMIT vp<%next.gep> = ptradd vp<[[VP9]]>, vp<[[VP11]]>
+; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer i32, vp<%next.gep>, ir<1>
 ; CHECK-NEXT:      WIDEN ir<%l> = load vp<[[VP5]]>
 ; CHECK-NEXT:      WIDEN ir<%c.1> = icmp eq ir<%l>, ir<10>
 ; CHECK-NEXT:      EMIT vp<[[VP6:%[0-9]+]]> = freeze ir<%c.1>
@@ -183,6 +187,7 @@ define i64 @multi_exiting_to_same_exit_live_in_exit_values_2() {
 ; CHECK-NEXT:  ir-bb<entry>:
 ; CHECK-NEXT:    IR   %src = alloca [128 x i32], align 4
 ; CHECK-NEXT:    IR   call void @init(ptr %src)
+; CHECK-NEXT:    EMIT vp<[[VP9:%[0-9]+]]> = EXPAND SCEV %src
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -192,9 +197,10 @@ define i64 @multi_exiting_to_same_exit_live_in_exit_values_2() {
 ; CHECK-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
-; CHECK-NEXT:      vp<[[VP4:%[0-9]+]]> = SCALAR-STEPS vp<[[VP3]]>, ir<1>, vp<[[VP0]]>
-; CHECK-NEXT:      CLONE ir<%gep.src> = getelementptr inbounds ir<%src>, vp<[[VP4]]>
-; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.src>, ir<1>
+; CHECK-NEXT:      vp<[[VP10:%[0-9]+]]> = DERIVED-IV ir<0> + vp<[[VP3]]> * ir<4>
+; CHECK-NEXT:      vp<[[VP11:%[0-9]+]]> = SCALAR-STEPS vp<[[VP10]]>, ir<4>, vp<[[VP0]]>
+; CHECK-NEXT:      EMIT vp<%next.gep> = ptradd vp<[[VP9]]>, vp<[[VP11]]>
+; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer i32, vp<%next.gep>, ir<1>
 ; CHECK-NEXT:      WIDEN ir<%l> = load vp<[[VP5]]>
 ; CHECK-NEXT:      WIDEN ir<%c.1> = icmp eq ir<%l>, ir<10>
 ; CHECK-NEXT:      EMIT vp<[[VP6:%[0-9]+]]> = freeze ir<%c.1>
@@ -269,6 +275,8 @@ define i64 @two_early_exits_same_exit_with_constant_live_outs() {
 ; CHECK-NEXT:    IR   %B = alloca [1024 x i8], align 1
 ; CHECK-NEXT:    IR   call void @init(ptr %A, i64 1024)
 ; CHECK-NEXT:    IR   call void @init(ptr %B, i64 1024)
+; CHECK-NEXT:    EMIT vp<[[VP11:%[0-9]+]]> = EXPAND SCEV %B
+; CHECK-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = EXPAND SCEV %A
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -279,12 +287,12 @@ define i64 @two_early_exits_same_exit_with_constant_live_outs() {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
 ; CHECK-NEXT:      vp<[[VP4:%[0-9]+]]> = SCALAR-STEPS vp<[[VP3]]>, ir<1>, vp<[[VP0]]>
-; CHECK-NEXT:      CLONE ir<%gep.A> = getelementptr inbounds ir<%A>, vp<[[VP4]]>
-; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer inbounds i8, ir<%gep.A>, ir<1>
+; CHECK-NEXT:      EMIT vp<%next.gep> = ptradd vp<[[VP12]]>, vp<[[VP4]]>
+; CHECK-NEXT:      EMIT vp<%next.gep>.1 = ptradd vp<[[VP11]]>, vp<[[VP4]]>
+; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer i8, vp<%next.gep>, ir<1>
 ; CHECK-NEXT:      WIDEN ir<%ld.A> = load vp<[[VP5]]>
 ; CHECK-NEXT:      WIDEN ir<%cmp1> = icmp eq ir<%ld.A>, ir<42>
-; CHECK-NEXT:      CLONE ir<%gep.B> = getelementptr inbounds ir<%B>, vp<[[VP4]]>
-; CHECK-NEXT:      vp<[[VP6:%[0-9]+]]> = vector-pointer inbounds i8, ir<%gep.B>, ir<1>
+; CHECK-NEXT:      vp<[[VP6:%[0-9]+]]> = vector-pointer i8, vp<%next.gep>.1, ir<1>
 ; CHECK-NEXT:      WIDEN ir<%ld.B> = load vp<[[VP6]]>
 ; CHECK-NEXT:      WIDEN ir<%cmp2> = icmp eq ir<%ld.A>, ir<%ld.B>
 ; CHECK-NEXT:      EMIT vp<[[VP7:%[0-9]+]]> = logical-or ir<%cmp1>, ir<%cmp2>
@@ -381,9 +389,10 @@ define i32 @add_reduction_used_on_early_exit(ptr align 4 dereferenceable(4096) %
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
 ; CHECK-NEXT:      WIDEN-REDUCTION-PHI ir<%red> = phi (add) vp<[[VP3]]>, ir<%red.next>
-; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = SCALAR-STEPS vp<[[VP4]]>, ir<1>, vp<[[VP0]]>
-; CHECK-NEXT:      CLONE ir<%gep> = getelementptr inbounds nuw ir<%src>, vp<[[VP5]]>
-; CHECK-NEXT:      vp<[[VP6:%[0-9]+]]> = vector-pointer inbounds nuw i32, ir<%gep>, ir<1>
+; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = DERIVED-IV ir<0> + vp<[[VP4]]> * ir<4>
+; CHECK-NEXT:      vp<[[VP10:%[0-9]+]]> = SCALAR-STEPS vp<[[VP5]]>, ir<4>, vp<[[VP0]]>
+; CHECK-NEXT:      EMIT vp<%next.gep> = ptradd ir<%src>, vp<[[VP10]]>
+; CHECK-NEXT:      vp<[[VP6:%[0-9]+]]> = vector-pointer i32, vp<%next.gep>, ir<1>
 ; CHECK-NEXT:      WIDEN ir<%l> = load vp<[[VP6]]>
 ; CHECK-NEXT:      WIDEN ir<%red.next> = add ir<%red>, ir<%l>
 ; CHECK-NEXT:      WIDEN ir<%cmp> = icmp eq ir<%l>, ir<0>

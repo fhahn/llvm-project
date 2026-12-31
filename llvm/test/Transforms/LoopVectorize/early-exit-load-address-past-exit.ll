@@ -8,6 +8,7 @@ define i64 @sext_assume_i8_iv_wraps_past_early_exit(ptr align 4 dereferenceable(
 ; VF4-LABEL: define i64 @sext_assume_i8_iv_wraps_past_early_exit(
 ; VF4-SAME: ptr align 4 dereferenceable(32768) [[A:%.*]], i32 [[V:%.*]]) {
 ; VF4-NEXT:  [[ENTRY:.*:]]
+; VF4-NEXT:    [[TMP0:%.*]] = getelementptr nuw i8, ptr [[A]], i64 256
 ; VF4-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF4:       [[VECTOR_PH]]:
 ; VF4-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[V]], i64 0
@@ -15,16 +16,14 @@ define i64 @sext_assume_i8_iv_wraps_past_early_exit(ptr align 4 dereferenceable(
 ; VF4-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF4:       [[VECTOR_BODY]]:
 ; VF4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
-; VF4-NEXT:    [[VEC_IND:%.*]] = phi <4 x i8> [ <i8 2, i8 3, i8 4, i8 5>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY_INTERIM]] ]
-; VF4-NEXT:    [[TMP0:%.*]] = sext <4 x i8> [[VEC_IND]] to <4 x i64>
-; VF4-NEXT:    [[TMP1:%.*]] = extractelement <4 x i64> [[TMP0]], i64 0
-; VF4-NEXT:    [[TMP2:%.*]] = getelementptr [32 x i32], ptr [[A]], i64 [[TMP1]]
-; VF4-NEXT:    [[TMP3:%.*]] = extractelement <4 x i64> [[TMP0]], i64 1
-; VF4-NEXT:    [[TMP4:%.*]] = getelementptr [32 x i32], ptr [[A]], i64 [[TMP3]]
-; VF4-NEXT:    [[TMP5:%.*]] = extractelement <4 x i64> [[TMP0]], i64 2
-; VF4-NEXT:    [[TMP6:%.*]] = getelementptr [32 x i32], ptr [[A]], i64 [[TMP5]]
-; VF4-NEXT:    [[TMP7:%.*]] = extractelement <4 x i64> [[TMP0]], i64 3
-; VF4-NEXT:    [[TMP8:%.*]] = getelementptr [32 x i32], ptr [[A]], i64 [[TMP7]]
+; VF4-NEXT:    [[TMP1:%.*]] = shl i64 [[INDEX]], 7
+; VF4-NEXT:    [[TMP5:%.*]] = add i64 [[TMP1]], 128
+; VF4-NEXT:    [[TMP3:%.*]] = add i64 [[TMP1]], 256
+; VF4-NEXT:    [[TMP7:%.*]] = add i64 [[TMP1]], 384
+; VF4-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP1]]
+; VF4-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP5]]
+; VF4-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP3]]
+; VF4-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP7]]
 ; VF4-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP2]], align 4
 ; VF4-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP4]], align 4
 ; VF4-NEXT:    [[TMP11:%.*]] = load i32, ptr [[TMP6]], align 4
@@ -38,7 +37,6 @@ define i64 @sext_assume_i8_iv_wraps_past_early_exit(ptr align 4 dereferenceable(
 ; VF4-NEXT:    [[TMP19:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP18]])
 ; VF4-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; VF4-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], 200
-; VF4-NEXT:    [[VEC_IND_NEXT]] = add <4 x i8> [[VEC_IND]], splat (i8 4)
 ; VF4-NEXT:    br i1 [[TMP19]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
 ; VF4:       [[VECTOR_BODY_INTERIM]]:
 ; VF4-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
@@ -55,24 +53,20 @@ define i64 @sext_assume_i8_iv_wraps_past_early_exit(ptr align 4 dereferenceable(
 ; VF1IC4-LABEL: define i64 @sext_assume_i8_iv_wraps_past_early_exit(
 ; VF1IC4-SAME: ptr align 4 dereferenceable(32768) [[A:%.*]], i32 [[V:%.*]]) {
 ; VF1IC4-NEXT:  [[ENTRY:.*:]]
+; VF1IC4-NEXT:    [[TMP0:%.*]] = getelementptr nuw i8, ptr [[A]], i64 256
 ; VF1IC4-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF1IC4:       [[VECTOR_PH]]:
 ; VF1IC4-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF1IC4:       [[VECTOR_BODY]]:
 ; VF1IC4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
-; VF1IC4-NEXT:    [[TMP0:%.*]] = trunc i64 [[INDEX]] to i8
-; VF1IC4-NEXT:    [[TMP1:%.*]] = add i8 2, [[TMP0]]
-; VF1IC4-NEXT:    [[TMP2:%.*]] = add i8 [[TMP1]], 1
-; VF1IC4-NEXT:    [[TMP3:%.*]] = add i8 [[TMP1]], 2
-; VF1IC4-NEXT:    [[TMP4:%.*]] = add i8 [[TMP1]], 3
-; VF1IC4-NEXT:    [[TMP5:%.*]] = sext i8 [[TMP1]] to i64
-; VF1IC4-NEXT:    [[TMP6:%.*]] = sext i8 [[TMP2]] to i64
-; VF1IC4-NEXT:    [[TMP7:%.*]] = sext i8 [[TMP3]] to i64
-; VF1IC4-NEXT:    [[TMP8:%.*]] = sext i8 [[TMP4]] to i64
-; VF1IC4-NEXT:    [[TMP9:%.*]] = getelementptr [32 x i32], ptr [[A]], i64 [[TMP5]]
-; VF1IC4-NEXT:    [[TMP10:%.*]] = getelementptr [32 x i32], ptr [[A]], i64 [[TMP6]]
-; VF1IC4-NEXT:    [[TMP11:%.*]] = getelementptr [32 x i32], ptr [[A]], i64 [[TMP7]]
-; VF1IC4-NEXT:    [[TMP12:%.*]] = getelementptr [32 x i32], ptr [[A]], i64 [[TMP8]]
+; VF1IC4-NEXT:    [[TMP1:%.*]] = shl i64 [[INDEX]], 7
+; VF1IC4-NEXT:    [[TMP2:%.*]] = add i64 [[TMP1]], 128
+; VF1IC4-NEXT:    [[TMP3:%.*]] = add i64 [[TMP1]], 256
+; VF1IC4-NEXT:    [[TMP4:%.*]] = add i64 [[TMP1]], 384
+; VF1IC4-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP1]]
+; VF1IC4-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP2]]
+; VF1IC4-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP3]]
+; VF1IC4-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 [[TMP4]]
 ; VF1IC4-NEXT:    [[TMP13:%.*]] = load i32, ptr [[TMP9]], align 4
 ; VF1IC4-NEXT:    [[TMP14:%.*]] = load i32, ptr [[TMP10]], align 4
 ; VF1IC4-NEXT:    [[TMP15:%.*]] = load i32, ptr [[TMP11]], align 4
@@ -152,17 +146,14 @@ define i32 @cancelled_iv_offsets_poison_past_early_exit(ptr align 4 dereferencea
 ; VF4-NEXT:  [[ENTRY:.*:]]
 ; VF4-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF4:       [[VECTOR_PH]]:
+; VF4-NEXT:    [[TMP6:%.*]] = load i32, ptr [[B]], align 4
 ; VF4-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF4:       [[VECTOR_BODY]]:
 ; VF4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
-; VF4-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
+; VF4-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 2
+; VF4-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP3]]
 ; VF4-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0]], align 4
 ; VF4-NEXT:    [[TMP1:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD]], zeroinitializer
-; VF4-NEXT:    [[TMP2:%.*]] = shl i64 [[INDEX]], 40
-; VF4-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 [[TMP2]]
-; VF4-NEXT:    [[TMP4:%.*]] = sub i64 0, [[TMP2]]
-; VF4-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 [[TMP4]]
-; VF4-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP5]], align 4
 ; VF4-NEXT:    [[TMP7:%.*]] = freeze <4 x i1> [[TMP1]]
 ; VF4-NEXT:    [[TMP8:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP7]])
 ; VF4-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -183,16 +174,18 @@ define i32 @cancelled_iv_offsets_poison_past_early_exit(ptr align 4 dereferencea
 ; VF1IC4-NEXT:  [[ENTRY:.*:]]
 ; VF1IC4-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF1IC4:       [[VECTOR_PH]]:
+; VF1IC4-NEXT:    [[TMP19:%.*]] = load i32, ptr [[B]], align 4
 ; VF1IC4-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF1IC4:       [[VECTOR_BODY]]:
 ; VF1IC4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
-; VF1IC4-NEXT:    [[TMP0:%.*]] = add i64 [[INDEX]], 1
-; VF1IC4-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 2
-; VF1IC4-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 3
-; VF1IC4-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
-; VF1IC4-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP0]]
-; VF1IC4-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP1]]
-; VF1IC4-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP2]]
+; VF1IC4-NEXT:    [[TMP1:%.*]] = shl i64 [[INDEX]], 2
+; VF1IC4-NEXT:    [[TMP2:%.*]] = add i64 [[TMP1]], 4
+; VF1IC4-NEXT:    [[TMP15:%.*]] = add i64 [[TMP1]], 8
+; VF1IC4-NEXT:    [[TMP16:%.*]] = add i64 [[TMP1]], 12
+; VF1IC4-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP1]]
+; VF1IC4-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP2]]
+; VF1IC4-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP15]]
+; VF1IC4-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP16]]
 ; VF1IC4-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP3]], align 4
 ; VF1IC4-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP4]], align 4
 ; VF1IC4-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP5]], align 4
@@ -201,11 +194,6 @@ define i32 @cancelled_iv_offsets_poison_past_early_exit(ptr align 4 dereferencea
 ; VF1IC4-NEXT:    [[TMP12:%.*]] = icmp eq i32 [[TMP8]], 0
 ; VF1IC4-NEXT:    [[TMP13:%.*]] = icmp eq i32 [[TMP9]], 0
 ; VF1IC4-NEXT:    [[TMP14:%.*]] = icmp eq i32 [[TMP10]], 0
-; VF1IC4-NEXT:    [[TMP15:%.*]] = shl i64 [[TMP2]], 40
-; VF1IC4-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 [[TMP15]]
-; VF1IC4-NEXT:    [[TMP17:%.*]] = sub i64 0, [[TMP15]]
-; VF1IC4-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i8, ptr [[TMP16]], i64 [[TMP17]]
-; VF1IC4-NEXT:    [[TMP19:%.*]] = load i32, ptr [[TMP18]], align 4
 ; VF1IC4-NEXT:    [[TMP20:%.*]] = freeze i1 [[TMP11]]
 ; VF1IC4-NEXT:    [[TMP21:%.*]] = freeze i1 [[TMP12]]
 ; VF1IC4-NEXT:    [[TMP22:%.*]] = freeze i1 [[TMP13]]

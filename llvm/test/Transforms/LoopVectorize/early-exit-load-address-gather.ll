@@ -3,17 +3,17 @@
 
 ; The vector loop runs once and the load is not consecutive.
 define i64 @non_consecutive_load_single_vector_iteration(ptr align 4 dereferenceable(512) %a, i32 %v) {
-;
 ; CHECK-LABEL: define i64 @non_consecutive_load_single_vector_iteration(
 ; CHECK-SAME: ptr align 4 dereferenceable(512) [[A:%.*]], i32 [[V:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr nuw i8, ptr [[A]], i64 64
 ; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[V]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [64 x i8], ptr [[A]], <4 x i64> <i64 1, i64 2, i64 3, i64 4>
+; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr i8, ptr [[TMP5]], <4 x i64> <i64 0, i64 64, i64 128, i64 192>
 ; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[WIDE_GEP]], <4 x i1> splat (i1 true), <4 x i32> poison)
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp eq <4 x i32> [[WIDE_MASKED_GATHER]], [[BROADCAST_SPLAT]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = freeze <4 x i1> [[TMP0]]
@@ -53,19 +53,20 @@ loop.end:
 
 ; %ld.1 and %ld.2 load from the same address.
 define i64 @non_consecutive_loads_of_same_address(ptr align 4 dereferenceable(4096) %a) {
-;
 ; CHECK-LABEL: define i64 @non_consecutive_loads_of_same_address(
 ; CHECK-SAME: ptr align 4 dereferenceable(4096) [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr nuw i8, ptr [[A]], i64 36
 ; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY_INTERIM]] ]
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [64 x i8], ptr [[A]], <4 x i64> [[VEC_IND]]
+; CHECK-NEXT:    [[POINTER_PHI:%.*]] = phi ptr [ [[A]], %[[VECTOR_PH]] ], [ [[PTR_IND:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; CHECK-NEXT:    [[POINTER_PHI1:%.*]] = phi ptr [ [[TMP7]], %[[VECTOR_PH]] ], [ [[PTR_IND4:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; CHECK-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr i8, ptr [[POINTER_PHI1]], <4 x i64> <i64 0, i64 64, i64 128, i64 192>
+; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr i8, ptr [[POINTER_PHI]], <4 x i64> <i64 0, i64 64, i64 128, i64 192>
 ; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[WIDE_GEP]], <4 x i1> splat (i1 true), <4 x i32> poison)
-; CHECK-NEXT:    [[WIDE_GEP2:%.*]] = getelementptr inbounds i8, <4 x ptr> [[WIDE_GEP]], i64 36
 ; CHECK-NEXT:    [[WIDE_MASKED_GATHER3:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[WIDE_GEP2]], <4 x i1> splat (i1 true), <4 x i32> poison)
 ; CHECK-NEXT:    [[TMP0:%.*]] = add <4 x i32> [[WIDE_MASKED_GATHER3]], [[WIDE_MASKED_GATHER3]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq <4 x i32> [[WIDE_MASKED_GATHER]], [[TMP0]]
@@ -73,7 +74,8 @@ define i64 @non_consecutive_loads_of_same_address(ptr align 4 dereferenceable(40
 ; CHECK-NEXT:    [[TMP3:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP2]])
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], 64
-; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
+; CHECK-NEXT:    [[PTR_IND]] = getelementptr i8, ptr [[POINTER_PHI]], i64 256
+; CHECK-NEXT:    [[PTR_IND4]] = getelementptr i8, ptr [[POINTER_PHI1]], i64 256
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
 ; CHECK:       [[VECTOR_BODY_INTERIM]]:
 ; CHECK-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
@@ -113,7 +115,6 @@ loop.end:
 
 ; The load address is a pointer induction that is also used by the compare.
 define i64 @non_consecutive_load_of_pointer_induction(ptr align 8 dereferenceable(4096) %a) {
-;
 ; CHECK-LABEL: define i64 @non_consecutive_load_of_pointer_induction(
 ; CHECK-SAME: ptr align 8 dereferenceable(4096) [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
@@ -167,7 +168,6 @@ loop.end:
 
 ; %start has the same SCEV as %a, but is poison if %a + %off is out of bounds.
 define ptr @non_consecutive_load_with_pointer_induction_poison_start(ptr align 4 dereferenceable(4096) %a, i64 %off) {
-;
 ; CHECK-LABEL: define ptr @non_consecutive_load_with_pointer_induction_poison_start(
 ; CHECK-SAME: ptr align 4 dereferenceable(4096) [[A:%.*]], i64 [[OFF:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
@@ -179,15 +179,15 @@ define ptr @non_consecutive_load_with_pointer_induction_poison_start(ptr align 4
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY_INTERIM]] ]
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [64 x i8], ptr [[A]], <4 x i64> [[VEC_IND]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[WIDE_GEP]], <4 x i1> splat (i1 true), <4 x i32> poison)
+; CHECK-NEXT:    [[POINTER_PHI:%.*]] = phi ptr [ [[A]], %[[VECTOR_PH]] ], [ [[PTR_IND:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; CHECK-NEXT:    [[VECTOR_GEP:%.*]] = getelementptr i8, ptr [[POINTER_PHI]], <4 x i64> <i64 0, i64 64, i64 128, i64 192>
+; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[VECTOR_GEP]], <4 x i1> splat (i1 true), <4 x i32> poison)
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp eq <4 x i32> [[WIDE_MASKED_GATHER]], splat (i32 7)
 ; CHECK-NEXT:    [[TMP1:%.*]] = freeze <4 x i1> [[TMP0]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP1]])
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], 64
-; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
+; CHECK-NEXT:    [[PTR_IND]] = getelementptr i8, ptr [[POINTER_PHI]], i64 256
 ; CHECK-NEXT:    br i1 [[TMP2]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
 ; CHECK:       [[VECTOR_BODY_INTERIM]]:
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]

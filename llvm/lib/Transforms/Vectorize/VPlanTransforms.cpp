@@ -3473,6 +3473,38 @@ static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
   return true;
 }
 
+/// Check if \p Load is dereferenceable in all iterations of \p TheLoop, as if
+/// early exits are never taken. If so, replace its address by the expansion of
+/// the checked SCEV. In lanes past an early exit, the original address may be
+/// poison or differ from its SCEV, as facts used by SCEV (e.g. no-wrap flags or
+/// assumes) may not hold. If false is returned, the plan must be discarded.
+static bool tryToExpandLoadAddress(VPInstruction *Load, Loop *TheLoop,
+                                   PredicatedScalarEvolution &PSE,
+                                   DominatorTree &DT, AssumptionCache *AC) {
+  // Get the pointer SCEV for dereferenceability checking.
+  ScalarEvolution &SE = *PSE.getSE();
+  VPValue *Ptr = Load->getOperand(0);
+  const SCEV *PtrSCEV = vputils::getSCEVExprForVPValue(Ptr, PSE, TheLoop);
+  if (isa<SCEVCouldNotCompute>(PtrSCEV))
+    return false;
+
+  // Check dereferenceability using the SCEV-based version.
+  const DataLayout &DL = TheLoop->getHeader()->getDataLayout();
+  const SCEV *SizeSCEV = SE.getStoreSizeOfExpr(
+      DL.getIndexType(PtrSCEV->getType()), Load->getScalarType());
+  Align Alignment = cast<LoadInst>(Load->getUnderlyingInstr())->getAlign();
+  SmallVector<const SCEVPredicate *> Preds;
+  if (!isDereferenceableAndAlignedInLoop(PtrSCEV, Alignment, SizeSCEV, TheLoop,
+                                         SE, DT, AC, &Preds))
+    return false;
+
+  VPBuilder Builder(Load);
+  VPSCEVExpander Expander(Builder, SE, Load->getDebugLoc());
+  Load->setOperand(0, Expander.expand(PtrSCEV));
+  vputils::recursivelyDeleteDeadRecipes(Ptr);
+  return true;
+}
+
 /// Update \p Plan to mask memory operations in the loop based on whether the
 /// early exit is taken or not. If masking is not legal, try to skip these
 /// operations when any lane exits and resume at the first lane in the scalar
@@ -3741,6 +3773,33 @@ static bool loopHasStores(VPBasicBlock *HeaderVPBB) {
   });
 }
 
+/// Expand the addresses of all loads in the loop. Iterates over the loop body
+/// blocks reachable from \p HeaderVPBB. Returns false if any
+/// non-dereferenceable load is found, in which case the plan must be discarded.
+static bool tryToExpandLoadAddresses(VPBasicBlock *HeaderVPBB, Loop *TheLoop,
+                                     PredicatedScalarEvolution &PSE,
+                                     DominatorTree &DT, AssumptionCache *AC) {
+  for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB)) {
+    for (VPRecipeBase &R : *VPBB) {
+      // Pseudo-probes are profiling placeholders with side effects but no real
+      // memory access. They are modeled as reading inaccessible memory, so skip
+      // them here to stay consistent with isReadOnlyLoop(), which classifies
+      // such loops as read-only.
+      if (match(&R, m_Intrinsic<Intrinsic::pseudoprobe>()))
+        continue;
+      auto *VPI = dyn_cast<VPInstruction>(&R);
+      if (!VPI || VPI->getOpcode() != Instruction::Load) {
+        assert(!R.mayReadFromMemory() && "unexpected recipe reading memory");
+        continue;
+      }
+
+      if (!tryToExpandLoadAddress(VPI, TheLoop, PSE, DT, AC))
+        return false;
+    }
+  }
+  return true;
+}
+
 bool VPlanTransforms::handleUncountableExits(
     VPlan &Plan, OptimizationRemarkEmitter *ORE, Loop *TheLoop,
     PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC,
@@ -3769,8 +3828,7 @@ bool VPlanTransforms::handleUncountableExits(
   // Dereferenceability is checked separately for uncountable exit loops with
   // stores, as only the loads contributing to the exit condition need to
   // be checked.
-  if (ReadOnly &&
-      !areAllLoadsDereferenceable(HeaderVPBB, TheLoop, PSE, DT, AC)) {
+  if (ReadOnly && !tryToExpandLoadAddresses(HeaderVPBB, TheLoop, PSE, DT, AC)) {
     reportVectorizationFailure(
         "Auto-vectorization of early exit loops with potentially "
         "faulting loads is not supported",

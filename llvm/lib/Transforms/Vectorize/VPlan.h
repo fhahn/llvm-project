@@ -2675,7 +2675,7 @@ class VPWidenPointerInductionRecipe : public VPWidenInductionRecipe {
 public:
   /// Create a new VPWidenPointerInductionRecipe for \p Phi with start value \p
   /// Start and the number of elements unrolled \p NumUnrolledElems, typically
-  /// VF*UF.
+  /// VF*UF. \p Phi is null for inductions created by VPSCEVExpander.
   VPWidenPointerInductionRecipe(PHINode *Phi, VPValue *Start, VPValue *Step,
                                 VPValue *NumUnrolledElems, DebugLoc DL)
       : VPWidenInductionRecipe(VPRecipeBase::VPWidenPointerInductionSC, Phi,
@@ -2686,9 +2686,9 @@ public:
   ~VPWidenPointerInductionRecipe() override = default;
 
   VPWidenPointerInductionRecipe *clone() override {
-    return new VPWidenPointerInductionRecipe(
-        cast<PHINode>(getUnderlyingInstr()), getOperand(0), getOperand(1),
-        getOperand(2), getDebugLoc());
+    return new VPWidenPointerInductionRecipe(getPHINode(), getOperand(0),
+                                             getOperand(1), getOperand(2),
+                                             getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenPointerInductionSC)
