@@ -489,6 +489,34 @@ private:
 
 } // end anonymous namespace
 
+/// If the accesses to an alloca only cover the leading bits of a variable,
+/// narrow its dbg.declares to a fragment for the accessed bits.
+static void narrowDebugRecordsToAccesses(const AllocaInfo &Info,
+                                         const DataLayout &DL) {
+  // A fragment describes the leading bits of the variable in memory. Those are
+  // only known to be the leading bits of the register for integers and pointers
+  // without padding. Skip other types, like floats, vectors or i17.
+  Type *Ty = Info.ValueType;
+  if (!Ty->isIntOrPtrTy() || !DL.typeSizeEqualsStoreSize(Ty))
+    return;
+
+  uint64_t AccessSizeInBits = DL.getTypeSizeInBits(Ty);
+  for (DbgVariableRecord *DVR : Info.DPUsers) {
+    if (!DVR->isAddressOfVariable())
+      continue;
+
+    // Only handle expressions that are empty except for a fragment. isComplex()
+    // also accepts DW_OP_LLVM_arg, which the converted dbg.values cannot use.
+    DIExpression *Expr = DVR->getExpression();
+    if (Expr->getNumElements() != (Expr->isFragment() ? 3 : 0))
+      continue;
+
+    if (AccessSizeInBits < DVR->getFragmentSizeInBits().value_or(0))
+      DVR->setExpression(*DIExpression::createFragmentExpression(
+          Expr, /*OffsetInBits=*/0, AccessSizeInBits));
+  }
+}
+
 /// Given a LoadInst LI this adds assume(LI != null) after it.
 static void addAssumeNonNull(AssumptionCache *AC, LoadInst *LI) {
   Function *AssumeIntrinsic =
@@ -937,6 +965,7 @@ void PromoteMem2Reg::run() {
     // Calculate the set of read and write-locations for each alloca.  This is
     // analogous to finding the 'uses' and 'definitions' of each variable.
     Info.AnalyzeAlloca(AI);
+    narrowDebugRecordsToAccesses(Info, SQ.DL);
 
     // If there is only a single store to this value, replace any loads of
     // it that are directly dominated by the definition with the value stored.
