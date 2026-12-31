@@ -1424,6 +1424,15 @@ bool LoopVectorizationLegality::blockNeedsPredication(
   return LoopAccessInfo::blockNeedsPredication(BB, TheLoop, DT);
 }
 
+bool LoopVectorizationLegality::isSafeAccess(
+    const LoadInst *LI, const SafeAccessesTy &SafeAccesses) {
+  auto It = SafeAccesses.find(LI->getPointerOperand());
+  TypeSize Size = LI->getDataLayout().getTypeStoreSize(LI->getType());
+  return !Size.isScalable() && It != SafeAccesses.end() &&
+         It->second.MaxAlign >= LI->getAlign() &&
+         It->second.MaxSizeInBytes >= Size.getFixedValue();
+}
+
 bool LoopVectorizationLegality::blockCanBePredicated(
     BasicBlock *BB, SafeAccessesTy &SafeAccesses,
     SmallPtrSetImpl<const Instruction *> &MaskedOp) const {
@@ -1453,11 +1462,7 @@ bool LoopVectorizationLegality::blockCanBePredicated(
 
     // Loads are handled via masking (or speculated if safe to do so.)
     if (auto *LI = dyn_cast<LoadInst>(&I)) {
-      auto It = SafeAccesses.find(LI->getPointerOperand());
-      TypeSize Size = LI->getDataLayout().getTypeStoreSize(LI->getType());
-      if (Size.isScalable() || It == SafeAccesses.end() ||
-          It->second.MaxAlign < LI->getAlign() ||
-          It->second.MaxSizeInBytes < Size.getFixedValue())
+      if (!isSafeAccess(LI, SafeAccesses))
         MaskedOp.insert(LI);
       continue;
     }
@@ -1523,12 +1528,15 @@ bool LoopVectorizationLegality::canVectorizeWithIfConvert() {
     SmallVector<const SCEVPredicate *, 4> Predicates;
     for (Instruction &I : *BB) {
       LoadInst *LI = dyn_cast<LoadInst>(&I);
+      if (!LI || isSafeAccess(LI, SafeAccesses))
+        continue;
 
       // Make sure we can execute all computations feeding into Ptr in the loop
       // w/o triggering UB and that none of the out-of-loop operands are poison.
       // We do not need to check if operations inside the loop can produce
       // poison due to flags (e.g. due to an inbounds GEP going out of bounds),
-      // because flags will be dropped when executing them unconditionally.
+      // because the SCEV of Ptr is expanded when executing the load
+      // unconditionally.
       // TODO: Results could be improved by considering poison-propagation
       // properties of visited ops.
       auto CanSpeculatePointerOp = [this](Value *Ptr) {
@@ -1557,22 +1565,27 @@ bool LoopVectorizationLegality::canVectorizeWithIfConvert() {
           if (isa<LoadInst>(CurrI) && !isGuaranteedNotToBePoison(CurrV, AC))
             return false;
 
-          // For other ops, assume poison can only be introduced via flags,
-          // which can be dropped.
+          // Poison introduced by other ops is fine, as the SCEV of Ptr is
+          // expanded instead.
           if (!isa<PHINode>(CurrI) && !isSafeToSpeculativelyExecute(CurrI))
             return false;
           append_range(Worklist, CurrI->operands());
         }
         return true;
       };
+      Value *Ptr = LI->getPointerOperand();
       // Pass the Predicates pointer to isDereferenceableAndAlignedInLoop so
       // that it will consider loops that need guarding by SCEV checks. The
       // vectoriser will generate these checks if we decide to vectorise.
-      if (LI && !LI->getType()->isVectorTy() && !mustSuppressSpeculation(*LI) &&
-          CanSpeculatePointerOp(LI->getPointerOperand()) &&
+      if (!LI->getType()->isVectorTy() && !mustSuppressSpeculation(*LI) &&
+          CanSpeculatePointerOp(Ptr) &&
           isDereferenceableAndAlignedInLoop(LI, TheLoop, SE, *DT, AC,
-                                            &Predicates))
+                                            &Predicates)) {
         RecordSafeAccess(*LI);
+        // For loop-invariant pointers, Ptr itself is checked, not its SCEV.
+        if (!TheLoop->isLoopInvariant(Ptr))
+          SpeculatedPtrToSCEV[Ptr] = SE.getSCEV(Ptr);
+      }
       Predicates.clear();
     }
   }

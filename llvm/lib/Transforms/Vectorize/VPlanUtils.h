@@ -193,6 +193,10 @@ VPValue *findIncomingAliasMask(const VPlan &Plan);
 SmallVector<std::pair<VPBasicBlock *, VPIRBasicBlock *>>
 getEarlyExits(const VPlan &Plan, const VPBlockBase *MiddleVPBB);
 
+/// Create a VPDerivedIVRecipe computing the value of \p WideIV at \p Index.
+VPDerivedIVRecipe *createDerivedIVFor(VPWidenInductionRecipe *WideIV,
+                                      VPValue *Index, VPBuilder &Builder);
+
 /// Create a scalar-iv-steps recipe over \p Plan's canonical IV for an
 /// induction of \p Kind with \p InductionOpcode / \p FPBinOp, start value \p
 /// StartV and step \p Step, truncated to \p ResultTy, inserting recipes via \p

@@ -708,6 +708,20 @@ vputils::getEarlyExits(const VPlan &Plan, const VPBlockBase *MiddleVPBB) {
   return Exits;
 }
 
+VPDerivedIVRecipe *vputils::createDerivedIVFor(VPWidenInductionRecipe *WideIV,
+                                               VPValue *Index,
+                                               VPBuilder &Builder) {
+  auto Kind = InductionDescriptor::IK_PtrInduction;
+  FPMathOperator *FPBinOp = nullptr;
+  if (auto *IntOrFpIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(WideIV)) {
+    const InductionDescriptor &ID = IntOrFpIV->getInductionDescriptor();
+    Kind = ID.getKind();
+    FPBinOp = dyn_cast_if_present<FPMathOperator>(ID.getInductionBinOp());
+  }
+  return Builder.createDerivedIV(Kind, FPBinOp, WideIV->getStartValue(), Index,
+                                 WideIV->getStepValue());
+}
+
 VPScalarIVStepsRecipe *vputils::createScalarIVSteps(
     VPlan &Plan, InductionDescriptor::InductionKind Kind,
     Instruction::BinaryOps InductionOpcode, FPMathOperator *FPBinOp,

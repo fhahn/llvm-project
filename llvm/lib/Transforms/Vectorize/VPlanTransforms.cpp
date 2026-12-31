@@ -969,21 +969,6 @@ getOptimizableIVOf(VPValue *VPV, PredicatedScalarEvolution &PSE) {
   return IsWideIVInc() ? WideIV : nullptr;
 }
 
-/// Create a VPDerivedIVRecipe computing the value of \p WideIV at \p Index.
-static VPDerivedIVRecipe *createDerivedIVFor(VPWidenInductionRecipe *WideIV,
-                                             VPValue *Index,
-                                             VPBuilder &Builder) {
-  auto Kind = InductionDescriptor::IK_PtrInduction;
-  FPMathOperator *FPBinOp = nullptr;
-  if (auto *IntOrFpIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(WideIV)) {
-    const InductionDescriptor &ID = IntOrFpIV->getInductionDescriptor();
-    Kind = ID.getKind();
-    FPBinOp = dyn_cast_if_present<FPMathOperator>(ID.getInductionBinOp());
-  }
-  return Builder.createDerivedIV(Kind, FPBinOp, WideIV->getStartValue(), Index,
-                                 WideIV->getStepValue());
-}
-
 /// Attempts to optimize the induction variable exit values for users in the
 /// early exit block.
 static VPValue *optimizeEarlyExitInductionUser(VPlan &Plan, VPValue *Op,
@@ -1019,7 +1004,7 @@ static VPValue *optimizeEarlyExitInductionUser(VPlan &Plan, VPValue *Op,
   }
 
   if (!match(WideIV, m_CanonicalWidenIV()))
-    EndValue = createDerivedIVFor(WideIV, EndValue, B);
+    EndValue = vputils::createDerivedIVFor(WideIV, EndValue, B);
 
   return EndValue;
 }
@@ -1037,7 +1022,7 @@ static VPValue *tryToComputeEndValueForInduction(VPWidenInductionRecipe *WideIV,
 
   VPValue *EndValue = VectorTC;
   if (!match(WideIV, m_CanonicalWidenIV()))
-    EndValue = createDerivedIVFor(WideIV, VectorTC, VectorPHBuilder);
+    EndValue = vputils::createDerivedIVFor(WideIV, VectorTC, VectorPHBuilder);
 
   // EndValue is derived from the vector trip count (which has the same type as
   // the widest induction) and thus may be wider than the induction here.
@@ -3473,18 +3458,46 @@ static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
   return true;
 }
 
+/// Replace the address of \p Load by the expansion of its SCEV \p AddrSCEV,
+/// which must have been checked to be dereferenceable in all iterations. In
+/// lanes that do not execute \p Load in the scalar loop, the original address
+/// may be poison or differ from its SCEV, as facts used by SCEV (e.g. no-wrap
+/// flags or assumes) may not hold.
+static void expandLoadAddress(VPInstruction *Load, const SCEV *AddrSCEV,
+                              ScalarEvolution &SE) {
+  VPValue *Ptr = Load->getOperand(0);
+  VPBuilder Builder(Load);
+  VPSCEVExpander Expander(Builder, SE, Load->getDebugLoc());
+  Load->setOperand(0, Expander.expand(AddrSCEV));
+  vputils::recursivelyDeleteDeadRecipes(Ptr);
+}
+
+void VPlanTransforms::expandSpeculatedLoadAddresses(
+    VPlan &Plan, ScalarEvolution &SE,
+    const DenseMap<const Value *, const SCEV *> &PtrToSCEV) {
+  VPBasicBlock *HeaderVPBB =
+      VPBlockUtils::getPlainCFGHeaderAndLatch(Plan).first;
+  for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB)) {
+    for (VPInstruction &VPI : make_isa_range<VPInstruction>(*VPBB)) {
+      if (VPI.getOpcode() != Instruction::Load)
+        continue;
+      auto *LI = cast<LoadInst>(VPI.getUnderlyingInstr());
+      if (const SCEV *AddrSCEV = PtrToSCEV.lookup(LI->getPointerOperand()))
+        expandLoadAddress(&VPI, AddrSCEV, SE);
+    }
+  }
+}
+
 /// Check if \p Load is dereferenceable in all iterations of \p TheLoop, as if
 /// early exits are never taken. If so, replace its address by the expansion of
-/// the checked SCEV. In lanes past an early exit, the original address may be
-/// poison or differ from its SCEV, as facts used by SCEV (e.g. no-wrap flags or
-/// assumes) may not hold. If false is returned, the plan must be discarded.
+/// the checked SCEV. If false is returned, the plan must be discarded.
 static bool tryToExpandLoadAddress(VPInstruction *Load, Loop *TheLoop,
                                    PredicatedScalarEvolution &PSE,
                                    DominatorTree &DT, AssumptionCache *AC) {
   // Get the pointer SCEV for dereferenceability checking.
   ScalarEvolution &SE = *PSE.getSE();
-  VPValue *Ptr = Load->getOperand(0);
-  const SCEV *PtrSCEV = vputils::getSCEVExprForVPValue(Ptr, PSE, TheLoop);
+  const SCEV *PtrSCEV =
+      vputils::getSCEVExprForVPValue(Load->getOperand(0), PSE, TheLoop);
   if (isa<SCEVCouldNotCompute>(PtrSCEV))
     return false;
 
@@ -3498,10 +3511,7 @@ static bool tryToExpandLoadAddress(VPInstruction *Load, Loop *TheLoop,
                                          SE, DT, AC, &Preds))
     return false;
 
-  VPBuilder Builder(Load);
-  VPSCEVExpander Expander(Builder, SE, Load->getDebugLoc());
-  Load->setOperand(0, Expander.expand(PtrSCEV));
-  vputils::recursivelyDeleteDeadRecipes(Ptr);
+  expandLoadAddress(Load, PtrSCEV, SE);
   return true;
 }
 

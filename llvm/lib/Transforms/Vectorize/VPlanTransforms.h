@@ -418,6 +418,12 @@ struct VPlanTransforms {
   /// Disconnect countable early exits from the loop.
   LLVM_ABI_FOR_TEST static void handleCountableEarlyExits(VPlan &Plan);
 
+  /// Replace the addresses of all loads in \p Plan whose IR pointer is in
+  /// \p PtrToSCEV by the expansion of the SCEV it is mapped to.
+  static void expandSpeculatedLoadAddresses(
+      VPlan &Plan, ScalarEvolution &SE,
+      const DenseMap<const Value *, const SCEV *> &PtrToSCEV);
+
   /// Replaces the exit condition from
   ///   (branch-on-cond eq CanonicalIVInc, VectorTripCount)
   /// to

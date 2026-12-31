@@ -496,6 +496,13 @@ public:
     return ConditionallyExecutedOps.contains(I);
   }
 
+  /// Returns a mapping from the pointers of conditional loads that may be
+  /// executed without mask to the SCEVs checked to be dereferenceable in all
+  /// iterations.
+  const DenseMap<const Value *, const SCEV *> &getSpeculatedPtrToSCEV() const {
+    return SpeculatedPtrToSCEV;
+  }
+
   /// Returns true if there is at least one function call in the loop which
   /// has a vectorized variant available.
   bool hasVectorCallVariants() const { return VecCallVariantsFound; }
@@ -702,6 +709,10 @@ private:
   /// Maps a pointer to its maximum fixed access size and safe alignment.
   using SafeAccessesTy = SmallDenseMap<Value *, SafeAccessInfo, 8>;
 
+  /// Returns true if \p SafeAccesses justifies the size and alignment of \p LI.
+  static bool isSafeAccess(const LoadInst *LI,
+                           const SafeAccessesTy &SafeAccesses);
+
   /// Return true if all of the instructions in the block can be speculatively
   /// executed, and record the loads/stores that require masking.
   /// \p SafeAccesses records pointers that can be accessed unconditionally,
@@ -802,6 +813,12 @@ private:
   SmallPtrSet<const Instruction *, 8> ConditionallyExecutedOps;
   /// Instructions that require masking only due to tail-folding predication.
   SmallPtrSet<const Instruction *, 8> TailFoldedMaskedOp;
+
+  /// Maps the pointers of conditional loads to their SCEVs, if those are
+  /// checked to be dereferenceable in all iterations. Keyed by pointer instead
+  /// of load, as the check also makes other loads of the same pointer safe to
+  /// execute without mask, see SafeAccessesTy.
+  DenseMap<const Value *, const SCEV *> SpeculatedPtrToSCEV;
 
   /// Contains all identified histogram operations, which are sequences of
   /// load -> update -> store instructions where multiple lanes in a vector

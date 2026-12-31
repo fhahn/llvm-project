@@ -6223,6 +6223,12 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
     }
   } else {
     RUN_VPLAN_PASS(VPlanTransforms::handleCountableEarlyExits, *VPlan0);
+    // All loads keep their mask when folding the tail. The original address can
+    // be used for masked loads, which are only executed for lanes that also
+    // execute them in the scalar loop.
+    if (!CM->foldTailByMasking())
+      RUN_VPLAN_PASS(VPlanTransforms::expandSpeculatedLoadAddresses, *VPlan0,
+                     *PSE.getSE(), Legal->getSpeculatedPtrToSCEV());
   }
 
   RUN_VPLAN_PASS(VPlanTransforms::createLoopRegions, *VPlan0,
@@ -7349,6 +7355,10 @@ static void preparePlanForEpilogueVectorLoop(
           R.getDebugLoc(), "active.lane.mask.entry");
       cast<VPHeaderPHIRecipe>(&R)->setStartValue(EntryALM);
       continue;
+    } else if (auto *PtrIV = dyn_cast<VPWidenPointerInductionRecipe>(&R);
+               PtrIV && !PtrIV->getPHINode()) {
+      // Inductions created by VPSCEVExpander have no IR phi to resume from.
+      ResumeVPV = vputils::createDerivedIVFor(PtrIV, VPV, PHBuilder);
     } else {
       // Retrieve the induction resume value via ResumeForEpilogue.
       PHINode *IndPhi =
