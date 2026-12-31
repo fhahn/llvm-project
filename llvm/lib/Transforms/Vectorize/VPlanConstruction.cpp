@@ -1760,6 +1760,9 @@ void VPlanTransforms::addMinimumIterationCheck(
     MDNode *BranchWeights = MDB.createBranchWeights(
         ArrayRef(MinItersBypassWeights, 2), /*IsExpected=*/false);
     Term->setMetadata(LLVMContext::MD_prof, BranchWeights);
+  } else if (MDNode *MD = getExplicitlyUnknownBranchWeightsIfProfiled(
+                 *Plan.getIRFunction(), DEBUG_TYPE)) {
+    Term->setMetadata(LLVMContext::MD_prof, MD);
   }
 }
 

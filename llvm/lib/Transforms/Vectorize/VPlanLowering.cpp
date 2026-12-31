@@ -30,6 +30,7 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/TypeSize.h"
 #include "llvm/Transforms/Utils/ScalarEvolutionExpander.h"
@@ -1179,10 +1180,9 @@ VPlanTransforms::expandSCEVs(VPlan &Plan, ScalarEvolution &SE) {
   return ExpandedSCEVs;
 }
 
-/// Add branch weight metadata, if the \p Plan's middle block is terminated by a
-/// BranchOnCond recipe.
 void VPlanTransforms::addBranchWeightToMiddleTerminator(
-    VPlan &Plan, ElementCount VF, std::optional<unsigned> VScaleForTuning) {
+    VPlan &Plan, ElementCount VF, std::optional<unsigned> VScaleForTuning,
+    bool HasBranchWeights) {
   VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
   auto *MiddleTerm =
       dyn_cast_or_null<VPInstruction>(MiddleVPBB->getTerminator());
@@ -1192,6 +1192,13 @@ void VPlanTransforms::addBranchWeightToMiddleTerminator(
 
   assert(MiddleTerm->getOpcode() == VPInstruction::BranchOnCond &&
          "must have a BranchOnCond");
+  if (!HasBranchWeights) {
+    if (MDNode *MD = getExplicitlyUnknownBranchWeightsIfProfiled(
+            *Plan.getIRFunction(), "loop-vectorize"))
+      MiddleTerm->setMetadata(LLVMContext::MD_prof, MD);
+    return;
+  }
+
   // Assume that `TripCount % VectorStep ` is equally distributed.
   unsigned VectorStep = Plan.getConcreteUF() * VF.getKnownMinValue();
   if (VF.isScalable() && VScaleForTuning.has_value())

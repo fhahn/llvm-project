@@ -5533,11 +5533,8 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
   RUN_VPLAN_PASS(VPlanTransforms::replicateByVF, BestVPlan, BestVF);
   bool HasBranchWeights =
       hasBranchWeightMD(*OrigLoop->getLoopLatch()->getTerminator());
-  if (HasBranchWeights) {
-    std::optional<unsigned> VScale = Config.getVScaleForTuning();
-    RUN_VPLAN_PASS(VPlanTransforms::addBranchWeightToMiddleTerminator,
-                   BestVPlan, BestVF, VScale);
-  }
+  RUN_VPLAN_PASS(VPlanTransforms::addBranchWeightToMiddleTerminator, BestVPlan,
+                 BestVF, Config.getVScaleForTuning(), HasBranchWeights);
 
   if (vputils::findIncomingAliasMask(BestVPlan)) {
     assert(BestVPlan.hasTailFolded() && "Expected tail folding to be enabled");

@@ -623,10 +623,13 @@ struct VPlanTransforms {
                                    ElementCount VF, unsigned UF);
 
   /// Add branch weight metadata, if the \p Plan's middle block is terminated by
-  /// a BranchOnCond recipe.
+  /// a BranchOnCond recipe. If the latch of the original loop has no branch
+  /// weights, i.e. \p HasBranchWeights is false, mark the branch as unknown
+  /// instead, if the function has an entry count.
   static void
   addBranchWeightToMiddleTerminator(VPlan &Plan, ElementCount VF,
-                                    std::optional<unsigned> VScaleForTuning);
+                                    std::optional<unsigned> VScaleForTuning,
+                                    bool HasBranchWeights);
 
   /// Adjust first-order recurrence users in the middle block: create
   /// penultimate element extracts for LCSSA phi users, and handle penultimate
