@@ -26,6 +26,7 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include <numeric>
 
 using namespace llvm;
@@ -697,13 +698,14 @@ cloneForLane(VPlan &Plan, VPBuilder &Builder, Type *IdxTy,
 }
 
 /// Converts the frequency \p Freq with which a block is entered to branch
-/// weights for the branch guarding it, or nullptr if \p Freq is unknown or
-/// estimated.
+/// weights for the branch guarding it. If \p Freq is unknown or estimated,
+/// returns explicitly unknown weights if \p F is profiled and nullptr
+/// otherwise.
 static MDNode *
 convertFrequencyToBranchWeights(std::optional<VPExecutionFrequency> Freq,
-                                LLVMContext &Ctx) {
+                                Function &F) {
   if (!Freq || Freq->IsEstimated)
-    return nullptr;
+    return getExplicitlyUnknownBranchWeightsIfProfiled(F, "loop-vectorize");
   BranchProbability P = vputils::getExecutionProbability(Freq->Freq);
 
   // Use the numerators of P and its complement as weights and reduce them via
@@ -711,7 +713,8 @@ convertFrequencyToBranchWeights(std::optional<VPExecutionFrequency> Freq,
   uint32_t Taken = P.getNumerator();
   uint32_t NotTaken = P.getCompl().getNumerator();
   uint32_t GCD = std::gcd(Taken, NotTaken);
-  return MDBuilder(Ctx).createBranchWeights(Taken / GCD, NotTaken / GCD);
+  return MDBuilder(F.getContext())
+      .createBranchWeights(Taken / GCD, NotTaken / GCD);
 }
 
 /// Convert recipes in region blocks to operate on a single lane 0.
@@ -768,7 +771,7 @@ static void convertRecipesInRegionBlocksToSingleScalar(VPlan &Plan, Type *IdxTy,
         auto *BOC = Builder.createNaryOp(VPInstruction::BranchOnCond,
                                          {BranchOnMask->getOperand(0)}, OldDL);
         if (MDNode *Weights = convertFrequencyToBranchWeights(
-                BranchOnMask->getExecutionFrequency(), Plan.getContext()))
+                BranchOnMask->getExecutionFrequency(), *Plan.getIRFunction()))
           BOC->setMetadata(LLVMContext::MD_prof, Weights);
         BranchOnMask->eraseFromParent();
       } else if (auto *PredPhi = dyn_cast<VPPredInstPHIRecipe>(&OldR)) {

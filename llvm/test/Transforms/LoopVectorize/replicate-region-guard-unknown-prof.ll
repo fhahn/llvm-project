@@ -9,16 +9,16 @@ define void @tail_folded_predicated_store(ptr noalias %a, ptr noalias %b, i64 %n
 ; CHECK:  [[ENTRY:.*:]]
 ; CHECK:  [[VECTOR_PH:.*:]]
 ; CHECK:  [[VECTOR_BODY:.*]]:
-; CHECK:    br i1 [[TMP5:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; CHECK:    br i1 [[TMP5:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]], !prof [[PROF13:![0-9]+]]
 ; CHECK:  [[PRED_LOAD_IF]]:
 ; CHECK:  [[PRED_LOAD_CONTINUE]]:
-; CHECK:    br i1 [[TMP10:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
+; CHECK:    br i1 [[TMP10:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]], !prof [[PROF13]]
 ; CHECK:  [[PRED_LOAD_IF1]]:
 ; CHECK:  [[PRED_LOAD_CONTINUE2]]:
-; CHECK:    br i1 [[TMP15:%.*]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]]
+; CHECK:    br i1 [[TMP15:%.*]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]], !prof [[PROF13]]
 ; CHECK:  [[PRED_LOAD_IF3]]:
 ; CHECK:  [[PRED_LOAD_CONTINUE4]]:
-; CHECK:    br i1 [[TMP20:%.*]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6:.*]]
+; CHECK:    br i1 [[TMP20:%.*]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6:.*]], !prof [[PROF13]]
 ; CHECK:  [[PRED_LOAD_IF5]]:
 ; CHECK:  [[PRED_LOAD_CONTINUE6]]:
 ; CHECK:    [[TMP26:%.*]] = select <4 x i1> [[TMP1:%.*]], <4 x i1> [[TMP25:%.*]], <4 x i1> zeroinitializer
@@ -181,6 +181,7 @@ exit:
 !2 = !{!"branch_weights", i32 1, i32 99}
 ;.
 ; CHECK: [[PROF0]] = !{!"function_entry_count", i64 1000}
+; CHECK: [[PROF13]] = !{!"unknown", !"loop-vectorize"}
 ; CHECK: [[PROF1]] = !{!"branch_weights", i32 1, i32 3}
 ; CHECK: [[PROF2]] = !{!"branch_weights", i32 1, i32 24}
 ; CHECK: [[LOOP3]] = distinct !{[[LOOP3]], [[META4:![0-9]+]], [[META5:![0-9]+]], [[META6:![0-9]+]]}

@@ -25,11 +25,11 @@ define void @widened_select_uniform_cond(ptr %a, i1 %c, i64 %n) !prof !0 {
 ; VF1IC2:  [[ENTRY:.*:]]
 ; VF1IC2:  [[VECTOR_PH:.*:]]
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
-; VF1IC2:    br i1 [[TMP2:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; VF1IC2:    br i1 [[TMP2:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]], !prof [[PROF13:![0-9]+]]
 ; VF1IC2:  [[PRED_STORE_IF]]:
 ; VF1IC2:    [[TMP6:%.*]] = select i1 [[C]], i32 [[TMP5:%.*]], i32 0, !prof [[PROF1:![0-9]+]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE]]:
-; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
+; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_STORE_IF1]]:
 ; VF1IC2:    [[TMP9:%.*]] = select i1 [[C]], i32 [[TMP8:%.*]], i32 0, !prof [[PROF1]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE2]]:
@@ -76,11 +76,11 @@ define void @widened_select_varying_cond(ptr %a, i64 %n) !prof !0 {
 ; VF1IC2:  [[ENTRY:.*:]]
 ; VF1IC2:  [[VECTOR_PH:.*:]]
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
-; VF1IC2:    br i1 [[TMP2:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; VF1IC2:    br i1 [[TMP2:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_STORE_IF]]:
 ; VF1IC2:    [[TMP7:%.*]] = select i1 [[TMP6:%.*]], i32 [[TMP5:%.*]], i32 0, !prof [[PROF1]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE]]:
-; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
+; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_STORE_IF1]]:
 ; VF1IC2:    [[TMP11:%.*]] = select i1 [[TMP10:%.*]], i32 [[TMP9:%.*]], i32 0, !prof [[PROF1]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE2]]:
@@ -133,11 +133,11 @@ define void @swapped_by_folding_not_into_cmp(ptr %a, ptr %b, i32 %x, i32 %y, i64
 ; VF1IC2:    br i1 [[DIFF_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; VF1IC2:  [[VECTOR_PH]]:
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
-; VF1IC2:    br i1 [[TMP5:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; VF1IC2:    br i1 [[TMP5:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_STORE_IF]]:
 ; VF1IC2:    [[TMP8:%.*]] = select i1 [[TMP3:%.*]], i32 20, i32 10, !prof [[PROF6:![0-9]+]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE]]:
-; VF1IC2:    br i1 [[TMP6:%.*]], label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
+; VF1IC2:    br i1 [[TMP6:%.*]], label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_STORE_IF3]]:
 ; VF1IC2:    [[TMP12:%.*]] = select i1 [[TMP3]], i32 20, i32 10, !prof [[PROF6]]
 ; VF1IC2:  [[PRED_STORE_CONTINUE4]]:
@@ -194,10 +194,10 @@ define void @swapped_by_folding_not_into_select(ptr %a, i32 %x, i64 %n) !prof !0
 ; VF1IC2:  [[VECTOR_PH:.*:]]
 ; VF1IC2:    [[TMP1:%.*]] = select i1 [[C:%.*]], i32 20, i32 10, !prof [[PROF6]]
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
-; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_STORE_IF]]:
 ; VF1IC2:  [[PRED_STORE_CONTINUE]]:
-; VF1IC2:    br i1 [[TMP4:%.*]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
+; VF1IC2:    br i1 [[TMP4:%.*]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_STORE_IF1]]:
 ; VF1IC2:  [[PRED_STORE_CONTINUE2]]:
 ; VF1IC2:    br i1 [[TMP7:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
@@ -228,16 +228,16 @@ define float @ordered_reduction_tail_folded(ptr %src) !prof !0 {
 ; VF4:  [[ENTRY:.*:]]
 ; VF4:  [[VECTOR_PH:.*:]]
 ; VF4:  [[VECTOR_BODY:.*]]:
-; VF4:    br i1 [[TMP1:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; VF4:    br i1 [[TMP1:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]], !prof [[PROF17:![0-9]+]]
 ; VF4:  [[PRED_LOAD_IF]]:
 ; VF4:  [[PRED_LOAD_CONTINUE]]:
-; VF4:    br i1 [[TMP6:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
+; VF4:    br i1 [[TMP6:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]], !prof [[PROF17]]
 ; VF4:  [[PRED_LOAD_IF1]]:
 ; VF4:  [[PRED_LOAD_CONTINUE2]]:
-; VF4:    br i1 [[TMP12:%.*]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]]
+; VF4:    br i1 [[TMP12:%.*]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]], !prof [[PROF17]]
 ; VF4:  [[PRED_LOAD_IF3]]:
 ; VF4:  [[PRED_LOAD_CONTINUE4]]:
-; VF4:    br i1 [[TMP18:%.*]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6:.*]]
+; VF4:    br i1 [[TMP18:%.*]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6:.*]], !prof [[PROF17]]
 ; VF4:  [[PRED_LOAD_IF5]]:
 ; VF4:  [[PRED_LOAD_CONTINUE6]]:
 ; VF4:    br i1 [[TMP25:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF12:![0-9]+]], !llvm.loop [[LOOP13:![0-9]+]]
@@ -250,10 +250,10 @@ define float @ordered_reduction_tail_folded(ptr %src) !prof !0 {
 ; VF1IC2:  [[ENTRY:.*:]]
 ; VF1IC2:  [[VECTOR_PH:.*:]]
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
-; VF1IC2:    br i1 [[TMP2:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; VF1IC2:    br i1 [[TMP2:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_LOAD_IF]]:
 ; VF1IC2:  [[PRED_LOAD_CONTINUE]]:
-; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
+; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_LOAD_IF1]]:
 ; VF1IC2:  [[PRED_LOAD_CONTINUE2]]:
 ; VF1IC2:    [[TMP10:%.*]] = select contract i1 [[TMP2]], float [[TMP6:%.*]], float -0.000000e+00
@@ -288,16 +288,16 @@ define i32 @logical_and_of_mask_and_condition(ptr noalias %src1, ptr noalias %sr
 ; VF4:    br i1 [[MIN_ITERS_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; VF4:  [[VECTOR_PH]]:
 ; VF4:  [[VECTOR_BODY:.*]]:
-; VF4:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; VF4:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]], !prof [[PROF17]]
 ; VF4:  [[PRED_LOAD_IF]]:
 ; VF4:  [[PRED_LOAD_CONTINUE]]:
-; VF4:    br i1 [[TMP8:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
+; VF4:    br i1 [[TMP8:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]], !prof [[PROF17]]
 ; VF4:  [[PRED_LOAD_IF1]]:
 ; VF4:  [[PRED_LOAD_CONTINUE2]]:
-; VF4:    br i1 [[TMP14:%.*]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]]
+; VF4:    br i1 [[TMP14:%.*]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]], !prof [[PROF17]]
 ; VF4:  [[PRED_LOAD_IF3]]:
 ; VF4:  [[PRED_LOAD_CONTINUE4]]:
-; VF4:    br i1 [[TMP20:%.*]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6:.*]]
+; VF4:    br i1 [[TMP20:%.*]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6:.*]], !prof [[PROF17]]
 ; VF4:  [[PRED_LOAD_IF5]]:
 ; VF4:  [[PRED_LOAD_CONTINUE6]]:
 ; VF4:    [[TMP27:%.*]] = select <4 x i1> [[TMP2:%.*]], <4 x i1> [[TMP26:%.*]], <4 x i1> zeroinitializer
@@ -319,18 +319,18 @@ define i32 @logical_and_of_mask_and_condition(ptr noalias %src1, ptr noalias %sr
 ; VF1IC2:  [[ENTRY:.*:]]
 ; VF1IC2:  [[VECTOR_PH:.*:]]
 ; VF1IC2:  [[VECTOR_BODY:.*]]:
-; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_LOAD_IF]]:
 ; VF1IC2:  [[PRED_LOAD_CONTINUE]]:
-; VF1IC2:    br i1 [[TMP4:%.*]], label %[[PRED_LOAD_IF2:.*]], label %[[PRED_LOAD_CONTINUE3:.*]]
+; VF1IC2:    br i1 [[TMP4:%.*]], label %[[PRED_LOAD_IF2:.*]], label %[[PRED_LOAD_CONTINUE3:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_LOAD_IF2]]:
 ; VF1IC2:  [[PRED_LOAD_CONTINUE3]]:
 ; VF1IC2:    [[TMP13:%.*]] = select i1 [[TMP3]], i1 [[TMP11:%.*]], i1 false
 ; VF1IC2:    [[TMP14:%.*]] = select i1 [[TMP4]], i1 [[TMP12:%.*]], i1 false
-; VF1IC2:    br i1 [[TMP13]], label %[[PRED_LOAD_IF4:.*]], label %[[PRED_LOAD_CONTINUE5:.*]]
+; VF1IC2:    br i1 [[TMP13]], label %[[PRED_LOAD_IF4:.*]], label %[[PRED_LOAD_CONTINUE5:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_LOAD_IF4]]:
 ; VF1IC2:  [[PRED_LOAD_CONTINUE5]]:
-; VF1IC2:    br i1 [[TMP14]], label %[[PRED_LOAD_IF6:.*]], label %[[PRED_LOAD_CONTINUE7:.*]]
+; VF1IC2:    br i1 [[TMP14]], label %[[PRED_LOAD_IF6:.*]], label %[[PRED_LOAD_CONTINUE7:.*]], !prof [[PROF13]]
 ; VF1IC2:  [[PRED_LOAD_IF6]]:
 ; VF1IC2:  [[PRED_LOAD_CONTINUE7]]:
 ; VF1IC2:    [[TMP23:%.*]] = select i1 [[TMP11]], i1 [[TMP21:%.*]], i1 false
@@ -386,6 +386,7 @@ exit:
 ; VF4: [[LOOP9]] = distinct !{[[LOOP9]], [[META2]]}
 ; VF4: [[LOOP10]] = distinct !{[[LOOP10]], [[META2]], [[META3]]}
 ; VF4: [[LOOP11]] = distinct !{[[LOOP11]], [[META3]], [[META2]]}
+; VF4: [[PROF17]] = !{!"unknown", !"loop-vectorize"}
 ; VF4: [[PROF12]] = !{!"branch_weights", i32 1, i32 3}
 ; VF4: [[LOOP13]] = distinct !{[[LOOP13]], [[META2]], [[META3]], [[META14:![0-9]+]]}
 ; VF4: [[META14]] = !{!"llvm.loop.estimated_trip_count", i32 4}
@@ -393,6 +394,7 @@ exit:
 ; VF4: [[LOOP16]] = distinct !{[[LOOP16]], [[META3]], [[META2]]}
 ;.
 ; VF1IC2: [[PROF0]] = !{!"function_entry_count", i64 1000}
+; VF1IC2: [[PROF13]] = !{!"unknown", !"loop-vectorize"}
 ; VF1IC2: [[PROF1]] = !{!"branch_weights", i32 3, i32 5}
 ; VF1IC2: [[LOOP2]] = distinct !{[[LOOP2]], [[META3:![0-9]+]], [[META4:![0-9]+]]}
 ; VF1IC2: [[META3]] = !{!"llvm.loop.isvectorized", i32 1}
