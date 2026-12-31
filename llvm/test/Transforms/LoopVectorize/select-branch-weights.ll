@@ -256,8 +256,8 @@ define float @ordered_reduction_tail_folded(ptr %src) !prof !0 {
 ; VF1IC2:    br i1 [[TMP3:%.*]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
 ; VF1IC2:  [[PRED_LOAD_IF1]]:
 ; VF1IC2:  [[PRED_LOAD_CONTINUE2]]:
-; VF1IC2:    [[TMP10:%.*]] = select contract i1 [[TMP2]], float [[TMP6:%.*]], float -0.000000e+00
-; VF1IC2:    [[TMP12:%.*]] = select contract i1 [[TMP3]], float [[TMP9:%.*]], float -0.000000e+00
+; VF1IC2:    [[TMP10:%.*]] = select contract i1 [[TMP2]], float [[TMP6:%.*]], float -0.000000e+00, !prof [[PROF13:![0-9]+]]
+; VF1IC2:    [[TMP12:%.*]] = select contract i1 [[TMP3]], float [[TMP9:%.*]], float -0.000000e+00, !prof [[PROF13]]
 ; VF1IC2:    br i1 [[TMP14:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !prof [[PROF9:![0-9]+]], !llvm.loop [[LOOP10:![0-9]+]]
 ; VF1IC2:  [[MIDDLE_BLOCK]]:
 ; VF1IC2:  [[EXIT:.*:]]
@@ -402,6 +402,7 @@ exit:
 ; VF1IC2: [[LOOP6]] = distinct !{[[LOOP6]], [[META3]], [[META4]]}
 ; VF1IC2: [[LOOP7]] = distinct !{[[LOOP7]], [[META3]]}
 ; VF1IC2: [[LOOP8]] = distinct !{[[LOOP8]], [[META3]], [[META4]]}
+; VF1IC2: [[PROF13]] = !{!"unknown", !"loop-vectorize"}
 ; VF1IC2: [[PROF9]] = !{!"branch_weights", i32 1, i32 7}
 ; VF1IC2: [[LOOP10]] = distinct !{[[LOOP10]], [[META3]], [[META4]], [[META11:![0-9]+]]}
 ; VF1IC2: [[META11]] = !{!"llvm.loop.estimated_trip_count", i32 8}

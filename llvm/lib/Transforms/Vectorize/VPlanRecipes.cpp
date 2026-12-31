@@ -3678,7 +3678,8 @@ void VPReductionRecipe::execute(VPTransformState &State) {
     if (State.VF.isVector())
       Start = State.Builder.CreateVectorSplat(VecTy->getElementCount(), Start);
 
-    Value *Select = State.Builder.CreateSelect(NewCond, NewVecOp, Start);
+    Value *Select = State.Builder.CreateSelectWithUnknownProfile(
+        NewCond, NewVecOp, Start, DEBUG_TYPE);
     NewVecOp = Select;
   }
   Value *NewRed;
