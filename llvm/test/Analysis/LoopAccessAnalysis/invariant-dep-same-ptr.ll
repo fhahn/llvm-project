@@ -519,3 +519,46 @@ loop:
 exit:
   ret void
 }
+
+; FIXME: The dependence between the store and the load in the next iteration is
+; missing.
+define void @load_store_same_invariant(ptr %p, i64 %n) {
+; CHECK-LABEL: 'load_store_same_invariant'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+; MAXDEP1-LABEL: 'load_store_same_invariant'
+; MAXDEP1-NEXT:    loop:
+; MAXDEP1-NEXT:      Memory dependences are safe
+; MAXDEP1-NEXT:      Dependences:
+; MAXDEP1-NEXT:      Run-time memory checks:
+; MAXDEP1-NEXT:      Grouped accesses:
+; MAXDEP1-EMPTY:
+; MAXDEP1-NEXT:      Non vectorizable stores to invariant address were found in loop.
+; MAXDEP1-NEXT:      SCEV assumptions:
+; MAXDEP1-EMPTY:
+; MAXDEP1-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ %iv.next, %loop ], [ 0, %entry ]
+  %l = load i32, ptr %p, align 4
+  %add = add i32 %l, 1
+  store i32 %add, ptr %p, align 4
+  %iv.next = add nuw i64 %iv, 1
+  %exitcond = icmp eq i64 %iv.next, %n
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret void
+}
