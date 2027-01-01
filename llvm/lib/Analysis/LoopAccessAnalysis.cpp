@@ -3948,12 +3948,12 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
     // strictly monotonic, which we approximate (conservatively) via
     // getPtrStride. If the address is unknown (e.g. A[B[i]]) then we may read,
     // modify, and write overlapping words. Note that "zero stride" is unsafe
-    // and is being handled below.
+    // as well.
     bool IsReadOnlyPtr = false;
     Type *AccessTy = getLoadStoreType(LD);
     if (Seen.insert({Ptr, AccessTy}).second ||
-        !getPtrStride(*PSE, AccessTy, Ptr, TheLoop, *DT, SymbolicStrides,
-                      true)) {
+        !getPtrStride(*PSE, AccessTy, Ptr, TheLoop, *DT, SymbolicStrides, true)
+             .value_or(0)) {
       ++NumReads;
       IsReadOnlyPtr = true;
     }

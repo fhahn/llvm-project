@@ -8,7 +8,6 @@ entry:
 for.body:                                         ; preds = %if.end, %entry
   %iv = phi i16 [ 0, %entry ], [ %iv.next, %if.end ]
   %lv = load i16, ptr %A, align 1
-  store i16 %lv, ptr %A, align 1
   br i1 %cond, label %if.then, label %if.end
 
 if.then:                                          ; preds = %for.body

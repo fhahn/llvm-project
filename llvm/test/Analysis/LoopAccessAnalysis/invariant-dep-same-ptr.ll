@@ -520,13 +520,16 @@ exit:
   ret void
 }
 
-; FIXME: The dependence between the store and the load in the next iteration is
-; missing.
 define void @load_store_same_invariant(ptr %p, i64 %n) {
 ; CHECK-LABEL: 'load_store_same_invariant'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            %l = load i32, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 %add, ptr %p, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -537,8 +540,7 @@ define void @load_store_same_invariant(ptr %p, i64 %n) {
 ;
 ; MAXDEP1-LABEL: 'load_store_same_invariant'
 ; MAXDEP1-NEXT:    loop:
-; MAXDEP1-NEXT:      Memory dependences are safe
-; MAXDEP1-NEXT:      Dependences:
+; MAXDEP1-NEXT:      Too many dependences, not recorded
 ; MAXDEP1-NEXT:      Run-time memory checks:
 ; MAXDEP1-NEXT:      Grouped accesses:
 ; MAXDEP1-EMPTY:
