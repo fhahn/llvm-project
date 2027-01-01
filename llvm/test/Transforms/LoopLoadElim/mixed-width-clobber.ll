@@ -130,16 +130,12 @@ exit:
   ret void
 }
 
-; FIXME: %l is replaced by 0, although the store to %gep.2 clobbers it.
 define i32 @partially_overlapping_clobber(ptr %A, i64 %N) {
 ; CHECK-LABEL: define i32 @partially_overlapping_clobber(
 ; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr nuw i8, ptr [[A]], i64 4
-; CHECK-NEXT:    [[LOAD_INITIAL:%.*]] = load i32, ptr [[SCEVGEP]], align 1
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[STORE_FORWARDED:%.*]] = phi i32 [ [[LOAD_INITIAL]], %[[ENTRY]] ], [ 0, %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i32, ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP]], i64 2
@@ -152,7 +148,7 @@ define i32 @partially_overlapping_clobber(ptr %A, i64 %N) {
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret i32 [[STORE_FORWARDED]]
+; CHECK-NEXT:    ret i32 [[L]]
 ;
 entry:
   br label %loop

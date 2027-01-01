@@ -3548,6 +3548,10 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
     }
     LLVM_DEBUG(dbgs() << "LAA: Failure because of positive minimum distance "
                       << MinDistance << '\n');
+    // Accesses overlapping in the same iteration also have a forward
+    // dependence.
+    if (RecordDependences && ConstDist < TypeByteSize)
+      Dependences.emplace_back(AIdx, BIdx, Dependence::Forward);
     return Dependence::Backward;
   }
 
