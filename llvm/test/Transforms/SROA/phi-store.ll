@@ -194,7 +194,7 @@ define void @store_atomic_to_phi(i1 %cond, i32 %value, ptr %other) {
 ; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LEFT:%.*]], label [[RIGHT:%.*]]
 ; CHECK:       left:
-; CHECK-NEXT:    store i32 [[VALUE:%.*]], ptr [[A]], align 4
+; CHECK-NEXT:    store atomic i32 [[VALUE:%.*]], ptr [[A]] seq_cst, align 4
 ; CHECK-NEXT:    br label [[MERGE:%.*]]
 ; CHECK:       right:
 ; CHECK-NEXT:    store atomic i32 [[VALUE]], ptr [[OTHER:%.*]] seq_cst, align 4

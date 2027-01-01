@@ -1,10 +1,11 @@
 ; RUN: opt -S -passes=sroa %s | FileCheck %s
 ;
-;; Check that we do not assert and that we retain the fake_use instruction that
-;; uses the address of bar.
+;; Check that we do not assert. The fake_use instruction that uses the address of
+;; bar is removed when promoting bar.addr.
 ;
 ; CHECK: define{{.*}}foo
-; CHECK: call{{.*llvm\.fake\.use.*}}(ptr %bar.addr)
+; CHECK-NEXT: entry:
+; CHECK-NEXT: ret void
 
 define void @_Z3fooPi(ptr %bar) {
 entry:

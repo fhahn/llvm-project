@@ -169,14 +169,12 @@ entry:
 define i65 @volatile_store_addrspacecast_slice(i65 %X, i16 %idx) {
 ; CHECK-LABEL: @volatile_store_addrspacecast_slice(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca [9 x i8], align 4
 ; CHECK-NEXT:    [[A_SROA_1:%.*]] = alloca [9 x i8], align 8
 ; CHECK-NEXT:    [[A_SROA_1_0_GEPB_SROA_CAST:%.*]] = addrspacecast ptr [[A_SROA_1]] to ptr addrspace(1)
 ; CHECK-NEXT:    store volatile i65 [[X:%.*]], ptr addrspace(1) [[A_SROA_1_0_GEPB_SROA_CAST]], align 8
 ; CHECK-NEXT:    br label [[L2:%.*]]
 ; CHECK:       L2:
-; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_20_Z:%.*]] = load i65, ptr [[A_SROA_0]], align 4
-; CHECK-NEXT:    ret i65 [[A_SROA_0_0_A_SROA_0_20_Z]]
+; CHECK-NEXT:    ret i65 undef
 ;
 entry:
   %A = alloca %struct

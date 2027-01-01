@@ -6445,24 +6445,6 @@ bool SROA::propagateStoredValuesToLoads(AllocaInst &AI, AllocaSlices &AS) {
   return true;
 }
 
-/// Returns true if all users of \p AI are lifetime markers or simple loads and
-/// stores of the allocated type, excluding stores of alloca addresses. There is
-/// nothing to split or rewrite for such allocas, they can be promoted directly.
-static bool isPromotableWithoutRewrite(AllocaInst &AI) {
-  return all_of(AI.users(), [&AI](User *U) {
-    if (auto *LI = dyn_cast<LoadInst>(U))
-      return LI->isSimple() && LI->getType() == AI.getAllocatedType();
-    // If the address of another alloca is stored, that alloca needs to be
-    // re-visited after promoting AI. Leave this to the rewriter.
-    if (auto *SI = dyn_cast<StoreInst>(U)) {
-      Value *V = SI->getValueOperand();
-      return SI->isSimple() && V->getType() == AI.getAllocatedType() &&
-             !isa<AllocaInst>(V->stripInBoundsOffsets());
-    }
-    return isa<LifetimeIntrinsic>(U);
-  });
-}
-
 /// Analyze an alloca for SROA.
 ///
 /// This analyzes the alloca to ensure we can reason about it, builds
@@ -6496,15 +6478,20 @@ SROA::runOnAlloca(AllocaInst &AI) {
   Changed |= AggRewriter.rewrite(AI);
 
   // Directly promote AI, if there is nothing to split or rewrite.
-  if (isPromotableWithoutRewrite(AI)) {
+  if (isAllocaPromotable(&AI)) {
     // Stores may share a DIAssignID, so visit them in the same order as the
     // rewriter.
     SmallVector<User *> Users(AI.users());
     for (User *U : reverse(Users))
-      if (auto *SI = dyn_cast<StoreInst>(U))
+      if (auto *SI = dyn_cast<StoreInst>(U)) {
+        Value *V = SI->getValueOperand();
         migrateDebugInfo(&AI, /*IsSplit=*/false, /*OldAllocaOffsetInBits=*/0,
-                         Size->getFixedValue() * 8, SI, SI, &AI,
-                         SI->getValueOperand(), DL);
+                         Size->getFixedValue() * 8, SI, SI, &AI, V, DL);
+        // Re-visit allocas with their address stored after promoting AI.
+        if (V->getType()->isPointerTy())
+          if (auto *StoredAI = dyn_cast<AllocaInst>(V->stripInBoundsOffsets()))
+            PostPromotionWorklist.insert(StoredAI);
+      }
     PromotableAllocas.insert(&AI);
     return {Changed, CFGChanged};
   }
