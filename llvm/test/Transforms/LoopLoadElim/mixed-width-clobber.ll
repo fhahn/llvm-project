@@ -129,3 +129,47 @@ loop:
 exit:
   ret void
 }
+
+; FIXME: %l is replaced by 0, although the store to %gep.2 clobbers it.
+define i32 @partially_overlapping_clobber(ptr %A, i64 %N) {
+; CHECK-LABEL: define i32 @partially_overlapping_clobber(
+; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr nuw i8, ptr [[A]], i64 4
+; CHECK-NEXT:    [[LOAD_INITIAL:%.*]] = load i32, ptr [[SCEVGEP]], align 1
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[STORE_FORWARDED:%.*]] = phi i32 [ [[LOAD_INITIAL]], %[[ENTRY]] ], [ 0, %[[LOOP]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP]], i64 2
+; CHECK-NEXT:    store i32 -1, ptr [[GEP_2]], align 1
+; CHECK-NEXT:    [[GEP_4:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP]], i64 4
+; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP_4]], align 1
+; CHECK-NEXT:    [[GEP_8:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP]], i64 8
+; CHECK-NEXT:    store i32 0, ptr [[GEP_8]], align 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i32 [[STORE_FORWARDED]]
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep = getelementptr inbounds nuw i32, ptr %A, i64 %iv
+  %gep.2 = getelementptr inbounds nuw i8, ptr %gep, i64 2
+  store i32 -1, ptr %gep.2, align 1
+  %gep.4 = getelementptr inbounds nuw i8, ptr %gep, i64 4
+  %l = load i32, ptr %gep.4, align 1
+  %gep.8 = getelementptr inbounds nuw i8, ptr %gep, i64 8
+  store i32 0, ptr %gep.8, align 1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %N
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret i32 %l
+}
