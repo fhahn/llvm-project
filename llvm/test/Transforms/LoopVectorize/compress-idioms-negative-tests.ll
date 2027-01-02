@@ -436,6 +436,38 @@ exit:
 
 ; CHECK: loop not vectorized: Unsupported user of conditional induction found
 
+; Regression test (check we don't crash) with the urem of a conditional induction with `nuw` in the address.
+define void @conditional_induction_nuw_with_urem_in_address(ptr noalias %dst, ptr noalias %c, i64 %n) {
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %p = phi i64 [ 0, %entry ], [ %p.1, %latch ]
+  %gep.c = getelementptr i32, ptr %c, i64 %iv
+  %cv = load i32, ptr %gep.c
+  %cmp = icmp ne i32 %cv, 0
+  br i1 %cmp, label %then, label %latch
+
+then:
+  %rem = urem i64 %p, 3
+  %gep.dst = getelementptr i8, ptr %dst, i64 %rem
+  store i32 %cv, ptr %gep.dst
+  %p.next = add nuw i64 %p, 4
+  br label %latch
+
+latch:
+  %p.1 = phi i64 [ %p.next, %then ], [ %p, %loop ]
+  %iv.next = add i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; CHECK: loop not vectorized: Unsupported user of conditional induction found
+
 ; Negative test: Unsigned conditional increment requires zext that won't fold away with only `nsw`.
 define void @test_compress_store_with_zero_extended_index_with_nsw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
 entry:

@@ -2825,4 +2825,54 @@ TEST_F(ScalarEvolutionsTest, FoldAwayZExtAndSExtWithUseWrapFlags) {
     EXPECT_EQ(ZExtToI9, I9AddRec);
   });
 }
+
+TEST_F(ScalarEvolutionsTest, FoldInvariantOpsIntoAddRecWithUseFlags) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(
+      R"(define void @f(ptr %src, i32 %a) {
+      entry:
+        br label %loop
+
+      loop:
+        %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
+        %l = load volatile i32, ptr %src
+        %l.i8 = load volatile i8, ptr %src
+        %l.ext = zext i8 %l.i8 to i32
+        %iv.next = add i32 %iv, 1
+        %cond = icmp ult i32 %iv.next, 10
+        br i1 %cond, label %loop, label %exit
+
+      exit:
+        ret void
+      })",
+      Err, C);
+
+  if (!M) {
+    Err.print("ScalarEvolutionTest", errs());
+    ASSERT_TRUE(M && "Could not parse module?");
+  }
+  ASSERT_TRUE(!verifyModule(*M, &errs()) && "Must have been well formed!");
+
+  runWithSE(*M, "f", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    Instruction *IV = getInstructionByName(F, "iv");
+    const SCEV *A = SE.getSCEV(getArgByName(F, "a"));
+    const SCEV *L = SE.getSCEV(getInstructionByName(F, "l"));
+    const SCEV *LExt = SE.getSCEV(getInstructionByName(F, "l.ext"));
+    const SCEV *Three = SE.getConstant(A->getType(), 3);
+    SCEVUse AR = SE.getAddRecExpr(A, Three, LI.getLoopFor(IV->getParent()),
+                                  SCEV::FlagNone);
+    SCEVUse NUWAR(AR, SCEV::FlagNUW);
+    ASSERT_TRUE(NUWAR.hasUseFlags());
+
+    // 3 and %a are folded into the recurrence, the loaded values remain. The
+    // use flags do not apply to the new recurrence.
+    SmallVector<SCEVUse> AddOps = {Three, LExt, NUWAR, A, L};
+    SmallVector<SCEVUse> MulOps(AddOps);
+    EXPECT_EQ(SE.getAddExpr(AddOps),
+              SE.getAddExpr(LExt, SE.getAddExpr(Three, AR, A), L));
+    EXPECT_EQ(SE.getMulExpr(MulOps),
+              SE.getMulExpr(LExt, SE.getMulExpr(Three, AR, A), L));
+  });
+}
 }  // end namespace llvm
